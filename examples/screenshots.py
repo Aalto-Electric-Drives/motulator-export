@@ -8,10 +8,11 @@ docs/source/images/simulink_drive.png with the MATLAB Engine API for Python. The
 PLECS screenshots in the same folder are not made here: they are exported from PLECS,
 see examples/README.md.
 
-With --dark, the script writes instead the dark versions (`*_black.png`) of all the
-screenshots for the dark mode of the documentation and GitHub (MATLAB is not
-needed). The dark version of an image inverts its lightness and keeps its hues:
-white becomes black, black becomes white, and, e.g., the green signals stay green.
+With --dark, the script writes instead the dark version (`plecs_drive_black.png`) of
+the PLECS screenshot of the README for the dark mode of GitHub (MATLAB is not
+needed). The documentation inverts the screenshots in its dark theme with CSS. The
+dark version of an image inverts its lightness and keeps its hues: white becomes
+black, black becomes white, and, e.g., the green signals stay green.
 
 Run from the repository root:
 
@@ -32,6 +33,7 @@ SIMULINK = HERE.parent / "motulator_export" / "simulink"  # The package +motulat
 MODEL = HERE / "simulink" / "pmsyrm_6kw_gn_fvc.slx"
 IMAGES = HERE.parent / "docs" / "source" / "images"
 SCREENSHOT = IMAGES / "simulink_drive.png"
+README_IMAGE = IMAGES / "plecs_drive.png"
 DPI = 300
 
 
@@ -82,9 +84,7 @@ def dark_version(png: Path) -> Path:
 # %%
 if __name__ == "__main__":
     if "--dark" in sys.argv:
-        for png in sorted(IMAGES.glob("*.png")):
-            if not png.stem.endswith("_black"):
-                print(f"Wrote {dark_version(png)}")
+        print(f"Wrote {dark_version(README_IMAGE)}")
     else:
         print_simulink(MODEL, SCREENSHOT)
         print(f"Wrote {SCREENSHOT}")

@@ -6,15 +6,7 @@
 ---
 target: ../_images/plecs_drive.png
 alt: Top level of the PLECS model of a 2.2-kW IPMSM drive
-class: only-light
----
-```
-
-```{image} ../images/plecs_drive_black.png
----
-target: ../_images/plecs_drive_black.png
-alt: Top level of the PLECS model of a 2.2-kW IPMSM drive
-class: only-dark
+class: invert-colors-dark
 ---
 ```
 
@@ -28,15 +20,7 @@ Inside the control system, each class of *motulator* is a block, nested as in *m
 ---
 target: ../_images/plecs_control.png
 alt: Blocks of the flux-vector control system in PLECS
-class: only-light
----
-```
-
-```{image} ../images/plecs_control_black.png
----
-target: ../_images/plecs_control_black.png
-alt: Blocks of the flux-vector control system in PLECS
-class: only-dark
+class: invert-colors-dark
 ---
 ```
 
@@ -49,16 +33,7 @@ The mask of each block shows the arguments of its class. The mask of the control
 target: ../_images/plecs_mask.png
 alt: Mask dialog of the SpeedController block
 width: 500px
-class: only-light
----
-```
-
-```{image} ../images/plecs_mask_black.png
----
-target: ../_images/plecs_mask_black.png
-alt: Mask dialog of the SpeedController block
-width: 500px
-class: only-dark
+class: invert-colors-dark
 ---
 ```
 
@@ -102,16 +77,7 @@ The scope shows the speed, the torque, the stator currents, and the flux linkage
 target: ../_images/plecs_scope.png
 alt: Scope of the PLECS model of a 2.2-kW IPMSM drive
 width: 600px
-class: only-light
----
-```
-
-```{image} ../images/plecs_scope_black.png
----
-target: ../_images/plecs_scope_black.png
-alt: Scope of the PLECS model of a 2.2-kW IPMSM drive
-width: 600px
-class: only-dark
+class: invert-colors-dark
 ---
 ```
 
@@ -125,15 +91,7 @@ The grid converter systems have the same structure, with the AC filter and the g
 ---
 target: ../_images/plecs_grid.png
 alt: Top level of the PLECS model of a 10-kVA grid converter system
-class: only-light
----
-```
-
-```{image} ../images/plecs_grid_black.png
----
-target: ../_images/plecs_grid_black.png
-alt: Top level of the PLECS model of a 10-kVA grid converter system
-class: only-dark
+class: invert-colors-dark
 ---
 ```
 

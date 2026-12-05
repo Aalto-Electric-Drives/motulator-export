@@ -30,4 +30,4 @@ The code shared by the scripts (the simulation of *motulator* with the tolerance
 
 `screenshots.py` makes the Simulink screenshot of the documentation (`docs/source/images/`): it prints the Simulink model of `pmsyrm_6kw_gn_fvc_simulink.py` with the MATLAB Engine API.
 The PLECS screenshots are exported from PLECS: the schematics with File > Export schematic (300 dpi), the scope of `ipmsm_2kw_fvc.plecs` after the simulation with File > Export > as Bitmap of the scope window (160 mm × 150 mm, without the legend, with antialiasing), and the mask dialog of the `SpeedController` block as a screen capture.
-With `--dark`, the script writes the dark versions of all the screenshots (`*_black.png`, the lightness inverted and the hues kept).
+With `--dark`, the script writes the dark version of the PLECS screenshot of the README (`plecs_drive_black.png`, the lightness inverted and the hues kept) for GitHub. The documentation inverts the screenshots in its dark theme with CSS.

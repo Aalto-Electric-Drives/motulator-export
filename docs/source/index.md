@@ -14,15 +14,7 @@ res = native.Simulation(mdl, ctrl).simulate(t_stop=1.2)  # Native simulation
 ---
 target: _images/plecs_drive.png
 alt: PLECS model of a 2.2-kW IPMSM drive
-class: only-light
----
-```
-
-```{image} images/plecs_drive_black.png
----
-target: _images/plecs_drive_black.png
-alt: PLECS model of a 2.2-kW IPMSM drive
-class: only-dark
+class: invert-colors-dark
 ---
 ```
 
