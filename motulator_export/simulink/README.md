@@ -95,7 +95,7 @@ The synchronous machine with a GradNet current map is a MATLAB Function block to
 
 ## Agreement with *motulator*
 
-Maximum differences (Simulink − *motulator*) printed by the comparison scripts, with *motulator* at commit `bf60b9cd9` (the main branch after 0.26.2) and MATLAB R2026b with gcc 14.2 on Linux (2026-12-04), at the level of the PLECS models (cf. [the PLECS export](../plecs/README.md#agreement-with-motulator)).
+Maximum differences (Simulink − *motulator*) printed by the comparison scripts, with *motulator* 0.27.0 and MATLAB R2026b with gcc 14.2 on Linux (2026-12-04), at the level of the PLECS models (cf. [the PLECS export](../plecs/README.md#agreement-with-motulator)).
 
 | Script                                 | System model                               | Control system                                               |
 | -------------------------------------- | ------------------------------------------ | ------------------------------------------------------------ |

@@ -29,7 +29,7 @@ class: invert-colors-dark
 To start, see [Getting started](guide/getting_started.md). The user guide then covers the [PLECS models](guide/plecs.md), the [Simulink models](guide/simulink.md), the [native simulation](guide/native.md), and the [supported systems](guide/supported.md).
 
 ```{note}
-The package supports *motulator* 0.26. A new release of *motulator* is supported after it has been tested.
+The package supports *motulator* 0.27. A new release of *motulator* is supported after it has been tested.
 ```
 
 ```{toctree}
