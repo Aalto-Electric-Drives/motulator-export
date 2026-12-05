@@ -61,10 +61,10 @@ function self = power_reference_limiter_update(self, T_s, u_c, i_c, i_cn)
 %   The inputs are the converter voltage reference u_c, the converter current i_c
 %   (their positive-sequence components in unbalanced conditions), and the
 %   negative-sequence converter current i_cn.
-abs_u_c = max(abs(u_c), 1e-6);
-i_q = imag(u_c*conj(i_c))/abs_u_c;
-i_d_max = max(self.i_d_max - abs(i_cn), 0);
-i_d_lim_sqr = max(i_d_max*i_d_max - i_q*i_q, 0);
-p_max = 1.5*abs_u_c*sqrt(i_d_lim_sqr);
+% Of the current left by the negative sequence, the reactive current q/abs(u_c) is
+% prioritized, and the rest gives the active-power limit
+i_max = max(self.i_d_max - abs(i_cn), 0);
+q = imag(u_c*conj(i_c));
+p_max = 1.5*sqrt(max((abs(u_c)*i_max)^2 - q^2, 0));
 self.p_max = self.p_max + T_s*self.alpha_l*(p_max - self.p_max);
 end

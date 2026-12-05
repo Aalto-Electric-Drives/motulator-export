@@ -15,6 +15,7 @@ Run from the repository root (requires gcc):
 """
 
 # %%
+from dataclasses import replace
 from functools import partial
 from math import inf, nan, pi, sin
 from typing import Any, cast
@@ -930,6 +931,17 @@ def test_unsupported() -> None:
     )
     with pytest.raises(NotImplementedError, match="DC-bus voltage control"):
         native.Simulation(mdl, ctrl)
+    # Stator resistance adaptation in vector control of an induction machine
+    adaptation = im_control.StatorResistanceAdaptation()
+    for build in (
+        im_system(sensorless=True, t_d=0.0, i_0=0.0)[0],
+        im_fvc_system(sensorless=True)[0],
+    ):
+        mdl, ctrl = build()
+        vector_ctrl: Any = ctrl.inner_ctrl
+        vector_ctrl.cfg = replace(vector_ctrl.cfg, R_s_adaptation=adaptation)
+        with pytest.raises(NotImplementedError, match="Stator resistance adaptation"):
+            native.Simulation(mdl, ctrl)
     # Sensored control without the position sensor in the system model
     mdl = sm_system(sensorless=True, t_d=0.0)[0]()[0]
     sensored_ctrl = sm_system(sensorless=False, t_d=0.0)[0]()[1]

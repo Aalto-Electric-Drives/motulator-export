@@ -93,7 +93,7 @@ if __name__ == "__main__":
         "w_M": fbk.w_M,
         "tau_M": fbk.tau_M,
         "tau_M_ref": ref.tau_M,
-        "psi_R": np.abs(fbk.psi_R),
+        "psi_r": np.abs(fbk.psi_r),
     }
     cmp.print_differences("PLECS", plecs_signals, drive_signals(res), ctrl_signals)
     plot_drive(cmp, res, plecs_signals[0], "PLECS")

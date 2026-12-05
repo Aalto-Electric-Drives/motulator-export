@@ -302,11 +302,12 @@ static void power_reference_limiter_update(PowerReferenceLimiter *self, double T
                                            double complex u_c, double complex i_c,
                                            double complex i_cn)
 {
-    double abs_u_c = fmax(cabs(u_c), 1e-6);
-    double i_q = cimag(u_c * conj(i_c)) / abs_u_c;
-    double i_d_max = fmax(self->i_d_max - cabs(i_cn), 0.0);
-    double i_d_lim_sqr = fmax(i_d_max * i_d_max - i_q * i_q, 0.0);
-    double p_max = 1.5 * abs_u_c * sqrt(i_d_lim_sqr);
+    /* Of the current left by the negative sequence, the reactive current q/|u_c| is
+     * prioritized, and the rest gives the active-power limit */
+    double i_max = fmax(self->i_d_max - cabs(i_cn), 0.0);
+    double u_i_max = cabs(u_c) * i_max;
+    double q = cimag(u_c * conj(i_c));
+    double p_max = 1.5 * sqrt(fmax(u_i_max * u_i_max - q * q, 0.0));
     self->p_max += T_s * self->alpha_l * (p_max - self->p_max);
 }
 

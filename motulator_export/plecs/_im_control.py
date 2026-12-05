@@ -94,7 +94,7 @@ CTRL_INPUTS = [
 CTRL_OUTPUTS = {
     "Speed (w_M_ref, w_M)": ["w_M_ref", "w_M"],
     "Torque (tau_M_ref, tau_M)": ["tau_M_ref", "tau_M"],
-    "Flux linkage (psi_s, psi_R)": ["psi_s", "psi_R"],
+    "Flux linkage (psi_s, psi_r)": ["psi_s", "psi_r"],
     "Current (i_sd_ref, i_sd, i_sq_ref, i_sq)": [
         "i_sd_ref",
         "i_sd",
@@ -153,16 +153,18 @@ def _flux_observer(sig: Signals = SIGNALS) -> CBlock:
         "Reduced-order flux observer in synchronous coordinates (FluxObserver). The "
         "observer uses the voltage u_s_zoh_ab of the ongoing sampling period, and the "
         "output fbk.u_s is the voltage u_s_ab averaged over the previous and ongoing "
-        "periods (DriveControlSystem.get_feedback). While the gates are blocked, the "
-        "voltages are unknown (NaN), and the flux estimate follows the current model "
-        "alone, with the open-circuit voltage of the model as the voltage. In the "
-        "sensored mode (h = 1), the speed error signal is computed from the measured "
-        "rotor speed (compute_feedback)." + PAR_DESCRIPTION,
+        "periods (DriveControlSystem.get_feedback). The outputs are the estimates "
+        "corrected at the sampling instant. While the gates are blocked, the voltages "
+        "are unknown (NaN), and the flux estimate follows the current model alone, "
+        "also at the next sampling instant, with the voltage of the current model at a "
+        "constant stator current as the voltage. In the sensored mode (h = 1), the "
+        "speed error signal is computed from the measured rotor speed "
+        "(compute_feedback)." + PAR_DESCRIPTION,
         [
             Param("par", PAR_PROMPT, "par"),
             Param(
                 "k_o",
-                "k_o: Observer gain k_o(w_m), the default of "
+                "k_o: Observer gain k_o(w_m, alpha), the default of "
                 "create_speed_flux_observer in the sensorless (1) or sensored (0) mode",
                 "k_o",
             ),
@@ -220,8 +222,8 @@ def _flux_observer(sig: Signals = SIGNALS) -> CBlock:
             "else\n"
             "    eps = meas.w_M - w_M;\n"
             "end\n"
-            "out = im_flux_observer_compute_output(self, u_s_zoh_ab, meas.i_c_ab, "
-            "w_M, eps, p.h);\n"
+            "[self, out] = im_flux_observer_compute_output(self, u_s_zoh_ab, ...\n"
+            "    meas.i_c_ab, w_M, eps, p.h);\n"
             "% Voltage for the control laws (DriveControlSystem.get_feedback), or "
             "the\n"
             "% open-circuit voltage of the observer if unknown\n"
@@ -347,10 +349,11 @@ def _current_reference_generator() -> CBlock:
         "CurrentReferenceGenerator (motulator)",
         "Current reference generator with field weakening (CurrentReferenceGenerator). "
         "The inputs are the torque reference, the unlimited voltage reference ref.u_s "
-        "and the DC-bus voltage meas.u_dc for the field weakening, and the rotor flux "
-        "estimate fbk.psi_R. The outputs are the limited torque reference and "
-        "the current reference, transformed to the coordinates of the feedback signals "
-        "(CurrentVectorController.compute_output)." + PAR_DESCRIPTION,
+        "and the DC-bus voltage meas.u_dc for the field weakening, and the feedback "
+        "signals fbk (the estimates fbk.psi_s and fbk.i_s give the rotor flux "
+        "psi_s - L_sgm*i_s of the inverse-Gamma model). The outputs are the limited "
+        "torque reference and the current reference in the coordinates of the "
+        "feedback signals." + PAR_DESCRIPTION,
         [
             Param("par", PAR_PROMPT, "par"),
             Param(
@@ -386,13 +389,10 @@ def _current_reference_generator() -> CBlock:
         f"T_s = P({i['T_s']}, 0);\n"
     )
     output = (
-        f"double complex psi_R = {complex_in(3)};\n"
-        "double tau_M_ref;\n"
+        SIGNALS.read(3, "fbk") + "double tau_M_ref;\n"
         "double complex i_s_ref;\n"
-        "im_reference_gen_compute_output(&self, InputSignal(0, 0), cabs(psi_R),\n"
-        "                                &i_s_ref, &tau_M_ref);\n"
-        "/* Transform the reference to the same coordinates as the feedback */\n"
-        "i_s_ref = cexp(I * carg(psi_R)) * i_s_ref;\n"
+        "im_reference_gen_compute_output(&self, InputSignal(0, 0), &fbk, &i_s_ref,\n"
+        "                                &tau_M_ref);\n"
         "OutputSignal(0, 0) = tau_M_ref;\n" + complex_out(1, "i_s_ref")
     )
     update = (
@@ -402,7 +402,7 @@ def _current_reference_generator() -> CBlock:
     )
     return CBlock(
         "CurrentReferenceGenerator",
-        [Port("tau_M_ref", 1), Port("u_s", 2), Port("u_dc", 1), Port("psi_R", 2)],
+        [Port("tau_M_ref", 1), Port("u_s", 2), Port("u_dc", 1), SIGNALS.port("fbk")],
         [Port("tau_M", 1), Port("i_s", 2)],
         SIGNALS.class_code(
             "IMCurrentReferenceGenerator", start, output, update, SAMPLING
@@ -414,13 +414,11 @@ def _current_reference_generator() -> CBlock:
         mcode=MCode(
             start=M_PAR + "self = im_reference_gen_init(par, p.psi_s_nom, p.i_s_max, "
             "p.w_s_nom, p.k_u, p.k_fw);\n",
-            output="[i_s_ref, tau_M] = im_reference_gen_compute_output(self, "
-            "tau_M_ref, abs(psi_R));\n"
-            "% Transform the reference to the same coordinates as the feedback\n"
-            "i_s = exp(1i*angle(psi_R))*i_s_ref;\n",
+            output="[i_s, tau_M] = im_reference_gen_compute_output(self, tau_M_ref, "
+            "fbk);\n",
             update="% Field weakening based on the unlimited voltage reference\n"
             "self = im_reference_gen_update(self, p.T_s, u_s, u_dc);\n",
-            inputs={"u_s": COMPLEX, "psi_R": COMPLEX},
+            inputs={"u_s": COMPLEX, "fbk": SIGNALS.vector("fbk")},
             outputs={"i_s": COMPLEX},
             checks=(
                 *required("psi_s_nom", "i_s_max", "w_s_nom", "k_u", "T_s"),
@@ -575,7 +573,6 @@ def _current_vector_controller() -> Subsystem:
             _speed_flux_observer(),
             Tag("From u_s", "u_s", 2, goto=False),
             SIGNALS.selector("meas", "u_dc"),
-            SIGNALS.selector("fbk", "psi_R", complex_=True),
             _current_reference_generator(),
             _current_controller(),
             Mux("Mux ref", [Port("tau_M", 1), Port("i_s", 2), Port("u_s", 2)]),
@@ -586,11 +583,10 @@ def _current_vector_controller() -> Subsystem:
             ("u_c_ab", "SpeedFluxObserver:u_s_ab"),
             ("u_c_zoh_ab", "SpeedFluxObserver:u_s_zoh_ab"),
             ("meas", "meas.u_dc:u"),
-            ("SpeedFluxObserver:out", "fbk.psi_R:u"),
+            ("SpeedFluxObserver:out", f"{crg}:fbk"),
             ("SpeedFluxObserver:out", "CurrentController:fbk"),
             ("SpeedFluxObserver:out", "fbk"),
             ("tau_M_ref", f"{crg}:tau_M_ref"),
-            ("fbk.psi_R:y", f"{crg}:psi_R"),
             ("From u_s", f"{crg}:u_s"),
             ("meas.u_dc:y", f"{crg}:u_dc"),
             (f"{crg}:i_s", "CurrentController:i_s_ref"),
@@ -605,7 +601,7 @@ def _current_vector_controller() -> Subsystem:
         columns=[
             ["tau_M_ref", "meas", "u_c_ab", "u_c_zoh_ab", "u_c_lim_ab", ENABLE],
             ["SpeedFluxObserver"],
-            ["From u_s", "meas.u_dc", "fbk.psi_R"],
+            ["From u_s", "meas.u_dc"],
             [crg],
             ["CurrentController"],
             ["Mux ref", "Goto u_s"],
@@ -615,8 +611,7 @@ def _current_vector_controller() -> Subsystem:
             "tau_M_ref": f"{crg}:tau_M_ref",
             "From u_s": f"{crg}:u_s",
             "meas.u_dc:y": f"{crg}:u_dc+1",
-            "fbk.psi_R:y": f"{crg}:psi_R+2",
-            "SpeedFluxObserver:out": "fbk.psi_R:u+1",
+            "SpeedFluxObserver:out": f"{crg}:fbk+3",
             "meas": "SpeedFluxObserver:meas",
             "CurrentController:i_s_ref": f"{crg}:i_s",
             "Mux ref:u_s": "CurrentController:u_s",
@@ -640,7 +635,7 @@ MONITORED = {
     "tau_M_ref": "ref.tau_M",
     "tau_M": "fbk.tau_M",
     "psi_s": "cabs(fbk.psi_s)",
-    "psi_R": "cabs(fbk.psi_R)",
+    "psi_r": "cabs(fbk.psi_r)",
     "i_sd_ref": "creal(rot * ref.i_s)",
     "i_sd": "creal(rot * fbk.i_s)",
     "i_sq_ref": "cimag(rot * ref.i_s)",
@@ -669,7 +664,7 @@ def control_system(torque: bool = False) -> Subsystem:
         MONITORED,
         torque,
         "/* The currents in estimated rotor flux coordinates */\n"
-        "double complex rot = cexp(-I * carg(fbk.psi_R));\n",
+        "double complex rot = cexp(-I * carg(fbk.psi_r));\n",
     )
     return vector_control_system(
         SIGNALS,

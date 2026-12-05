@@ -44,7 +44,7 @@ static IMObserverOutputs out;
 /* Ports and parameters of the C-Script */
 static const int INPUT_WIDTHS[] = {3, 2, 2, 1};
 static const int FEEDTHROUGH[] = {1, 1, 1, 1};
-static const int OUTPUT_WIDTHS[] = {21};
+static const int OUTPUT_WIDTHS[] = {22};
 #define NUM_INPUTS 4
 #define NUM_OUTPUTS 1
 #define NUM_PARAMS 6

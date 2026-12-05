@@ -576,7 +576,7 @@ def _im_code(torque: bool = False) -> dict[str, str]:
         "tau_M_ref": "ctrl.ref.tau_M",
         "tau_M": "ctrl.fbk.tau_M",
         "psi_s": "cabs(ctrl.fbk.psi_s)",
-        "psi_R": "cabs(ctrl.fbk.psi_R)",
+        "psi_r": "cabs(ctrl.fbk.psi_r)",
         "i_sd_ref": "creal(rot * ctrl.ref.i_s)",
         "i_sd": "creal(rot * ctrl.fbk.i_s)",
         "i_sq_ref": "cimag(rot * ctrl.ref.i_s)",
@@ -589,7 +589,7 @@ def _im_code(torque: bool = False) -> dict[str, str]:
         if torque
         else _im_control.CTRL_OUTPUTS,
         monitored,
-        prelude="double complex rot = cexp(-I * carg(ctrl.fbk.psi_R));\n",
+        prelude="double complex rot = cexp(-I * carg(ctrl.fbk.psi_r));\n",
     )
     code = {
         "Declarations": declarations,
@@ -661,7 +661,7 @@ def _im_fvc_code(torque: bool = False) -> dict[str, str]:
         "tau_M": "ctrl.fbk.tau_M",
         "psi_s_ref": "ctrl.ref.psi_s",
         "psi_s": "cabs(ctrl.fbk.psi_s)",
-        "psi_R": "cabs(ctrl.fbk.psi_R)",
+        "psi_r": "cabs(ctrl.fbk.psi_r)",
         "i_sd": "creal(rot * ctrl.fbk.i_s)",
         "i_sq": "cimag(rot * ctrl.fbk.i_s)",
     }
@@ -672,7 +672,7 @@ def _im_fvc_code(torque: bool = False) -> dict[str, str]:
         if torque
         else _im_fvc_control.CTRL_OUTPUTS,
         monitored,
-        prelude="double complex rot = cexp(-I * carg(ctrl.fbk.psi_R));\n",
+        prelude="double complex rot = cexp(-I * carg(ctrl.fbk.psi_r));\n",
     )
     return {
         "Declarations": declarations,
@@ -737,7 +737,7 @@ def _vhz_code() -> dict[str, str]:
         "tau_M": "ctrl.fbk.tau_M",
         "psi_s_ref": "ctrl.ref.psi_s",
         "psi_s": "cabs(ctrl.fbk.psi_s)",
-        "psi_R": "cabs(ctrl.fbk.psi_R)",
+        "psi_r": "cabs(ctrl.fbk.psi_r)",
         "i_sd": "creal(rot * ctrl.fbk.i_s)",
         "i_sq": "cimag(rot * ctrl.fbk.i_s)",
     }
@@ -754,7 +754,7 @@ def _vhz_code() -> dict[str, str]:
         + monitored_code(
             _im_vhz_control.CTRL_OUTPUTS,
             monitored,
-            prelude="double complex rot = cexp(-I * carg(ctrl.fbk.psi_R));\n",
+            prelude="double complex rot = cexp(-I * carg(ctrl.fbk.psi_r));\n",
         )
     )
     code = {

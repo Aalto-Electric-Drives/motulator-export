@@ -41,7 +41,7 @@ static int sensorless;
 static double k_comp; /* Angle-advance factor */
 
 /* Ports and parameters of the C-Script */
-static const int INPUT_WIDTHS[] = {21, 2, 1};
+static const int INPUT_WIDTHS[] = {22, 2, 1};
 static const int FEEDTHROUGH[] = {1, 1, 1};
 static const int OUTPUT_WIDTHS[] = {2, 1};
 #define NUM_INPUTS 3

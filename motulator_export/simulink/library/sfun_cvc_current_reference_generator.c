@@ -40,7 +40,7 @@ static IMCurrentReferenceGenerator self;
 static double T_s; /* Sampling period */
 
 /* Ports and parameters of the C-Script */
-static const int INPUT_WIDTHS[] = {1, 2, 1, 2};
+static const int INPUT_WIDTHS[] = {1, 2, 1, 22};
 static const int FEEDTHROUGH[] = {1, 0, 0, 1};
 static const int OUTPUT_WIDTHS[] = {1, 2};
 #define NUM_INPUTS 4
@@ -153,13 +153,16 @@ static void mdlStart(SimStruct *S)
 static void mdlOutputs(SimStruct *S, int_T tid)
 {
     UNUSED_ARG(tid);
-    double complex psi_R = complex_from(InputSignal(3, 0), InputSignal(3, 1));
+    double fbk_u[FBK_WIDTH];
+    for (int k = 0; k < FBK_WIDTH; k++) {
+        fbk_u[k] = InputSignal(3, k);
+    }
+    IMObserverOutputs fbk;
+    im_observer_outputs_unpack(fbk_u, &fbk);
     double tau_M_ref;
     double complex i_s_ref;
-    im_reference_gen_compute_output(&self, InputSignal(0, 0), cabs(psi_R),
-                                    &i_s_ref, &tau_M_ref);
-    /* Transform the reference to the same coordinates as the feedback */
-    i_s_ref = cexp(I * carg(psi_R)) * i_s_ref;
+    im_reference_gen_compute_output(&self, InputSignal(0, 0), &fbk, &i_s_ref,
+                                    &tau_M_ref);
     OutputSignal(0, 0) = tau_M_ref;
     OutputSignal(1, 0) = creal(i_s_ref);
     OutputSignal(1, 1) = cimag(i_s_ref);

@@ -74,10 +74,11 @@ static void im_flux_reference_gen_init(IMReferenceGenerator *self,
                                        InductionMachineInvGammaPars par,
                                        double psi_s_nom, double i_s_max,
                                        double tau_M_max, double k_u, double k_b);
-/* Stator flux reference and limited torque reference */
+/* Stator flux reference and limited torque reference, with the rotor flux magnitude
+ * psi_R = |psi_s - L_sgm*i_s| of the estimates */
 static void im_reference_gen_flux_and_torque(const IMReferenceGenerator *self,
-                                             double tau_M_ref, double w_s,
-                                             double psi_R, double u_dc,
+                                             double tau_M_ref,
+                                             const IMObserverOutputs *fbk, double u_dc,
                                              double *psi_s_ref, double *tau_M_ref_lim);
 
 /* Flux-vector controller configuration (FluxVectorControllerCfg). As in motulator,

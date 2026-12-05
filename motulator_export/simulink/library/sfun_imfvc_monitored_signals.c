@@ -39,7 +39,7 @@
 
 
 /* Ports and parameters of the C-Script */
-static const int INPUT_WIDTHS[] = {21, 4, 1};
+static const int INPUT_WIDTHS[] = {22, 4, 1};
 static const int FEEDTHROUGH[] = {1, 1, 1};
 static const int OUTPUT_WIDTHS[] = {2, 2, 3, 2};
 #define NUM_INPUTS 3
@@ -120,14 +120,14 @@ static void mdlOutputs(SimStruct *S, int_T tid)
     im_vhz_references_unpack(ref_u, &ref);
     /* Monitored signals */
     /* The current in estimated rotor flux coordinates */
-    double complex rot = cexp(-I * carg(fbk.psi_R));
+    double complex rot = cexp(-I * carg(fbk.psi_r));
     OutputSignal(0, 0) = InputSignal(2, 0);
     OutputSignal(0, 1) = fbk.w_M;
     OutputSignal(1, 0) = ref.tau_M;
     OutputSignal(1, 1) = fbk.tau_M;
     OutputSignal(2, 0) = ref.psi_s;
     OutputSignal(2, 1) = cabs(fbk.psi_s);
-    OutputSignal(2, 2) = cabs(fbk.psi_R);
+    OutputSignal(2, 2) = cabs(fbk.psi_r);
     OutputSignal(3, 0) = creal(rot * fbk.i_s);
     OutputSignal(3, 1) = cimag(rot * fbk.i_s);
 }

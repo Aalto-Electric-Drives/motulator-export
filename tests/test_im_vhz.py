@@ -208,7 +208,6 @@ class CControlSystem(control.VHzControlSystem):
         self.out = (ctypes.c_double * len(self.names))()
 
     def run_control_loop(self, mdl: model.Drive) -> tuple[float, Sequence[float]]:
-        self.enabled = self.get_enable()
         meas = self.get_measurement(mdl)
         w_M_ref = cast(Any, self.ext_ref.w_M)(self.t)
         i_abc = complex2abc(meas.i_c_ab)

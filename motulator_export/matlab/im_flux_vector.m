@@ -40,8 +40,8 @@ function [self, u_s_ref] = im_flux_torque_ctrl_compute_output(self, psi_s_ref, .
 %   torque references.
 par = self.par;
 psi_s_abs = abs(fbk.psi_s);
-% Auxiliary current
-i_a = fbk.psi_R/par.L_sgm;
+% Auxiliary current, zero at zero rotor flux
+i_a = fbk.psi_r/par.L_sgm;
 % Torque-production factor and directions. If the torque cannot be controlled (e.g.,
 % at zero flux), only the flux magnitude is controlled, along the real axis of the
 % controller coordinates.
@@ -60,7 +60,7 @@ u_i = self.x_psi*t_psi + self.x_tau*t_tau;
 e_v = u_i - self.alpha_i*(psi_s_abs*t_psi + fbk.tau_M*t_tau);
 % Voltage reference, consisting of the feedforward and integral action (u_ff) and
 % the proportional action (e_u)
-u_ff = par.R_s*fbk.i_s + 1i*fbk.w_s*fbk.psi_s + e_v;
+u_ff = fbk.R_s*fbk.i_s + 1i*fbk.w_s*fbk.psi_s + e_v;
 % Workspace variables for the update
 self.i_a = i_a;
 self.u_ff = u_ff;
@@ -92,14 +92,17 @@ self = struct('par', par, 'psi_s_nom', psi_s_nom, 'i_s_max', i_s_max, ...
 end
 
 function [psi_s_ref, tau_M_ref] = im_reference_gen_flux_and_torque(self, tau_M_ref, ...
-    w_s, psi_R, u_dc)
+    fbk, u_dc)
 %IM_REFERENCE_GEN_FLUX_AND_TORQUE Stator flux reference and limited torque
-%   reference.
+%   reference, with the rotor flux magnitude psi_R = abs(psi_s - L_sgm*i_s) of the
+%   estimates.
 par = self.par;
+% Rotor flux magnitude of the inverse-Gamma model
+psi_R = abs(fbk.psi_s - par.L_sgm*fbk.i_s);
 % Field weakening
 u_s_max = self.k_u*u_dc/sqrt(3);
-if w_s ~= 0
-    psi_s_max = u_s_max/abs(w_s);
+if fbk.w_s ~= 0
+    psi_s_max = u_s_max/abs(fbk.w_s);
 else
     psi_s_max = Inf;
 end

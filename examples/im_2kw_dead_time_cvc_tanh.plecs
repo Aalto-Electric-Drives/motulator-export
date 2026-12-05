@@ -721,7 +721,7 @@ Plecs {
       LabelPosition south
       Parameter {
         Variable      "InputWidth"
-        Value         "21"
+        Value         "22"
         Show          off
       }
       Parameter {
@@ -1850,7 +1850,7 @@ Plecs {
         Direction     right
       }
       Schematic {
-        Location      [0, 0; 935, 380]
+        Location      [0, 0; 925, 380]
         ZoomFactor    1
         SliderPosition [0, 0]
         ShowBrowser   off
@@ -1973,7 +1973,7 @@ Plecs {
       Type          Output
       Name          "fbk"
       Show          on
-      Position      [885, 195]
+      Position      [875, 195]
       Direction     right
       Flipped       off
       LabelPosition south
@@ -1992,7 +1992,7 @@ Plecs {
       Type          Output
       Name          "ref"
       Show          on
-      Position      [885, 85]
+      Position      [875, 85]
       Direction     right
       Flipped       off
       LabelPosition south
@@ -2194,7 +2194,7 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "FluxObserver (motulator)"
-      MaskDescription "Reduced-order flux observer in synchronous coordinates (FluxObserver). The observer uses the voltage u_s_zoh_ab of the ongoing sampling period, and the output fbk.u_s is the voltage u_s_ab averaged over the previous and ongoing periods (DriveControlSystem.get_feedback). While the gates are blocked, the voltages are unknown (NaN), and the flux estimate follows the current model alone, with the open-circuit voltage of the model as the voltage. In the sensored mode (h = 1), the speed error signal is computed from the measured rotor speed (compute_feedback). The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M of InductionMachineInvGammaPars."
+      MaskDescription "Reduced-order flux observer in synchronous coordinates (FluxObserver). The observer uses the voltage u_s_zoh_ab of the ongoing sampling period, and the output fbk.u_s is the voltage u_s_ab averaged over the previous and ongoing periods (DriveControlSystem.get_feedback). The outputs are the estimates corrected at the sampling instant. While the gates are blocked, the voltages are unknown (NaN), and the flux estimate follows the current model alone, also at the next sampling instant, with the voltage of the current model at a constant stator current as the voltage. In the sensored mode (h = 1), the speed error signal is computed from the measured rotor speed (compute_feedback). The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M of InductionMachineInvGammaPars."
       MaskInit      "% Fields of the machine model par (InductionMachineInvGammaPars) for the\n% C-Script\npar_n_p = par.n_p;\npar_R_s = par.R_s;\npar_R_R = par.R_R;\npar_L_sgm = par.L_sgm;\npar_L_M = par.L_M;\n"
       MaskIconFrame on
       MaskIconOpaque off
@@ -2210,7 +2210,7 @@ Plecs {
       }
       Parameter {
         Variable      "k_o"
-        Prompt        "k_o: Observer gain k_o(w_m), the default of create_speed_flux_observer in the sensorless (1) or sensored (0) mode"
+        Prompt        "k_o: Observer gain k_o(w_m, alpha), the default of create_speed_flux_observer in the sensorless (1) or sensored (0) mode"
         Type          FreeText
         Value         "k_o"
         Show          off
@@ -2382,7 +2382,7 @@ Plecs {
       }
       Parameter {
         Variable      "NumOutputs"
-        Value         "[21]"
+        Value         "[22]"
         Show          off
       }
       Parameter {
@@ -2522,7 +2522,7 @@ Plecs {
       LabelPosition south
       Parameter {
         Variable      "InputWidth"
-        Value         "21"
+        Value         "22"
         Show          off
       }
       Parameter {
@@ -2541,7 +2541,7 @@ Plecs {
       LabelPosition south
       Parameter {
         Variable      "InputWidth"
-        Value         "21"
+        Value         "22"
         Show          off
       }
       Parameter {
@@ -2932,7 +2932,7 @@ Plecs {
       Type          From
       Name          "From u_s"
       Show          off
-      Position      [345, 70]
+      Position      [335, 70]
       Direction     right
       Flipped       off
       LabelPosition south
@@ -2951,7 +2951,7 @@ Plecs {
       Type          SignalSelector
       Name          "meas.u_dc"
       Show          on
-      Position      [340, 115]
+      Position      [330, 115]
       Direction     right
       Flipped       off
       LabelPosition south
@@ -2967,29 +2967,10 @@ Plecs {
       }
     }
     Component {
-      Type          SignalSelector
-      Name          "fbk.psi_R"
-      Show          on
-      Position      [340, 160]
-      Direction     right
-      Flipped       off
-      LabelPosition south
-      Parameter {
-        Variable      "InputWidth"
-        Value         "21"
-        Show          off
-      }
-      Parameter {
-        Variable      "OutputIndices"
-        Value         "[9 10]"
-        Show          off
-      }
-    }
-    Component {
       Type          Subsystem
       Name          "CurrentReferenceGenerator"
       Show          on
-      Position      [470, 75]
+      Position      [460, 75]
       Direction     up
       Flipped       off
       LabelPosition south
@@ -2998,7 +2979,7 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "CurrentReferenceGenerator (motulator)"
-      MaskDescription "Current reference generator with field weakening (CurrentReferenceGenerator). The inputs are the torque reference, the unlimited voltage reference ref.u_s and the DC-bus voltage meas.u_dc for the field weakening, and the rotor flux estimate fbk.psi_R. The outputs are the limited torque reference and the current reference, transformed to the coordinates of the feedback signals (CurrentVectorController.compute_output). The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M of InductionMachineInvGammaPars."
+      MaskDescription "Current reference generator with field weakening (CurrentReferenceGenerator). The inputs are the torque reference, the unlimited voltage reference ref.u_s and the DC-bus voltage meas.u_dc for the field weakening, and the feedback signals fbk (the estimates fbk.psi_s and fbk.i_s give the rotor flux psi_s - L_sgm*i_s of the inverse-Gamma model). The outputs are the limited torque reference and the current reference in the coordinates of the feedback signals. The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M of InductionMachineInvGammaPars."
       MaskInit      "% Fields of the machine model par (InductionMachineInvGammaPars) for the\n% C-Script\npar_n_p = par.n_p;\npar_R_s = par.R_s;\npar_R_R = par.R_R;\npar_L_sgm = par.L_sgm;\npar_L_M = par.L_M;\n"
       MaskIconFrame on
       MaskIconOpaque off
@@ -3161,7 +3142,7 @@ Plecs {
     }
     Component {
       Type          Input
-      Name          "psi_R"
+      Name          "fbk"
       Show          on
       Position      [40, 155]
       Direction     right
@@ -3232,7 +3213,7 @@ Plecs {
       }
       Parameter {
         Variable      "NumInputs"
-        Value         "[1 2 1 2]"
+        Value         "[1 2 1 22]"
         Show          off
       }
       Parameter {
@@ -3297,7 +3278,7 @@ Plecs {
       }
       Parameter {
         Variable      "OutputFcn"
-        Value         "double complex psi_R = complex_from(InputSignal(3, 0), InputSignal(3, 1));\ndouble tau_M_ref;\ndouble complex i_s_ref;\nim_reference_gen_compute_output(&self, InputSignal(0, 0), cabs(psi_R),\n                                &i_s_ref, &tau_M_ref);\n/* Transform the reference to the same coordinates as the feedback */\ni_s_ref = cexp(I * carg(psi_R)) * i_s_ref;\nOutputSignal(0, 0) = tau_M_ref;\nOutputSignal(1, 0) = creal(i_s_ref);\nOutputSignal(1, 1) = cimag(i_s_ref);\n"
+        Value         "double fbk_u[FBK_WIDTH];\nfor (int k = 0; k < FBK_WIDTH; k++) {\n    fbk_u[k] = InputSignal(3, k);\n}\nIMObserverOutputs fbk;\nim_observer_outputs_unpack(fbk_u, &fbk);\ndouble tau_M_ref;\ndouble complex i_s_ref;\nim_reference_gen_compute_output(&self, InputSignal(0, 0), &fbk, &i_s_ref,\n                                &tau_M_ref);\nOutputSignal(0, 0) = tau_M_ref;\nOutputSignal(1, 0) = creal(i_s_ref);\nOutputSignal(1, 1) = cimag(i_s_ref);\n"
         Show          off
       }
       Parameter {
@@ -3352,7 +3333,7 @@ Plecs {
     }
     Connection {
       Type          Signal
-      SrcComponent  "psi_R"
+      SrcComponent  "fbk"
       SrcTerminal   1
       Points        [100, 155; 100, 75]
       DstComponent  "C-Script"
@@ -3379,7 +3360,7 @@ Plecs {
       Type          Subsystem
       Name          "CurrentController"
       Show          on
-      Position      [685, 95]
+      Position      [675, 95]
       Direction     up
       Flipped       off
       LabelPosition south
@@ -3580,7 +3561,7 @@ Plecs {
       }
       Parameter {
         Variable      "NumInputs"
-        Value         "[2 21 2 1]"
+        Value         "[2 22 2 1]"
         Show          off
       }
       Parameter {
@@ -3719,7 +3700,7 @@ Plecs {
       Type          SignalMux
       Name          "Mux ref"
       Show          off
-      Position      [805, 85]
+      Position      [795, 85]
       Direction     right
       Flipped       off
       LabelPosition south
@@ -3733,7 +3714,7 @@ Plecs {
       Type          Goto
       Name          "Goto u_s"
       Show          off
-      Position      [820, 145]
+      Position      [810, 145]
       Direction     right
       Flipped       off
       LabelPosition south
@@ -3752,7 +3733,7 @@ Plecs {
       Type          From
       Name          "From CurrentController.u_c_lim_ab"
       Show          off
-      Position      [596, 100]
+      Position      [586, 100]
       Direction     right
       Flipped       off
       LabelPosition south
@@ -3771,7 +3752,7 @@ Plecs {
       Type          From
       Name          "From CurrentController.enable"
       Show          off
-      Position      [596, 110]
+      Position      [586, 110]
       Direction     right
       Flipped       off
       LabelPosition south
@@ -3859,16 +3840,16 @@ Plecs {
       Type          Signal
       SrcComponent  "SpeedFluxObserver"
       SrcTerminal   4
-      Points        [300, 195]
+      Points        [385, 195]
       Branch {
-        Points        [300, 160]
-        DstComponent  "fbk.psi_R"
-        DstTerminal   1
+        Points        [385, 90]
+        DstComponent  "CurrentReferenceGenerator"
+        DstTerminal   4
       }
       Branch {
-        Points        [555, 195]
+        Points        [545, 195]
         Branch {
-          Points        [555, 90]
+          Points        [545, 90]
           DstComponent  "CurrentController"
           DstTerminal   2
         }
@@ -3887,14 +3868,6 @@ Plecs {
     }
     Connection {
       Type          Signal
-      SrcComponent  "fbk.psi_R"
-      SrcTerminal   2
-      Points        [395, 160; 395, 90]
-      DstComponent  "CurrentReferenceGenerator"
-      DstTerminal   4
-    }
-    Connection {
-      Type          Signal
       SrcComponent  "From u_s"
       SrcTerminal   1
       DstComponent  "CurrentReferenceGenerator"
@@ -3904,7 +3877,7 @@ Plecs {
       Type          Signal
       SrcComponent  "meas.u_dc"
       SrcTerminal   2
-      Points        [385, 115; 385, 80]
+      Points        [375, 115; 375, 80]
       DstComponent  "CurrentReferenceGenerator"
       DstTerminal   3
     }
@@ -3912,13 +3885,13 @@ Plecs {
       Type          Signal
       SrcComponent  "CurrentReferenceGenerator"
       SrcTerminal   6
-      Points        [545, 80]
+      Points        [535, 80]
       Branch {
         DstComponent  "CurrentController"
         DstTerminal   1
       }
       Branch {
-        Points        [545, 40; 755, 40; 755, 85]
+        Points        [535, 40; 745, 40; 745, 85]
         DstComponent  "Mux ref"
         DstTerminal   3
       }
@@ -3941,7 +3914,7 @@ Plecs {
       Type          Signal
       SrcComponent  "CurrentReferenceGenerator"
       SrcTerminal   5
-      Points        [535, 70; 535, 30; 765, 30; 765, 75]
+      Points        [525, 70; 525, 30; 755, 30; 755, 75]
       DstComponent  "Mux ref"
       DstTerminal   2
     }
@@ -3949,13 +3922,13 @@ Plecs {
       Type          Signal
       SrcComponent  "CurrentController"
       SrcTerminal   5
-      Points        [775, 95]
+      Points        [765, 95]
       Branch {
         DstComponent  "Mux ref"
         DstTerminal   4
       }
       Branch {
-        Points        [775, 145]
+        Points        [765, 145]
         DstComponent  "Goto u_s"
         DstTerminal   1
       }
@@ -4018,7 +3991,7 @@ Plecs {
       }
       Parameter {
         Variable      "NumInputs"
-        Value         "[21 2 1]"
+        Value         "[22 2 1]"
         Show          off
       }
       Parameter {
@@ -4128,7 +4101,7 @@ Plecs {
       }
       Parameter {
         Variable      "NumInputs"
-        Value         "[21 5 1]"
+        Value         "[22 5 1]"
         Show          off
       }
       Parameter {
@@ -4193,7 +4166,7 @@ Plecs {
       }
       Parameter {
         Variable      "OutputFcn"
-        Value         "double fbk_u[FBK_WIDTH];\nfor (int k = 0; k < FBK_WIDTH; k++) {\n    fbk_u[k] = InputSignal(0, k);\n}\nIMObserverOutputs fbk;\nim_observer_outputs_unpack(fbk_u, &fbk);\ndouble ref_u[REF_WIDTH];\nfor (int k = 0; k < REF_WIDTH; k++) {\n    ref_u[k] = InputSignal(1, k);\n}\nIMReferences ref;\nim_references_unpack(ref_u, &ref);\n/* Monitored signals */\n/* The currents in estimated rotor flux coordinates */\ndouble complex rot = cexp(-I * carg(fbk.psi_R));\nOutputSignal(0, 0) = InputSignal(2, 0);\nOutputSignal(0, 1) = fbk.w_M;\nOutputSignal(1, 0) = ref.tau_M;\nOutputSignal(1, 1) = fbk.tau_M;\nOutputSignal(2, 0) = cabs(fbk.psi_s);\nOutputSignal(2, 1) = cabs(fbk.psi_R);\nOutputSignal(3, 0) = creal(rot * ref.i_s);\nOutputSignal(3, 1) = creal(rot * fbk.i_s);\nOutputSignal(3, 2) = cimag(rot * ref.i_s);\nOutputSignal(3, 3) = cimag(rot * fbk.i_s);\n"
+        Value         "double fbk_u[FBK_WIDTH];\nfor (int k = 0; k < FBK_WIDTH; k++) {\n    fbk_u[k] = InputSignal(0, k);\n}\nIMObserverOutputs fbk;\nim_observer_outputs_unpack(fbk_u, &fbk);\ndouble ref_u[REF_WIDTH];\nfor (int k = 0; k < REF_WIDTH; k++) {\n    ref_u[k] = InputSignal(1, k);\n}\nIMReferences ref;\nim_references_unpack(ref_u, &ref);\n/* Monitored signals */\n/* The currents in estimated rotor flux coordinates */\ndouble complex rot = cexp(-I * carg(fbk.psi_r));\nOutputSignal(0, 0) = InputSignal(2, 0);\nOutputSignal(0, 1) = fbk.w_M;\nOutputSignal(1, 0) = ref.tau_M;\nOutputSignal(1, 1) = fbk.tau_M;\nOutputSignal(2, 0) = cabs(fbk.psi_s);\nOutputSignal(2, 1) = cabs(fbk.psi_r);\nOutputSignal(3, 0) = creal(rot * ref.i_s);\nOutputSignal(3, 1) = creal(rot * fbk.i_s);\nOutputSignal(3, 2) = cimag(rot * ref.i_s);\nOutputSignal(3, 3) = cimag(rot * fbk.i_s);\n"
         Show          off
       }
       Parameter {
@@ -4612,7 +4585,7 @@ Plecs {
         }
       }
       MaskProbe {
-        Name          "Flux linkage (psi_s, psi_R)"
+        Name          "Flux linkage (psi_s, psi_r)"
         Probe {
           Component     "Monitored signals"
           Path          ""
@@ -5084,7 +5057,7 @@ Plecs {
       Probe {
         Component     "Current-vector control"
         Path          ""
-        Signals       {"Flux linkage (psi_s, psi_R)"}
+        Signals       {"Flux linkage (psi_s, psi_r)"}
       }
     }
     Component {
