@@ -78,8 +78,8 @@ static double complex im_flux_torque_ctrl_compute_output(IMFluxTorqueController 
     const InductionMachineInvGammaPars *par = &self->par;
     double psi_s_abs = cabs(fbk->psi_s);
 
-    /* Auxiliary current */
-    double complex i_a = fbk->psi_R / par->L_sgm;
+    /* Auxiliary current, zero at zero rotor flux */
+    double complex i_a = fbk->psi_r / par->L_sgm;
 
     /* Torque-production factor and directions. If the torque cannot be controlled
      * (e.g., at zero flux), only the flux magnitude is controlled, along the real axis
@@ -97,7 +97,7 @@ static double complex im_flux_torque_ctrl_compute_output(IMFluxTorqueController 
 
     /* Voltage reference, consisting of the feedforward and integral action (u_ff)
      * and the proportional action (e_u) */
-    double complex u_ff = par->R_s * fbk->i_s + I * fbk->w_s * fbk->psi_s + e_v;
+    double complex u_ff = fbk->R_s * fbk->i_s + I * fbk->w_s * fbk->psi_s + e_v;
 
     /* Workspace variables for the update function */
     self->i_a = i_a;
@@ -136,15 +136,17 @@ static void im_flux_reference_gen_init(IMReferenceGenerator *self,
 }
 
 static void im_reference_gen_flux_and_torque(const IMReferenceGenerator *self,
-                                             double tau_M_ref, double w_s,
-                                             double psi_R, double u_dc,
+                                             double tau_M_ref,
+                                             const IMObserverOutputs *fbk, double u_dc,
                                              double *psi_s_ref, double *tau_M_ref_lim)
 {
     const InductionMachineInvGammaPars *par = &self->par;
 
+    /* Rotor flux magnitude of the inverse-Γ model */
+    double psi_R = cabs(fbk->psi_s - par->L_sgm * fbk->i_s);
     /* Field weakening */
     double u_s_max = self->k_u * u_dc / sqrt(3.0);
-    double psi_s_max = (w_s != 0.0) ? u_s_max / fabs(w_s) : INFINITY;
+    double psi_s_max = (fbk->w_s != 0.0) ? u_s_max / fabs(fbk->w_s) : INFINITY;
     /* Current limit */
     double psi_s_cl = par->L_sgm * self->i_s_max + psi_R;
     /* Stator flux reference */
@@ -198,9 +200,8 @@ static void im_flux_vector_ctrl_compute_output(IMFluxVectorController *self,
                                                IMVHzReferences *ref)
 {
     ref->T_s = self->T_s;
-    im_reference_gen_flux_and_torque(&self->reference_gen, tau_M_ref, fbk->w_s,
-                                     cabs(fbk->psi_R), fbk->u_dc, &ref->psi_s,
-                                     &ref->tau_M);
+    im_reference_gen_flux_and_torque(&self->reference_gen, tau_M_ref, fbk, fbk->u_dc,
+                                     &ref->psi_s, &ref->tau_M);
     ref->u_s = im_flux_torque_ctrl_compute_output(&self->flux_torque_ctrl, ref->psi_s,
                                                   ref->tau_M, fbk);
 }
@@ -332,9 +333,8 @@ static void im_vhz_control_system_compute_output(IMVHzControlSystem *self,
      * torque controller tracks the estimated flux and torque */
     ref->T_s = T_s;
     if (enabled) {
-        im_reference_gen_flux_and_torque(&ctrl->reference_gen, ctrl->tau_M_lpf,
-                                         fbk->w_s, cabs(fbk->psi_R), fbk->u_dc,
-                                         &ref->psi_s, &ref->tau_M);
+        im_reference_gen_flux_and_torque(&ctrl->reference_gen, ctrl->tau_M_lpf, fbk,
+                                         fbk->u_dc, &ref->psi_s, &ref->tau_M);
     } else {
         ref->tau_M = fbk->tau_M;
         ref->psi_s = cabs(fbk->psi_s);

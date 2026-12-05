@@ -4,7 +4,7 @@
 
 #include "sm_parameters.h"
 
-#define EPS 1e-3 /* As EPS in motulator/drive/utils/_parameters.py */
+#define PSI_F_MIN 1e-3 /* As PSI_F_MIN in motulator/drive/utils/_parameters.py */
 
 static SynchronousMachinePars synchronous_machine_pars(double n_p, double R_s,
                                                        double L_d, double L_q,
@@ -33,7 +33,7 @@ static SynchronousMachinePars saturated_synchronous_machine_pars(
     IncrIndMat L0 = incr_ind_mat(&par, 0.0);
     par.L_d0 = L0.L_dd;
     par.L_q0 = L0.L_qq;
-    if (par.psi_f < EPS) {
+    if (par.psi_f < PSI_F_MIN) {
         par.psi_f = 0.0; /* No permanent magnets */
     }
     return par;

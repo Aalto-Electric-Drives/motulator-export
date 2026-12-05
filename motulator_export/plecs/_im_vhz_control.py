@@ -84,7 +84,7 @@ CTRL_INPUTS = [Port(ENABLE, 1), Port("w_M_ref", 1), Port("i_s_abc", 3), Port("u_
 CTRL_OUTPUTS = {
     "Speed (w_M_ref, w_s)": ["w_M_ref", "w_s"],
     "Torque (tau_M_ref, tau_M)": ["tau_M_ref", "tau_M"],
-    "Flux linkage (psi_s_ref, psi_s, psi_R)": ["psi_s_ref", "psi_s", "psi_R"],
+    "Flux linkage (psi_s_ref, psi_s, psi_r)": ["psi_s_ref", "psi_s", "psi_r"],
     "Current (i_sd, i_sq)": ["i_sd", "i_sq"],
 }
 
@@ -100,7 +100,8 @@ def _flux_observer() -> CBlock:
         "rate-limited speed reference, without the external speed error signal. The "
         "observer uses the voltage u_s_zoh_ab of the ongoing sampling period, and the "
         "output fbk.u_s is the voltage u_s_ab averaged over the previous and ongoing "
-        "periods (DriveControlSystem.get_feedback)." + PAR_DESCRIPTION,
+        "periods (DriveControlSystem.get_feedback). The outputs are the estimates "
+        "corrected at the sampling instant." + PAR_DESCRIPTION,
         [
             Param("par", PAR_PROMPT, "par"),
             Param("T_s", "T_s: Sampling period (s)", "cfg.T_s"),
@@ -152,8 +153,8 @@ def _flux_observer() -> CBlock:
             output="% The rotor speed is the speed reference, without the external "
             "speed\n"
             "% error signal\n"
-            "out = im_flux_observer_compute_output(self, u_s_zoh_ab, meas.i_c_ab, "
-            "w_M, 0, 0);\n"
+            "[self, out] = im_flux_observer_compute_output(self, u_s_zoh_ab, ...\n"
+            "    meas.i_c_ab, w_M, 0, 0);\n"
             "% Voltage for the control laws (DriveControlSystem.get_feedback), or "
             "the\n"
             "% open-circuit voltage of the observer if unknown\n"
@@ -183,9 +184,10 @@ def _reference_generator(sig: Signals = SIGNALS, fvc: bool = False) -> CBlock:
         "ReferenceGenerator (motulator)",
         "Reference generator with field weakening and torque limits "
         "(ReferenceGenerator). The inputs are the DC-bus voltage, the torque "
-        "reference, and the feedback signals fbk (the synchronous angular frequency "
-        "fbk.w_s and the rotor flux estimate fbk.psi_R). The output ref is [psi_s "
-        "tau_M], the flux reference and the limited torque reference."
+        "reference, and the feedback signals fbk (the stator angular frequency "
+        "fbk.w_s, and the estimates fbk.psi_s and fbk.i_s, which give the rotor flux "
+        "magnitude abs(psi_s - L_sgm*i_s) of the inverse-Gamma model). The output ref "
+        "is [psi_s tau_M], the flux reference and the limited torque reference."
         + PAR_DESCRIPTION,
         [
             Param("par", PAR_PROMPT, "par"),
@@ -219,9 +221,8 @@ def _reference_generator(sig: Signals = SIGNALS, fvc: bool = False) -> CBlock:
         sig.read(2, "fbk")
         + "/* Flux and limited torque references (ref.psi_s, ref.tau_M) */\n"
         "double psi_s_ref, tau_M_ref;\n"
-        "im_reference_gen_flux_and_torque(&self, InputSignal(1, 0), fbk.w_s,\n"
-        "                                 cabs(fbk.psi_R), InputSignal(0, 0),\n"
-        "                                 &psi_s_ref, &tau_M_ref);\n"
+        "im_reference_gen_flux_and_torque(&self, InputSignal(1, 0), &fbk,\n"
+        "                                 InputSignal(0, 0), &psi_s_ref, &tau_M_ref);\n"
         "OutputSignal(0, 0) = psi_s_ref;\n"
         "OutputSignal(0, 1) = tau_M_ref;\n"
     )
@@ -241,7 +242,7 @@ def _reference_generator(sig: Signals = SIGNALS, fvc: bool = False) -> CBlock:
             output="% Flux and limited torque references (ref.psi_s, ref.tau_M)\n"
             "[psi_s_ref, tau_M_lim] = im_reference_gen_flux_and_torque(self, "
             "tau_M_ref, ...\n"
-            "    fbk.w_s, abs(fbk.psi_R), u_dc);\n"
+            "    fbk, u_dc);\n"
             "ref = [psi_s_ref; tau_M_lim];\n",
             inputs={"fbk": sig.vector("fbk")},
             checks=(
@@ -460,7 +461,7 @@ MONITORED = {
     "tau_M": "fbk.tau_M",
     "psi_s_ref": "ref.psi_s",
     "psi_s": "cabs(fbk.psi_s)",
-    "psi_R": "cabs(fbk.psi_R)",
+    "psi_r": "cabs(fbk.psi_r)",
     "i_sd": "creal(rot * fbk.i_s)",
     "i_sq": "cimag(rot * fbk.i_s)",
 }
@@ -483,7 +484,7 @@ def control_system() -> Subsystem:
         MONITORED,
         [Port("w_M_ref", 1)],
         "/* The current in estimated rotor flux coordinates */\n"
-        "double complex rot = cexp(-I * carg(fbk.psi_R));\n",
+        "double complex rot = cexp(-I * carg(fbk.psi_r));\n",
     )
     return vhz_control_system(
         SIGNALS, NAME, CTRL_INPUTS, measurement, _vhz_controller(), signals

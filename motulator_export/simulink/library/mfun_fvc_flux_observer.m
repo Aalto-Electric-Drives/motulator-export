@@ -232,7 +232,7 @@ par.psi_f = real(psi_s_dq(par, complex(0)));
 L0 = incr_ind_mat(par, complex(0));
 par.L_d0 = L0.L_dd;
 par.L_q0 = L0.L_qq;
-if par.psi_f < 1e-3 % EPS of motulator/drive/utils/_parameters.py
+if par.psi_f < 1e-3 % PSI_F_MIN of motulator/drive/utils/_parameters.py
     par.psi_f = 0; % No permanent magnets
 end
 end
@@ -263,9 +263,10 @@ end
 
 function self = flux_observer_init(par, k_theta, k_o)
 %FLUX_OBSERVER_INIT Flux observer in estimated rotor coordinates (FluxObserver),
-%   with the observer gain k_o(w_m) = k_o(1) + k_o(2)*abs(w_m).
+%   with the observer gain k_o(w_m) = k_o(1) + k_o(2)*abs(w_m). The flux estimate
+%   starts from the flux map at zero current.
 self = struct('par', par, 'k_theta', k_theta, 'k_o', [k_o(1), k_o(2)], ...
-    'theta_m', 0, 'psi_s', complex(par.psi_f), 'T_s_prev', 0);
+    'theta_m', 0, 'psi_s', complex(psi_s_dq(par, 0)), 'T_s_prev', 0);
 end
 
 function out = flux_observer_compute_output(self, u_s_ab, i_s_ab, w_M, eps_ext, h)

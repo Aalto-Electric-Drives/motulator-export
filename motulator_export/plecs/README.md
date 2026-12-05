@@ -62,32 +62,32 @@ The library `motulator_lib.plecs` has the blocks of the control systems (`CONTRO
 
 ## Agreement with *motulator*
 
-Maximum differences (PLECS − *motulator*) printed by the example scripts, with *motulator* 0.26.1 and PLECS 5.0 (2026-11-22).
+Maximum differences (PLECS − *motulator*) printed by the example scripts, with *motulator* 0.27.0 and PLECS 5.0 (2026-12-04).
 *motulator* uses the tolerances of 1e-9, and PLECS the variable-step Dormand–Prince solver with the relative tolerance of 1e-6 and the maximum step `T_s`.
 After a change in the writers or the C port, regenerate the models by running the scripts and check that the differences stay at this level.
 
 | Script                           | System model                               | Control system                                               |
 | -------------------------------- | ------------------------------------------ | ------------------------------------------------------------ |
-| `ipmsm_2kw_fvc.py`               | w_M 9.3e-7, tau_M 2.0e-6, i_s_ab 1.1e-6    | w_M 3.0e-6, tau_M 2.1e-6, tau_M_ref 2.2e-6, psi_s_ref 1.0e-8 |
-| `ipmsm_2kw_fvc.py --diode`       | w_M 8.7e-6, tau_M 5.8e-6, i_s_ab 2.6e-6    | w_M 6.9e-6, tau_M 5.9e-6, tau_M_ref 5.9e-6, psi_s_ref 1.7e-8 |
-| `ipmsm_2kw_fvc.py --blocked`     | w_M 2.6e-6, tau_M 2.7e-4, i_s_ab 1.1e-4    | w_M 3.9e-6, tau_M 1.6e-4, tau_M_ref 2.7e-6, psi_s_ref 1.6e-8 |
-| `ipmsm_2kw_cvc.py`               | w_M 1.8e-5, tau_M 1.2e-5, i_s_ab 5.1e-6    | w_M 1.5e-5, tau_M 1.2e-5, tau_M_ref 1.3e-5, i_q_ref 5.0e-6   |
-| `ipmsm_2kw_cvc.py --blocked`     | w_M 1.8e-6, tau_M 2.4e-4, i_s_ab 1.0e-4    | w_M 3.1e-6, tau_M 8.2e-5, tau_M_ref 2.0e-6, i_q_ref 6.9e-7   |
-| `ipmsm_2kw_cvc.py --discrete`    | w_M 1.8e-5, tau_M 1.3e-5, i_s_ab 5.5e-6    | w_M 1.5e-5, tau_M 1.3e-5, tau_M_ref 1.3e-5, i_q_ref 5.2e-6   |
+| `ipmsm_2kw_fvc.py`               | w_M 9.5e-7, tau_M 2.5e-6, i_s_ab 1.1e-6    | w_M 3.1e-6, tau_M 2.3e-6, tau_M_ref 2.4e-6, psi_s_ref 1.1e-8 |
+| `ipmsm_2kw_fvc.py --diode`       | w_M 8.7e-6, tau_M 5.8e-6, i_s_ab 2.6e-6    | w_M 6.8e-6, tau_M 5.9e-6, tau_M_ref 6.0e-6, psi_s_ref 1.9e-8 |
+| `ipmsm_2kw_fvc.py --blocked`     | w_M 2.5e-6, tau_M 2.7e-4, i_s_ab 1.1e-4    | w_M 3.2e-6, tau_M 1.6e-4, tau_M_ref 2.4e-6, psi_s_ref 1.3e-8 |
+| `ipmsm_2kw_cvc.py`               | w_M 1.8e-5, tau_M 1.3e-5, i_s_ab 5.3e-6    | w_M 1.5e-5, tau_M 1.3e-5, tau_M_ref 1.3e-5, i_q_ref 5.0e-6   |
+| `ipmsm_2kw_cvc.py --blocked`     | w_M 1.9e-6, tau_M 2.4e-4, i_s_ab 1.0e-4    | w_M 3.0e-6, tau_M 8.2e-5, tau_M_ref 1.7e-6, i_q_ref 5.9e-7   |
+| `ipmsm_2kw_cvc.py --discrete`    | w_M 1.8e-5, tau_M 1.3e-5, i_s_ab 5.4e-6    | w_M 1.5e-5, tau_M 1.3e-5, tau_M_ref 1.3e-5, i_q_ref 5.1e-6   |
 | `ipmsm_2kw_vhz.py`               | w_M 2.1e-5, tau_M 1.1e-5, i_s_ab 1.0e-5    | w_c 6.6e-5, tau_M 1.1e-5, tau_M_ref 1.8e-6, psi_s 1.2e-8     |
 | `pmsyrm_6kw_gn_fvc.py`           | w_M 5.4e-5, tau_M 2.4e-4, i_s_ab 9.6e-5    |                                                              |
-| `im_2kw_cvc.py`                  | w_M 1.1e-6, tau_M 2.7e-6, i_s_ab 9.0e-7    | w_M 4.5e-6, tau_M 3.0e-6, tau_M_ref 3.4e-6, psi_R 3.2e-8     |
-| `im_2kw_cvc_discrete.py`         | w_M 0, tau_M 1.6e-6, i_s_ab 2.4e-6         | w_M 5.7e-5, tau_M 1.2e-6, tau_M_ref 1.8e-15, psi_R 4.2e-8    |
-| `im_2kw_fvc.py`                  | w_M 5.1e-5, tau_M 3.8e-5, i_s_ab 3.9e-5    | w_M 4.9e-5, tau_M 3.7e-5, tau_M_ref 3.9e-5, psi_s_ref 5.5e-8 |
-| `im_2kw_dead_time_cvc.py`        | w_M 0.73, tau_M 1.5, i_s_ab 0.92           | w_M 2.5, tau_M 1.8, tau_M_ref 2.0, psi_R 1.3e-2              |
-| `im_2kw_dead_time_cvc.py --tanh` | w_M 0.38, tau_M 1.0, i_s_ab 0.48           | w_M 2.0, tau_M 1.2, tau_M_ref 1.5, psi_R 8.0e-3              |
-| `im_2kw_vhz.py`                  | w_M 2.4e-5, tau_M 2.3e-5, i_s_ab 9.0e-6    | w_s 2.6e-5, tau_M 2.2e-5, tau_M_ref 2.3e-6, psi_s 7.2e-8     |
+| `im_2kw_cvc.py`                  | w_M 1.3e-5, tau_M 8.9e-6, i_s_ab 2.6e-6    | w_M 1.2e-5, tau_M 9.0e-6, tau_M_ref 9.2e-6, psi_r 3.5e-8     |
+| `im_2kw_cvc_discrete.py`         | w_M 0, tau_M 1.8e-6, i_s_ab 3.4e-6         | w_M 1.8e-4, tau_M 1.3e-6, tau_M_ref 1.8e-15, psi_r 4.1e-8    |
+| `im_2kw_fvc.py`                  | w_M 1.4e-6, tau_M 5.4e-6, i_s_ab 5.3e-6    | w_M 1.1e-5, tau_M 5.1e-6, tau_M_ref 8.1e-6, psi_s_ref 2.1e-8 |
+| `im_2kw_dead_time_cvc.py`        | w_M 0.73, tau_M 1.5, i_s_ab 0.92           | w_M 2.5, tau_M 1.8, tau_M_ref 2.0, psi_r 1.3e-2              |
+| `im_2kw_dead_time_cvc.py --tanh` | w_M 0.38, tau_M 1.0, i_s_ab 0.61           | w_M 2.0, tau_M 1.3, tau_M_ref 1.6, psi_r 8.3e-3              |
+| `im_2kw_vhz.py`                  | w_M 1.9e-6, tau_M 5.4e-6, i_s_ab 2.2e-6    | w_s 6.6e-6, tau_M 5.7e-6, tau_M_ref 2.0e-7, psi_s 1.8e-8     |
 | `im_2kw_vhz.py --open-loop`      | w_M 2.5e-5, tau_M 2.8e-5, i_s_ab 1.0e-5    | w_s 0, u_s_ref 0, i_sd 3.7e-6, i_sq 9.5e-6                   |
 | `gfl_10kva_lcl.py`               | i_c_ab 3.1e-6, i_g_ab 2.1e-6, i_c_a 3.1e-6 | p_g 1.3e-3, q_g 7.4e-4, u_g 0, w_g 1.5e-12                   |
-| `gfm_13kva_do.py`                | i_c_ab 1.2e-6, i_c_a 1.2e-6                | p_g 4.9e-4, q_g 4.0e-4, v_c 3.0e-6, theta_c 1.8e-8           |
+| `gfm_13kva_do.py`                | i_c_ab 1.2e-6, i_c_a 1.1e-6                | p_g 4.9e-4, q_g 4.0e-4, v_c 3.0e-6, theta_c 1.8e-8           |
 
 The differences are in SI units; relative to the signal magnitudes, they are about 1e-6 or below (e.g., 1e-3 W of 10 kW).
-In `pmsyrm_6kw_gn_fvc.py`, the differences are larger (about 3e-6 relative to the torque and the current); they decrease with the tolerances of *motulator* (w_M 5.4e-6, tau_M 3.8e-5, and i_s_ab 1.3e-5 with 1e-10), but not with those of PLECS.
+In `pmsyrm_6kw_gn_fvc.py`, the differences are larger (3.0e-6 of the maximum torque and 3.6e-6 of the maximum current); they decrease with the tolerances of *motulator* (w_M 5.4e-6, tau_M 3.8e-5, and i_s_ab 1.3e-5 with 1e-10).
 In `ipmsm_2kw_fvc.py --diode`, the diode bridge, supplied through the AC chokes, agrees at the level of the drive with a stiff DC bus (*motulator* locates the transitions of the diode states as events).
 In `ipmsm_2kw_fvc.py --blocked`, the differences of the speed and the references are at the level of the drive without the gate blocking, which verifies the standby of the control system, the flying start after the release, and the blocked converter, whose diodes conduct the decaying currents.
 The differences of the current and the torque are larger, at the level of the tolerance of 1e-4 A of the transitions of the diode states in *motulator*: a diode turns off when its current has reversed by the tolerance, whereas the ideal diodes of PLECS turn off at zero current.
@@ -101,5 +101,5 @@ At low speeds, this occurs often due to the current ripple near the zero crossin
 Furthermore, at the first switching from zero currents, the blanked leg is open in PLECS.
 
 The dead time causes most of the differences (w_M 0.77 and ctrl.w_M 2.4 with `U_TH = 1e-9`), and the single update, i.e., the twice higher switching frequency, makes them larger than with double update.
-With `T_D = 1e-9` and `U_TH = 1e-9` in the script, the differences are at the level of the other examples (e.g., w_M 1.4e-6, i_s_ab 8.6e-6, ctrl.w_M 3.1e-6), which verifies the export of the dead time, the threshold voltage, the single update, and their compensation; with `T_D = 1e-9` and `U_TH = 1.0`, they are w_M 6.0e-3, i_s_ab 2.0e-2, and ctrl.w_M 6.2e-2.
-With `--tanh` (`I_0 = 0.05` A, about half the peak-to-peak current ripple, which the single update halves from the 0.15–0.28 A of double update), the compensation is less sensitive to these differences near the zero crossings: the differences are smaller than with the signum function (e.g., w_M 0.36 and ctrl.w_M 2.0).
+With `T_D = 1e-9` and `U_TH = 1e-9` in the script, the differences are at the level of the other examples (e.g., w_M 3.1e-6, i_s_ab 9.4e-6, ctrl.w_M 2.7e-5), which verifies the export of the dead time, the threshold voltage, the single update, and their compensation; with `T_D = 1e-9` and `U_TH = 1.0`, they are w_M 6.0e-3, i_s_ab 2.0e-2, and ctrl.w_M 6.2e-2.
+With `--tanh` (`I_0 = 0.05` A, about half the peak-to-peak current ripple, which the single update halves from the 0.15–0.28 A of double update), the compensation is less sensitive to these differences near the zero crossings: the differences are smaller than with the signum function (e.g., w_M 0.38 and ctrl.w_M 2.0).

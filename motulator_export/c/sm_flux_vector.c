@@ -37,7 +37,8 @@ static void flux_observer_init(FluxObserver *self, SynchronousMachinePars par,
     self->k_o[0] = k_o[0];
     self->k_o[1] = k_o[1];
     self->theta_m = 0.0;
-    self->psi_s = par.psi_f;
+    /* The flux estimate starts from the flux map at zero current */
+    self->psi_s = psi_s_dq(&self->par, 0.0);
     self->T_s_prev = 0.0;
 }
 

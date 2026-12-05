@@ -191,6 +191,8 @@ def check_supported_fvc(fvc: Any) -> None:
         raise NotImplementedError("Only FluxVectorController supported")
     if fvc.cfg.k_o is not None:
         raise NotImplementedError("Only the default observer gain k_o supported")
+    if fvc.cfg.R_s_adaptation is not None:
+        raise NotImplementedError("Stator resistance adaptation not supported")
     if not isinstance(fvc.par, InductionMachineInvGammaPars):
         raise NotImplementedError("Only InductionMachineInvGammaPars supported")
 
@@ -201,6 +203,8 @@ def check_supported_cvc(cvc: Any) -> None:
         raise NotImplementedError("Only CurrentVectorController supported")
     if cvc.cfg.k_o is not None:
         raise NotImplementedError("Only the default observer gain k_o supported")
+    if cvc.cfg.R_s_adaptation is not None:
+        raise NotImplementedError("Stator resistance adaptation not supported")
     if not isinstance(cvc.par, InductionMachineInvGammaPars):
         raise NotImplementedError("Only InductionMachineInvGammaPars supported")
 
@@ -321,13 +325,16 @@ def plant_pars(machine: InductionMachine) -> dict[str, Any]:
     parameters (see `check_supported_machine`), with the rotor resistance of the cage
     of the model (`machine.cage`).
     """
-    par = cast(InductionMachineInvGammaPars | InductionMachinePars, machine.par)
-    inv = par.inv_gamma_pars(0.0)
-    R_R = float(machine.cage.R[0])  # Scaled as in the parameters
+    par = machine.par
+    R_r = float(machine.cage.R[0])  # Scaled as in the parameters
     if isinstance(par, InductionMachinePars):
-        gamma = inv.L_M / cast(float, par.L_s)  # Magnetic coupling factor
-        R_R *= gamma**2
-    return _fields(inv, PAR_FIELDS) | {"R_R": R_R}
+        L_s = cast(float, par.L_s)
+        gamma = L_s / (L_s + par.L_ell)  # Magnetic coupling factor
+        L_sgm, L_M, R_R = gamma * par.L_ell, gamma * L_s, gamma**2 * R_r
+    else:
+        par = cast(InductionMachineInvGammaPars, par)
+        L_sgm, L_M, R_R = par.L_sgm, par.L_M, R_r
+    return {"n_p": par.n_p, "R_s": par.R_s, "R_R": R_R, "L_sgm": L_sgm, "L_M": L_M}
 
 
 def export_plant_variables(

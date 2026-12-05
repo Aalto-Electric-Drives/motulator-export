@@ -1425,7 +1425,7 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "FluxObserver (motulator)"
-      MaskDescription "Reduced-order flux observer in synchronous coordinates (FluxObserver) without speed estimation, with the default observer gain: the rotor speed w_M is the rate-limited speed reference, without the external speed error signal. The observer uses the voltage u_s_zoh_ab of the ongoing sampling period, and the output fbk.u_s is the voltage u_s_ab averaged over the previous and ongoing periods (DriveControlSystem.get_feedback). The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M of InductionMachineInvGammaPars."
+      MaskDescription "Reduced-order flux observer in synchronous coordinates (FluxObserver) without speed estimation, with the default observer gain: the rotor speed w_M is the rate-limited speed reference, without the external speed error signal. The observer uses the voltage u_s_zoh_ab of the ongoing sampling period, and the output fbk.u_s is the voltage u_s_ab averaged over the previous and ongoing periods (DriveControlSystem.get_feedback). The outputs are the estimates corrected at the sampling instant. The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M of InductionMachineInvGammaPars."
       MaskInit      "% Fields of the machine model par (InductionMachineInvGammaPars) for the\n% C-Script\npar_n_p = par.n_p;\npar_R_s = par.R_s;\npar_R_R = par.R_R;\npar_L_sgm = par.L_sgm;\npar_L_M = par.L_M;\n"
       MaskIconFrame on
       MaskIconOpaque off
@@ -1595,7 +1595,7 @@ Plecs {
       }
       Parameter {
         Variable      "NumOutputs"
-        Value         "[21]"
+        Value         "[22]"
         Show          off
       }
       Parameter {
@@ -1754,7 +1754,7 @@ Plecs {
       LabelPosition south
       Parameter {
         Variable      "InputWidth"
-        Value         "21"
+        Value         "22"
         Show          off
       }
       Parameter {
@@ -1886,7 +1886,7 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "ReferenceGenerator (motulator)"
-      MaskDescription "Reference generator with field weakening and torque limits (ReferenceGenerator). The inputs are the DC-bus voltage, the torque reference, and the feedback signals fbk (the synchronous angular frequency fbk.w_s and the rotor flux estimate fbk.psi_R). The output ref is [psi_s tau_M], the flux reference and the limited torque reference. The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M of InductionMachineInvGammaPars."
+      MaskDescription "Reference generator with field weakening and torque limits (ReferenceGenerator). The inputs are the DC-bus voltage, the torque reference, and the feedback signals fbk (the stator angular frequency fbk.w_s, and the estimates fbk.psi_s and fbk.i_s, which give the rotor flux magnitude abs(psi_s - L_sgm*i_s) of the inverse-Gamma model). The output ref is [psi_s tau_M], the flux reference and the limited torque reference. The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M of InductionMachineInvGammaPars."
       MaskInit      "% Fields of the machine model par (InductionMachineInvGammaPars) for the\n% C-Script\npar_n_p = par.n_p;\npar_R_s = par.R_s;\npar_R_R = par.R_R;\npar_L_sgm = par.L_sgm;\npar_L_M = par.L_M;\n"
       MaskIconFrame on
       MaskIconOpaque off
@@ -2063,7 +2063,7 @@ Plecs {
       }
       Parameter {
         Variable      "NumInputs"
-        Value         "[1 1 21]"
+        Value         "[1 1 22]"
         Show          off
       }
       Parameter {
@@ -2128,7 +2128,7 @@ Plecs {
       }
       Parameter {
         Variable      "OutputFcn"
-        Value         "double fbk_u[FBK_WIDTH];\nfor (int k = 0; k < FBK_WIDTH; k++) {\n    fbk_u[k] = InputSignal(2, k);\n}\nIMObserverOutputs fbk;\nim_observer_outputs_unpack(fbk_u, &fbk);\n/* Flux and limited torque references (ref.psi_s, ref.tau_M) */\ndouble psi_s_ref, tau_M_ref;\nim_reference_gen_flux_and_torque(&self, InputSignal(1, 0), fbk.w_s,\n                                 cabs(fbk.psi_R), InputSignal(0, 0),\n                                 &psi_s_ref, &tau_M_ref);\nOutputSignal(0, 0) = psi_s_ref;\nOutputSignal(0, 1) = tau_M_ref;\n"
+        Value         "double fbk_u[FBK_WIDTH];\nfor (int k = 0; k < FBK_WIDTH; k++) {\n    fbk_u[k] = InputSignal(2, k);\n}\nIMObserverOutputs fbk;\nim_observer_outputs_unpack(fbk_u, &fbk);\n/* Flux and limited torque references (ref.psi_s, ref.tau_M) */\ndouble psi_s_ref, tau_M_ref;\nim_reference_gen_flux_and_torque(&self, InputSignal(1, 0), &fbk,\n                                 InputSignal(0, 0), &psi_s_ref, &tau_M_ref);\nOutputSignal(0, 0) = psi_s_ref;\nOutputSignal(0, 1) = tau_M_ref;\n"
         Show          off
       }
       Parameter {
@@ -2206,7 +2206,7 @@ Plecs {
       }
       Parameter {
         Variable      "NumInputs"
-        Value         "[1 2 21]"
+        Value         "[1 2 22]"
         Show          off
       }
       Parameter {
@@ -2439,7 +2439,7 @@ Plecs {
       }
       Parameter {
         Variable      "NumInputs"
-        Value         "[2 21]"
+        Value         "[2 22]"
         Show          off
       }
       Parameter {
@@ -2911,7 +2911,7 @@ Plecs {
       }
       Parameter {
         Variable      "NumInputs"
-        Value         "[21 2]"
+        Value         "[22 2]"
         Show          off
       }
       Parameter {
@@ -3021,7 +3021,7 @@ Plecs {
       }
       Parameter {
         Variable      "NumInputs"
-        Value         "[21 4 1]"
+        Value         "[22 4 1]"
         Show          off
       }
       Parameter {
@@ -3086,7 +3086,7 @@ Plecs {
       }
       Parameter {
         Variable      "OutputFcn"
-        Value         "double fbk_u[FBK_WIDTH];\nfor (int k = 0; k < FBK_WIDTH; k++) {\n    fbk_u[k] = InputSignal(0, k);\n}\nIMObserverOutputs fbk;\nim_observer_outputs_unpack(fbk_u, &fbk);\ndouble ref_u[VHZ_REF_WIDTH];\nfor (int k = 0; k < VHZ_REF_WIDTH; k++) {\n    ref_u[k] = InputSignal(1, k);\n}\nIMVHzReferences ref;\nim_vhz_references_unpack(ref_u, &ref);\n/* Monitored signals */\n/* The current in estimated rotor flux coordinates */\ndouble complex rot = cexp(-I * carg(fbk.psi_R));\nOutputSignal(0, 0) = InputSignal(2, 0);\nOutputSignal(0, 1) = fbk.w_s;\nOutputSignal(1, 0) = ref.tau_M;\nOutputSignal(1, 1) = fbk.tau_M;\nOutputSignal(2, 0) = ref.psi_s;\nOutputSignal(2, 1) = cabs(fbk.psi_s);\nOutputSignal(2, 2) = cabs(fbk.psi_R);\nOutputSignal(3, 0) = creal(rot * fbk.i_s);\nOutputSignal(3, 1) = cimag(rot * fbk.i_s);\n"
+        Value         "double fbk_u[FBK_WIDTH];\nfor (int k = 0; k < FBK_WIDTH; k++) {\n    fbk_u[k] = InputSignal(0, k);\n}\nIMObserverOutputs fbk;\nim_observer_outputs_unpack(fbk_u, &fbk);\ndouble ref_u[VHZ_REF_WIDTH];\nfor (int k = 0; k < VHZ_REF_WIDTH; k++) {\n    ref_u[k] = InputSignal(1, k);\n}\nIMVHzReferences ref;\nim_vhz_references_unpack(ref_u, &ref);\n/* Monitored signals */\n/* The current in estimated rotor flux coordinates */\ndouble complex rot = cexp(-I * carg(fbk.psi_r));\nOutputSignal(0, 0) = InputSignal(2, 0);\nOutputSignal(0, 1) = fbk.w_s;\nOutputSignal(1, 0) = ref.tau_M;\nOutputSignal(1, 1) = fbk.tau_M;\nOutputSignal(2, 0) = ref.psi_s;\nOutputSignal(2, 1) = cabs(fbk.psi_s);\nOutputSignal(2, 2) = cabs(fbk.psi_r);\nOutputSignal(3, 0) = creal(rot * fbk.i_s);\nOutputSignal(3, 1) = cimag(rot * fbk.i_s);\n"
         Show          off
       }
       Parameter {
@@ -3373,7 +3373,7 @@ Plecs {
         }
       }
       MaskProbe {
-        Name          "Flux linkage (psi_s_ref, psi_s, psi_R)"
+        Name          "Flux linkage (psi_s_ref, psi_s, psi_r)"
         Probe {
           Component     "Monitored signals"
           Path          ""
@@ -3799,7 +3799,7 @@ Plecs {
       Probe {
         Component     "Observer-based VHz control"
         Path          ""
-        Signals       {"Flux linkage (psi_s_ref, psi_s, psi_R)"}
+        Signals       {"Flux linkage (psi_s_ref, psi_s, psi_r)"}
       }
     }
     Component {

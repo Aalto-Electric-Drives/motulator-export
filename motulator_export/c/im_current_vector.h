@@ -42,11 +42,11 @@ typedef struct {
                            * the control system for the control laws */
     double complex u_s_zoh; /* Stator voltage (ongoing period) */
     double complex psi_s; /* Stator flux estimate */
-    double complex psi_R; /* Rotor flux estimate */
+    double complex psi_r; /* Rotor flux estimate */
     double tau_M;         /* Electromagnetic torque estimate */
     double tau_L;         /* Load torque estimate */
     double w_c;           /* Angular speed of the coordinate system */
-    double w_s;           /* Synchronous angular frequency */
+    double w_s;           /* Stator angular frequency, w_s = w_m + w_r */
     double w_r;           /* Slip angular frequency estimate */
     double w_m;           /* Electrical angular rotor speed estimate */
     double w_M;           /* Mechanical angular rotor speed estimate */
@@ -54,18 +54,23 @@ typedef struct {
     double complex e_o;   /* Estimation error */
     double eps;           /* Rotor speed error signal */
     double h;             /* Weight of the external speed error signal */
+    double R_s;           /* Stator resistance estimate */
 } IMObserverOutputs;
 
 /* Reduced-order flux observer in synchronous coordinates (FluxObserver) */
 typedef struct {
     InductionMachineInvGammaPars par;
-    int sensorless; /* Selects the default observer gain k_o(w_m) */
+    int sensorless; /* Selects the default observer gain k_o(w_m, alpha) */
     /* States */
     double complex psi_s;
     double theta_c;
     /* Other memory variables */
     double T_s_old;
-    double complex psi_R_pred; /* Rotor flux predicted by the current model */
+    double complex psi_r_pred; /* Rotor flux predicted by the current model */
+    int u_s_known;             /* Voltage known over the previous sampling period */
+    /* Workspace variables for the update function */
+    int u_s_known_next;  /* Voltage known over the ongoing sampling period */
+    double complex i_r;  /* Corrected rotor current */
 } IMFluxObserver;
 
 typedef struct {
@@ -194,7 +199,7 @@ static void im_vector_control_system_update(IMVectorControlSystem *self);
 #define FBK_u_s 2
 #define FBK_u_s_zoh 4
 #define FBK_psi_s 6
-#define FBK_psi_R 8
+#define FBK_psi_r 8
 #define FBK_tau_M 10
 #define FBK_w_c 11
 #define FBK_w_s 12
@@ -205,7 +210,8 @@ static void im_vector_control_system_update(IMVectorControlSystem *self);
 #define FBK_e_o 17
 #define FBK_eps 19
 #define FBK_h 20
-#define FBK_WIDTH 21
+#define FBK_R_s 21
+#define FBK_WIDTH 22
 
 #define REF_tau_M 0
 #define REF_i_s 1

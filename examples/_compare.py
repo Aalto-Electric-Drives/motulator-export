@@ -118,11 +118,16 @@ class Comparison:
         Values of an exported signal at the times `t`, which should be among the
         times "t" of the signals (e.g., Simulink also gives the stop time).
         """
-        tol = 1e-12 * np.maximum(np.abs(t), 1.0)
-        k = np.searchsorted(signals["t"], t - tol)
-        if k.max() >= len(signals["t"]) or np.any(np.abs(signals["t"][k] - t) > tol):
-            raise ValueError("The times are not among the times of the signals")
-        return signals[name][k]
+        t_sig = signals["t"]
+        if t_sig.size > 0:
+            # The nearer of the neighboring times of the signals
+            k = np.searchsorted(t_sig, t)
+            k_prev, k_next = np.maximum(k - 1, 0), np.minimum(k, t_sig.size - 1)
+            k = np.where(t - t_sig[k_prev] < t_sig[k_next] - t, k_prev, k_next)
+            tol = 1e-12 * np.maximum(np.abs(t), 1.0)
+            if np.all(np.isfinite(t) & (np.abs(t_sig[k] - t) <= tol)):
+                return signals[name][k]
+        raise ValueError("The times are not among the times of the signals")
 
     def print_differences(
         self,

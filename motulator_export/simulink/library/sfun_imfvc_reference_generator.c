@@ -40,7 +40,7 @@
 static IMReferenceGenerator self;
 
 /* Ports and parameters of the C-Script */
-static const int INPUT_WIDTHS[] = {1, 1, 21};
+static const int INPUT_WIDTHS[] = {1, 1, 22};
 static const int FEEDTHROUGH[] = {1, 1, 1};
 static const int OUTPUT_WIDTHS[] = {2};
 #define NUM_INPUTS 3
@@ -151,9 +151,8 @@ static void mdlOutputs(SimStruct *S, int_T tid)
     im_observer_outputs_unpack(fbk_u, &fbk);
     /* Flux and limited torque references (ref.psi_s, ref.tau_M) */
     double psi_s_ref, tau_M_ref;
-    im_reference_gen_flux_and_torque(&self, InputSignal(1, 0), fbk.w_s,
-                                     cabs(fbk.psi_R), InputSignal(0, 0),
-                                     &psi_s_ref, &tau_M_ref);
+    im_reference_gen_flux_and_torque(&self, InputSignal(1, 0), &fbk,
+                                     InputSignal(0, 0), &psi_s_ref, &tau_M_ref);
     OutputSignal(0, 0) = psi_s_ref;
     OutputSignal(0, 1) = tau_M_ref;
 }

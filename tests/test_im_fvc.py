@@ -66,10 +66,10 @@ void step(const double *i_s_abc, double u_dc, double w_M, double w_M_ref,
     im_fvc_control_system_compute_output(&ctrl, &meas, w_M_ref, (int)enabled);
     /* The angle of the estimated rotor flux coordinates, as in the post-processed
      * results of motulator */
-    double theta_c = wrap(ctrl.fbk.theta_c + carg(ctrl.fbk.psi_R));
+    double theta_c = wrap(ctrl.fbk.theta_c + carg(ctrl.fbk.psi_r));
     double o[10] = {ctrl.ref.d_abc[0], ctrl.ref.d_abc[1],    ctrl.ref.d_abc[2],
                     ctrl.fbk.w_M,      ctrl.fbk.tau_M,       ctrl.ref.tau_M,
-                    ctrl.ref.psi_s,    cabs(ctrl.fbk.psi_s), cabs(ctrl.fbk.psi_R),
+                    ctrl.ref.psi_s,    cabs(ctrl.fbk.psi_s), cabs(ctrl.fbk.psi_r),
                     theta_c};
     for (int k = 0; k < 10; k++) {
         out[k] = o[k];
@@ -79,7 +79,7 @@ void step(const double *i_s_abc, double u_dc, double w_M, double w_M_ref,
 """
 
 NAMES = ["d_a", "d_b", "d_c", "w_M", "tau_M", "tau_M_ref", "psi_s_ref", "psi_s"]
-NAMES += ["psi_R", "theta_c"]
+NAMES += ["psi_r", "theta_c"]
 NOM = utils.NominalValues(U=400, I=5, f=50, P=2.2e3, tau=14.6)
 BASE = utils.BaseValues.from_nominal(NOM, n_p=2)
 PAR = control.InductionMachineInvGammaPars(
@@ -171,7 +171,6 @@ class CControlSystem(control.VectorControlSystem):
         self.out = (ctypes.c_double * len(NAMES))()
 
     def run_control_loop(self, mdl: model.Drive) -> tuple[float, Sequence[float]]:
-        self.enabled = self.get_enable()
         meas = self.get_measurement(mdl)
         w_M_ref = cast(Any, self.ext_ref.w_M)(self.t)
         i_abc = complex2abc(meas.i_c_ab)
@@ -217,7 +216,7 @@ def test_control_system(dll: ctypes.CDLL, case: str) -> None:
             ref.tau_M,
             ref.psi_s,
             np.abs(fbk.psi_s),
-            np.abs(fbk.psi_R),
+            np.abs(fbk.psi_r),
             fbk.theta_c,
         ]
     )

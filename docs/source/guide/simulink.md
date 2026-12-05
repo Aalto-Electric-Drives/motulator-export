@@ -31,15 +31,7 @@ res.plot();
 ---
 target: ../_images/simulink_drive.png
 alt: Simulink model of a 5.6-kW PM-SyRM drive
-class: only-light
----
-```
-
-```{image} ../images/simulink_drive_black.png
----
-target: ../_images/simulink_drive_black.png
-alt: Simulink model of a 5.6-kW PM-SyRM drive
-class: only-dark
+class: invert-colors-dark
 ---
 ```
 

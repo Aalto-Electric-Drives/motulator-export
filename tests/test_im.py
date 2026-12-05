@@ -67,11 +67,11 @@ void step(const double *i_s_abc, double u_dc, double w_M, double w_M_ref,
     im_vector_control_system_compute_output(&ctrl, &meas, w_M_ref, (int)enabled);
     /* Current reference in estimated rotor flux coordinates and the angle of these
      * coordinates, as in the post-processed results of motulator */
-    double complex i_s_ref = cexp(-I * carg(ctrl.fbk.psi_R)) * ctrl.ref.i_s;
-    double theta_c = wrap(ctrl.fbk.theta_c + carg(ctrl.fbk.psi_R));
+    double complex i_s_ref = cexp(-I * carg(ctrl.fbk.psi_r)) * ctrl.ref.i_s;
+    double theta_c = wrap(ctrl.fbk.theta_c + carg(ctrl.fbk.psi_r));
     double o[10] = {ctrl.ref.d_abc[0], ctrl.ref.d_abc[1], ctrl.ref.d_abc[2],
                     ctrl.fbk.w_M,      ctrl.fbk.tau_M,    ctrl.ref.tau_M,
-                    cabs(ctrl.fbk.psi_R), theta_c,        creal(i_s_ref),
+                    cabs(ctrl.fbk.psi_r), theta_c,        creal(i_s_ref),
                     cimag(i_s_ref)};
     for (int k = 0; k < 10; k++) {
         out[k] = o[k];
@@ -80,7 +80,7 @@ void step(const double *i_s_abc, double u_dc, double w_M, double w_M_ref,
 }
 """
 
-NAMES = ["d_a", "d_b", "d_c", "w_M", "tau_M", "tau_M_ref", "psi_R", "theta_c"]
+NAMES = ["d_a", "d_b", "d_c", "w_M", "tau_M", "tau_M_ref", "psi_r", "theta_c"]
 NAMES += ["i_sd_ref", "i_sq_ref"]
 NOM = utils.NominalValues(U=400, I=5, f=50, P=2.2e3, tau=14.6)
 BASE = utils.BaseValues.from_nominal(NOM, n_p=2)
@@ -182,7 +182,6 @@ class CControlSystem(control.VectorControlSystem):
         self.out = (ctypes.c_double * len(NAMES))()
 
     def run_control_loop(self, mdl: model.Drive) -> tuple[float, Sequence[float]]:
-        self.enabled = self.get_enable()
         meas = self.get_measurement(mdl)
         w_M_ref = cast(Any, self.ext_ref.w_M)(self.t)
         i_abc = complex2abc(meas.i_c_ab)
@@ -249,7 +248,7 @@ def test_control_system(dll: ctypes.CDLL, case: str) -> None:
             fbk.w_M,
             fbk.tau_M,
             ref.tau_M,
-            np.abs(fbk.psi_R),
+            np.abs(fbk.psi_r),
             fbk.theta_c,
             ref.i_s.real,
             ref.i_s.imag,

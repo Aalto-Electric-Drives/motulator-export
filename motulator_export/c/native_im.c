@@ -33,8 +33,8 @@
 #define IM_TORQUE_FIELDS IM_FIELDS_REF "ref.w_M:n " IM_FIELDS_REST
 #define IM_FIELDS_REST                                                                 \
     "ref.d_abc:3 ref.enabled:b fbk.u_dc fbk.i_s:c fbk.u_s:c fbk.u_s_zoh:c "            \
-    "fbk.psi_s:c fbk.psi_R:c fbk.tau_M fbk.tau_L fbk.w_c fbk.w_s fbk.w_r fbk.w_m "     \
-    "fbk.w_M fbk.theta_c fbk.e_o:c fbk.eps fbk.h"
+    "fbk.psi_s:c fbk.psi_r:c fbk.tau_M fbk.tau_L fbk.w_c fbk.w_s fbk.w_r fbk.w_m "     \
+    "fbk.w_M fbk.theta_c fbk.e_o:c fbk.eps fbk.h fbk.R_s"
 #define OLVHZ_FIELDS                                                                   \
     IM_FIELDS_REF "ref.w_M ref.d_abc:3 ref.enabled:b fbk.u_dc fbk.i_s:c fbk.u_s:c "    \
                   "fbk.u_s_zoh:c fbk.w_M fbk.w_s fbk.w_c fbk.theta_c"
@@ -113,7 +113,7 @@ static int im_save(IMControlSystem *self)
     log_put_complex(&p, fbk->u_s);
     log_put_complex(&p, fbk->u_s_zoh);
     log_put_complex(&p, fbk->psi_s);
-    log_put_complex(&p, fbk->psi_R);
+    log_put_complex(&p, fbk->psi_r);
     log_put(&p, fbk->tau_M);
     log_put(&p, fbk->tau_L);
     log_put(&p, fbk->w_c);
@@ -125,6 +125,7 @@ static int im_save(IMControlSystem *self)
     log_put_complex(&p, fbk->e_o);
     log_put(&p, fbk->eps);
     log_put(&p, fbk->h);
+    log_put(&p, fbk->R_s);
     return SIM_OK;
 }
 

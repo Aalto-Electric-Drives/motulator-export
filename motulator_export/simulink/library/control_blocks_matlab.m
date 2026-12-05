@@ -5,7 +5,7 @@ function [blocks, version, plant] = control_blocks_matlab()
 %   version of the data, and the parameters of the S-function of the GradNet
 %   machine. Written by motulator_export.simulink._library from the
 %   netlists of the control systems; do not edit.
-version = '3660020b21667e25';
+version = 'fb2c4680961c4dac';
 plant.gradnet_params = {'double(machine.n_p)', 'double(machine.R_s)', 'double(machine.k)', 'double(machine.current_map.in_dim)', 'double(machine.current_map.mu_dim)', 'double(machine.current_map.W)', 'double(machine.current_map.b)', 'double(machine.current_map.mu_log)', 'double(machine.current_map.bias)', 'double(machine.current_map.activation)', 'double(machine.current_map.beta_log)', 'double(machine.current_map.p)', 'double(machine.current_map.in_base)', 'double(machine.current_map.out_base)'};
 blocks = cell(1, 13);
 
@@ -590,7 +590,7 @@ c.netlist.blocks = { ...
     'From fbk 2', 'From', [1415.0 503.0 1485.0 517.0], {'GotoTag', 'fbk', 'ShowName', 'off'}
     'From ref 2', 'From', [1415.0 558.0 1485.0 572.0], {'GotoTag', 'ref', 'ShowName', 'off'}
     'standby', 'MATLAB Function', [355.0 40.0 495.0 100.0], {'mfun_cvc_standby', 'ctrl_par.standby.T_s', [1.0], 'ctrl_par.standby'}
-    'fbk.w_M', 'Selector', [585.0 145.0 635.0 175.0], {'NumberOfDimensions', '1', 'IndexOptions', 'Index vector (dialog)', 'Indices', '[16]', 'InputPortWidth', '21'}
+    'fbk.w_M', 'Selector', [585.0 145.0 635.0 175.0], {'NumberOfDimensions', '1', 'IndexOptions', 'Index vector (dialog)', 'Indices', '[16]', 'InputPortWidth', '22'}
     'ref.tau_M', 'Selector', [585.0 200.0 635.0 230.0], {'NumberOfDimensions', '1', 'IndexOptions', 'Index vector (dialog)', 'Indices', '[1]', 'InputPortWidth', '5'}
     'SpeedController', 'Subsystem', [865.0 115.0 1005.0 235.0], {'ContentPreviewEnabled', 'off', 'Description', '2DOF PI speed controller (SpeedController). The inputs are the standby of the control system, the speed estimate fbk.w_M, the limited torque reference ref.tau_M (anti-windup), and the speed reference w_M_ref, and the output is the torque reference. In standby (the input standby nonzero), the torque reference is zero and the controller is not updated, as in VectorControlSystem.'}
     'PWM', 'Subsystem', [865.0 350.0 1005.0 510.0], {'ContentPreviewEnabled', 'off', 'Description', 'Space-vector PWM with the minimum-phase-error (MPE) or the minimum-magnitude-error (MME) overmodulation (PWM), with the duty-ratio error model d_err = InverterNonlinearity(t_d, u_th, sign) and its compensation, the minimum pulses, and the single update. The blocks inside are its methods compute_output and get_realized_voltage. In standby of the control system (the input standby nonzero), the realized voltage is unknown (NaN), so the observers run on their open-circuit model, as in get_feedback of the control system.'}
@@ -639,27 +639,26 @@ c.netlist.blocks = { ...
     'CurrentVectorController/u_c_zoh_ab', 'Inport', [40.0 343.0 70.0 357.0], {'Port', '4'}
     'CurrentVectorController/u_c_lim_ab', 'Inport', [40.0 398.0 70.0 412.0], {'Port', '5'}
     'CurrentVectorController/enable', 'Inport', [40.0 453.0 70.0 467.0], {'Port', '6'}
-    'CurrentVectorController/fbk', 'Outport', [1275.0 273.0 1305.0 287.0], {'Port', '1'}
-    'CurrentVectorController/ref', 'Outport', [1275.0 138.0 1305.0 152.0], {'Port', '2'}
+    'CurrentVectorController/fbk', 'Outport', [1260.0 273.0 1290.0 287.0], {'Port', '1'}
+    'CurrentVectorController/ref', 'Outport', [1260.0 138.0 1290.0 152.0], {'Port', '2'}
     'CurrentVectorController/SpeedFluxObserver', 'Subsystem', [265.0 220.0 405.0 340.0], {'ContentPreviewEnabled', 'off', 'Description', 'Flux observer with speed estimation, created by create_speed_flux_observer with the default observer gain k_o. The mask initialization resolves the defaults of create_speed_flux_observer and computes the gains of the SpeedObserver and the FluxObserver inside it, as in SpeedFluxObserver. The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M of InductionMachineInvGammaPars.'}
-    'CurrentVectorController/From u_s', 'From', [465.0 78.0 535.0 92.0], {'GotoTag', 'u_s', 'ShowName', 'off'}
-    'CurrentVectorController/meas.u_dc', 'Selector', [465.0 145.0 515.0 175.0], {'NumberOfDimensions', '1', 'IndexOptions', 'Index vector (dialog)', 'Indices', '[3]', 'InputPortWidth', '4'}
-    'CurrentVectorController/fbk.psi_R', 'Selector', [465.0 220.0 515.0 250.0], {'NumberOfDimensions', '1', 'IndexOptions', 'Index vector (dialog)', 'Indices', '[9 10]', 'InputPortWidth', '21'}
-    'CurrentVectorController/CurrentReferenceGenerator', 'Subsystem', [610.0 40.0 750.0 160.0], {'ContentPreviewEnabled', 'off', 'Description', 'Current reference generator with field weakening (CurrentReferenceGenerator). The inputs are the torque reference, the unlimited voltage reference ref.u_s and the DC-bus voltage meas.u_dc for the field weakening, and the rotor flux estimate fbk.psi_R. The outputs are the limited torque reference and the current reference, transformed to the coordinates of the feedback signals (CurrentVectorController.compute_output). The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M of InductionMachineInvGammaPars.'}
-    'CurrentVectorController/CurrentController', 'Subsystem', [930.0 115.0 1070.0 235.0], {'ContentPreviewEnabled', 'off', 'Description', 'Current controller (current_ctrl of CurrentVectorController): the currents are mapped to the leakage flux linkages L_sgm*i, which are controlled by the 2DOF PI controller (ComplexPIController) or, if discrete = 1, by the direct discrete-time controller (DiscreteComplexController). The inputs are the current reference, the feedback signals fbk (the current fbk.i_s, and the realized voltage fbk.u_s and the angular speed fbk.w_c of the coordinates for the update), and for the update of the discrete-time controller, the limited voltage reference u_c_lim_ab of the PWM in stationary coordinates, used while the gates are enabled (the input enable nonzero), as in CurrentVectorController.update. The output is the voltage reference. The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M of InductionMachineInvGammaPars.'}
-    'CurrentVectorController/Mux ref', 'Mux', [1158.0 100.0 1163.0 190.0], {'Inputs', '[1 2 2]', 'ShowName', 'off'}
-    'CurrentVectorController/Goto u_s', 'Goto', [1160.0 233.0 1230.0 247.0], {'GotoTag', 'u_s', 'ShowName', 'off', 'TagVisibility', 'local'}
-    'CurrentVectorController/From CurrentController.u_c_lim_ab', 'From', [835.0 183.0 905.0 197.0], {'GotoTag', 'u_c_lim_ab', 'ShowName', 'off'}
-    'CurrentVectorController/From CurrentController.enable', 'From', [835.0 213.0 905.0 227.0], {'GotoTag', 'enable', 'ShowName', 'off'}
+    'CurrentVectorController/From u_s', 'From', [450.0 78.0 520.0 92.0], {'GotoTag', 'u_s', 'ShowName', 'off'}
+    'CurrentVectorController/meas.u_dc', 'Selector', [450.0 145.0 500.0 175.0], {'NumberOfDimensions', '1', 'IndexOptions', 'Index vector (dialog)', 'Indices', '[3]', 'InputPortWidth', '4'}
+    'CurrentVectorController/CurrentReferenceGenerator', 'Subsystem', [595.0 40.0 735.0 160.0], {'ContentPreviewEnabled', 'off', 'Description', 'Current reference generator with field weakening (CurrentReferenceGenerator). The inputs are the torque reference, the unlimited voltage reference ref.u_s and the DC-bus voltage meas.u_dc for the field weakening, and the feedback signals fbk (the estimates fbk.psi_s and fbk.i_s give the rotor flux psi_s - L_sgm*i_s of the inverse-Gamma model). The outputs are the limited torque reference and the current reference in the coordinates of the feedback signals. The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M of InductionMachineInvGammaPars.'}
+    'CurrentVectorController/CurrentController', 'Subsystem', [915.0 115.0 1055.0 235.0], {'ContentPreviewEnabled', 'off', 'Description', 'Current controller (current_ctrl of CurrentVectorController): the currents are mapped to the leakage flux linkages L_sgm*i, which are controlled by the 2DOF PI controller (ComplexPIController) or, if discrete = 1, by the direct discrete-time controller (DiscreteComplexController). The inputs are the current reference, the feedback signals fbk (the current fbk.i_s, and the realized voltage fbk.u_s and the angular speed fbk.w_c of the coordinates for the update), and for the update of the discrete-time controller, the limited voltage reference u_c_lim_ab of the PWM in stationary coordinates, used while the gates are enabled (the input enable nonzero), as in CurrentVectorController.update. The output is the voltage reference. The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M of InductionMachineInvGammaPars.'}
+    'CurrentVectorController/Mux ref', 'Mux', [1148.0 100.0 1153.0 190.0], {'Inputs', '[1 2 2]', 'ShowName', 'off'}
+    'CurrentVectorController/Goto u_s', 'Goto', [1145.0 233.0 1215.0 247.0], {'GotoTag', 'u_s', 'ShowName', 'off', 'TagVisibility', 'local'}
+    'CurrentVectorController/From CurrentController.u_c_lim_ab', 'From', [820.0 183.0 890.0 197.0], {'GotoTag', 'u_c_lim_ab', 'ShowName', 'off'}
+    'CurrentVectorController/From CurrentController.enable', 'From', [820.0 213.0 890.0 227.0], {'GotoTag', 'enable', 'ShowName', 'off'}
     'CurrentVectorController/Goto u_c_lim_ab', 'Goto', [110.0 398.0 180.0 412.0], {'GotoTag', 'u_c_lim_ab', 'ShowName', 'off', 'TagVisibility', 'local'}
     'CurrentVectorController/Goto enable', 'Goto', [110.0 453.0 180.0 467.0], {'GotoTag', 'enable', 'ShowName', 'off', 'TagVisibility', 'local'}
     'CurrentVectorController/SpeedFluxObserver/meas', 'Inport', [40.0 43.0 70.0 57.0], {'Port', '1'}
     'CurrentVectorController/SpeedFluxObserver/u_s_ab', 'Inport', [40.0 78.0 70.0 92.0], {'Port', '2'}
     'CurrentVectorController/SpeedFluxObserver/u_s_zoh_ab', 'Inport', [40.0 133.0 70.0 147.0], {'Port', '3'}
     'CurrentVectorController/SpeedFluxObserver/out', 'Outport', [670.0 93.0 700.0 107.0], {'Port', '1'}
-    'CurrentVectorController/SpeedFluxObserver/FluxObserver', 'MATLAB Function', [160.0 40.0 300.0 160.0], {'mfun_cvc_flux_observer', 'ctrl_par.CurrentVectorController.SpeedFluxObserver.FluxObserver.T_s', [21.0], 'ctrl_par.CurrentVectorController.SpeedFluxObserver.FluxObserver'}
-    'CurrentVectorController/SpeedFluxObserver/fbk.eps', 'Selector', [360.0 175.0 410.0 205.0], {'NumberOfDimensions', '1', 'IndexOptions', 'Index vector (dialog)', 'Indices', '[20]', 'InputPortWidth', '21'}
-    'CurrentVectorController/SpeedFluxObserver/fbk.tau_M', 'Selector', [360.0 245.0 410.0 275.0], {'NumberOfDimensions', '1', 'IndexOptions', 'Index vector (dialog)', 'Indices', '[11]', 'InputPortWidth', '21'}
+    'CurrentVectorController/SpeedFluxObserver/FluxObserver', 'MATLAB Function', [160.0 40.0 300.0 160.0], {'mfun_cvc_flux_observer', 'ctrl_par.CurrentVectorController.SpeedFluxObserver.FluxObserver.T_s', [22.0], 'ctrl_par.CurrentVectorController.SpeedFluxObserver.FluxObserver'}
+    'CurrentVectorController/SpeedFluxObserver/fbk.eps', 'Selector', [360.0 175.0 410.0 205.0], {'NumberOfDimensions', '1', 'IndexOptions', 'Index vector (dialog)', 'Indices', '[20]', 'InputPortWidth', '22'}
+    'CurrentVectorController/SpeedFluxObserver/fbk.tau_M', 'Selector', [360.0 245.0 410.0 275.0], {'NumberOfDimensions', '1', 'IndexOptions', 'Index vector (dialog)', 'Indices', '[11]', 'InputPortWidth', '22'}
     'CurrentVectorController/SpeedFluxObserver/SpeedObserver', 'Subsystem', [470.0 175.0 610.0 235.0], {'ContentPreviewEnabled', 'off', 'Description', 'Speed observer (SpeedObserver), driven by the speed error signal eps and the torque estimate tau_M, starting from the speed estimate w_M. The mechanical system model is used if J is given.'}
     'CurrentVectorController/SpeedFluxObserver/SpeedObserver/eps', 'Inport', [40.0 48.0 70.0 62.0], {'Port', '1'}
     'CurrentVectorController/SpeedFluxObserver/SpeedObserver/tau_M', 'Inport', [40.0 83.0 70.0 97.0], {'Port', '2'}
@@ -671,7 +670,7 @@ c.netlist.blocks = { ...
     'CurrentVectorController/CurrentReferenceGenerator/tau_M_ref', 'Inport', [40.0 48.0 70.0 62.0], {'Port', '1'}
     'CurrentVectorController/CurrentReferenceGenerator/u_s', 'Inport', [40.0 83.0 70.0 97.0], {'Port', '2'}
     'CurrentVectorController/CurrentReferenceGenerator/u_dc', 'Inport', [40.0 118.0 70.0 132.0], {'Port', '3'}
-    'CurrentVectorController/CurrentReferenceGenerator/psi_R', 'Inport', [40.0 153.0 70.0 167.0], {'Port', '4'}
+    'CurrentVectorController/CurrentReferenceGenerator/fbk', 'Inport', [40.0 153.0 70.0 167.0], {'Port', '4'}
     'CurrentVectorController/CurrentReferenceGenerator/tau_M', 'Outport', [505.0 63.0 535.0 77.0], {'Port', '1'}
     'CurrentVectorController/CurrentReferenceGenerator/i_s', 'Outport', [505.0 123.0 535.0 137.0], {'Port', '2'}
     'CurrentVectorController/CurrentReferenceGenerator/mfun_cvc_current_reference_generator', 'MATLAB Function', [320.0 40.0 460.0 160.0], {'mfun_cvc_current_reference_generator', 'ctrl_par.CurrentVectorController.CurrentReferenceGenerator.T_s', [1.0 2.0], 'ctrl_par.CurrentVectorController.CurrentReferenceGenerator'}
@@ -727,10 +726,9 @@ c.netlist.aligns = { ...
     'CurrentVectorController', 'Mux ref', 'Inport', 3.0, 'CurrentController', 'Outport', 1.0, 0.0
     'CurrentVectorController', 'ref', 'Inport', 1.0, 'Mux ref', 'Outport', 1.0, 0.0
     'CurrentVectorController', 'tau_M_ref', 'Outport', 1.0, 'CurrentReferenceGenerator', 'Inport', 1.0, 0.0
+    'CurrentVectorController', 'SpeedFluxObserver', 'Outport', 1.0, 'CurrentReferenceGenerator', 'Inport', 4.0, 135.0
     'CurrentVectorController', 'From u_s', 'Outport', 1.0, 'CurrentReferenceGenerator', 'Inport', 2.0, 0.0
     'CurrentVectorController', 'meas.u_dc', 'Outport', 1.0, 'CurrentReferenceGenerator', 'Inport', 3.0, 45.0
-    'CurrentVectorController', 'fbk.psi_R', 'Outport', 1.0, 'CurrentReferenceGenerator', 'Inport', 4.0, 90.0
-    'CurrentVectorController', 'SpeedFluxObserver', 'Outport', 1.0, 'fbk.psi_R', 'Inport', 1.0, 45.0
     'CurrentVectorController', 'fbk', 'Inport', 1.0, 'SpeedFluxObserver', 'Outport', 1.0, 0.0
     'CurrentVectorController', 'meas', 'Outport', 1.0, 'SpeedFluxObserver', 'Inport', 1.0, 0.0
     'CurrentVectorController', 'From CurrentController.u_c_lim_ab', 'Outport', 1.0, 'CurrentController', 'Inport', 3.0, 0.0
@@ -822,20 +820,19 @@ c.netlist.lines = { ...
     'CurrentVectorController', 'u_c_ab/1', 'SpeedFluxObserver/2', {'x', 200.0}
     'CurrentVectorController', 'u_c_zoh_ab/1', 'SpeedFluxObserver/3', {'x', 215.0}
     'CurrentVectorController', 'meas/1', 'meas.u_dc/1', {'x', 230.0}
-    'CurrentVectorController', 'SpeedFluxObserver/1', 'fbk.psi_R/1', {'x', 430.0}
-    'CurrentVectorController', 'SpeedFluxObserver/1', 'CurrentController/2', {'x', 805.0}
+    'CurrentVectorController', 'SpeedFluxObserver/1', 'CurrentReferenceGenerator/4', {'x', 560.0}
+    'CurrentVectorController', 'SpeedFluxObserver/1', 'CurrentController/2', {'x', 790.0}
     'CurrentVectorController', 'SpeedFluxObserver/1', 'fbk/1', []
     'CurrentVectorController', 'tau_M_ref/1', 'CurrentReferenceGenerator/1', []
-    'CurrentVectorController', 'fbk.psi_R/1', 'CurrentReferenceGenerator/4', {'x', 575.0}
     'CurrentVectorController', 'From u_s/1', 'CurrentReferenceGenerator/2', []
-    'CurrentVectorController', 'meas.u_dc/1', 'CurrentReferenceGenerator/3', {'x', 560.0}
+    'CurrentVectorController', 'meas.u_dc/1', 'CurrentReferenceGenerator/3', {'x', 545.0}
     'CurrentVectorController', 'CurrentReferenceGenerator/2', 'CurrentController/1', []
     'CurrentVectorController', 'From CurrentController.u_c_lim_ab/1', 'CurrentController/3', []
     'CurrentVectorController', 'From CurrentController.enable/1', 'CurrentController/4', []
-    'CurrentVectorController', 'CurrentReferenceGenerator/1', 'Mux ref/1', {'x', 775.0, 'y', 60.0, 'x', 1125.0}
-    'CurrentVectorController', 'CurrentReferenceGenerator/2', 'Mux ref/2', {'x', 790.0, 'y', 75.0, 'x', 1110.0}
+    'CurrentVectorController', 'CurrentReferenceGenerator/1', 'Mux ref/1', {'x', 760.0, 'y', 60.0, 'x', 1110.0}
+    'CurrentVectorController', 'CurrentReferenceGenerator/2', 'Mux ref/2', {'x', 775.0, 'y', 75.0, 'x', 1095.0}
     'CurrentVectorController', 'CurrentController/1', 'Mux ref/3', []
-    'CurrentVectorController', 'CurrentController/1', 'Goto u_s/1', {'x', 1095.0}
+    'CurrentVectorController', 'CurrentController/1', 'Goto u_s/1', {'x', 1080.0}
     'CurrentVectorController', 'Mux ref/1', 'ref/1', []
     'CurrentVectorController', 'u_c_lim_ab/1', 'Goto u_c_lim_ab/1', []
     'CurrentVectorController', 'enable/1', 'Goto enable/1', []
@@ -859,7 +856,7 @@ c.netlist.lines = { ...
     'CurrentVectorController/CurrentReferenceGenerator', 'Delay u_s/1', 'mfun_cvc_current_reference_generator/2', []
     'CurrentVectorController/CurrentReferenceGenerator', 'u_dc/1', 'Delay u_dc/1', {'x', 190.0}
     'CurrentVectorController/CurrentReferenceGenerator', 'Delay u_dc/1', 'mfun_cvc_current_reference_generator/3', []
-    'CurrentVectorController/CurrentReferenceGenerator', 'psi_R/1', 'mfun_cvc_current_reference_generator/4', {'x', 285.0}
+    'CurrentVectorController/CurrentReferenceGenerator', 'fbk/1', 'mfun_cvc_current_reference_generator/4', {'x', 285.0}
     'CurrentVectorController/CurrentReferenceGenerator', 'mfun_cvc_current_reference_generator/1', 'tau_M/1', []
     'CurrentVectorController/CurrentReferenceGenerator', 'mfun_cvc_current_reference_generator/2', 'i_s/1', []
     'CurrentVectorController/CurrentController', 'i_s_ref/1', 'mfun_cvc_current_controller/1', []
@@ -873,11 +870,11 @@ c.netlist.lines = { ...
 c.netlist.masks = [];
 c.sfunctions = [];
 c.input_widths = [1.0 1.0 3.0 1.0 1.0];
-c.signals = {'w_M_ref', 'w_M', 'tau_M_ref', 'tau_M', 'psi_s', 'psi_R', 'i_sd_ref', 'i_sd', 'i_sq_ref', 'i_sq'};
+c.signals = {'w_M_ref', 'w_M', 'tau_M_ref', 'tau_M', 'psi_s', 'psi_r', 'i_sd_ref', 'i_sd', 'i_sq_ref', 'i_sq'};
 c.outputs = { ...
     'Speed (w_M_ref, w_M)', {'w_M_ref', 'w_M'}
     'Torque (tau_M_ref, tau_M)', {'tau_M_ref', 'tau_M'}
-    'Flux linkage (psi_s, psi_R)', {'psi_s', 'psi_R'}
+    'Flux linkage (psi_s, psi_r)', {'psi_s', 'psi_r'}
     'Current (i_sd_ref, i_sd, i_sq_ref, i_sq)', {'i_sd_ref', 'i_sd', 'i_sq_ref', 'i_sq'}
     };
 blocks{3} = c;
@@ -910,7 +907,7 @@ c.netlist.blocks = { ...
     'From fbk 2', 'From', [1220.0 483.0 1290.0 497.0], {'GotoTag', 'fbk', 'ShowName', 'off'}
     'From ref 2', 'From', [1220.0 538.0 1290.0 552.0], {'GotoTag', 'ref', 'ShowName', 'off'}
     'standby', 'MATLAB Function', [265.0 40.0 405.0 100.0], {'mfun_imfvc_standby', 'ctrl_par.standby.T_s', [1.0], 'ctrl_par.standby'}
-    'fbk.w_M', 'Selector', [495.0 145.0 545.0 175.0], {'NumberOfDimensions', '1', 'IndexOptions', 'Index vector (dialog)', 'Indices', '[16]', 'InputPortWidth', '21'}
+    'fbk.w_M', 'Selector', [495.0 145.0 545.0 175.0], {'NumberOfDimensions', '1', 'IndexOptions', 'Index vector (dialog)', 'Indices', '[16]', 'InputPortWidth', '22'}
     'ref.tau_M', 'Selector', [495.0 200.0 545.0 230.0], {'NumberOfDimensions', '1', 'IndexOptions', 'Index vector (dialog)', 'Indices', '[2]', 'InputPortWidth', '4'}
     'SpeedController', 'Subsystem', [775.0 115.0 915.0 235.0], {'ContentPreviewEnabled', 'off', 'Description', '2DOF PI speed controller (SpeedController). The inputs are the standby of the control system, the speed estimate fbk.w_M, the limited torque reference ref.tau_M (anti-windup), and the speed reference w_M_ref, and the output is the torque reference. In standby (the input standby nonzero), the torque reference is zero and the controller is not updated, as in VectorControlSystem.'}
     'PWM', 'Subsystem', [775.0 350.0 915.0 510.0], {'ContentPreviewEnabled', 'off', 'Description', 'Space-vector PWM with the minimum-phase-error (MPE) or the minimum-magnitude-error (MME) overmodulation (PWM), with the duty-ratio error model d_err = InverterNonlinearity(t_d, u_th, sign) and its compensation, the minimum pulses, and the single update. The blocks inside are its methods compute_output and get_realized_voltage. In standby of the control system (the input standby nonzero), the realized voltage is unknown (NaN), so the observers run on their open-circuit model, as in get_feedback of the control system.'}
@@ -964,9 +961,9 @@ c.netlist.blocks = { ...
     'FluxVectorController/SpeedFluxObserver/u_s_ab', 'Inport', [40.0 78.0 70.0 92.0], {'Port', '2'}
     'FluxVectorController/SpeedFluxObserver/u_s_zoh_ab', 'Inport', [40.0 133.0 70.0 147.0], {'Port', '3'}
     'FluxVectorController/SpeedFluxObserver/out', 'Outport', [670.0 93.0 700.0 107.0], {'Port', '1'}
-    'FluxVectorController/SpeedFluxObserver/FluxObserver', 'MATLAB Function', [160.0 40.0 300.0 160.0], {'mfun_imfvc_flux_observer', 'ctrl_par.FluxVectorController.SpeedFluxObserver.FluxObserver.T_s', [21.0], 'ctrl_par.FluxVectorController.SpeedFluxObserver.FluxObserver'}
-    'FluxVectorController/SpeedFluxObserver/fbk.eps', 'Selector', [360.0 175.0 410.0 205.0], {'NumberOfDimensions', '1', 'IndexOptions', 'Index vector (dialog)', 'Indices', '[20]', 'InputPortWidth', '21'}
-    'FluxVectorController/SpeedFluxObserver/fbk.tau_M', 'Selector', [360.0 245.0 410.0 275.0], {'NumberOfDimensions', '1', 'IndexOptions', 'Index vector (dialog)', 'Indices', '[11]', 'InputPortWidth', '21'}
+    'FluxVectorController/SpeedFluxObserver/FluxObserver', 'MATLAB Function', [160.0 40.0 300.0 160.0], {'mfun_imfvc_flux_observer', 'ctrl_par.FluxVectorController.SpeedFluxObserver.FluxObserver.T_s', [22.0], 'ctrl_par.FluxVectorController.SpeedFluxObserver.FluxObserver'}
+    'FluxVectorController/SpeedFluxObserver/fbk.eps', 'Selector', [360.0 175.0 410.0 205.0], {'NumberOfDimensions', '1', 'IndexOptions', 'Index vector (dialog)', 'Indices', '[20]', 'InputPortWidth', '22'}
+    'FluxVectorController/SpeedFluxObserver/fbk.tau_M', 'Selector', [360.0 245.0 410.0 275.0], {'NumberOfDimensions', '1', 'IndexOptions', 'Index vector (dialog)', 'Indices', '[11]', 'InputPortWidth', '22'}
     'FluxVectorController/SpeedFluxObserver/SpeedObserver', 'Subsystem', [470.0 175.0 610.0 235.0], {'ContentPreviewEnabled', 'off', 'Description', 'Speed observer (SpeedObserver), driven by the speed error signal eps and the torque estimate tau_M, starting from the speed estimate w_M. The mechanical system model is used if J is given.'}
     'FluxVectorController/SpeedFluxObserver/SpeedObserver/eps', 'Inport', [40.0 48.0 70.0 62.0], {'Port', '1'}
     'FluxVectorController/SpeedFluxObserver/SpeedObserver/tau_M', 'Inport', [40.0 83.0 70.0 97.0], {'Port', '2'}
@@ -1116,11 +1113,11 @@ c.netlist.lines = { ...
 c.netlist.masks = [];
 c.sfunctions = [];
 c.input_widths = [1.0 1.0 3.0 1.0 1.0];
-c.signals = {'w_M_ref', 'w_M', 'tau_M_ref', 'tau_M', 'psi_s_ref', 'psi_s', 'psi_R', 'i_sd', 'i_sq'};
+c.signals = {'w_M_ref', 'w_M', 'tau_M_ref', 'tau_M', 'psi_s_ref', 'psi_s', 'psi_r', 'i_sd', 'i_sq'};
 c.outputs = { ...
     'Speed (w_M_ref, w_M)', {'w_M_ref', 'w_M'}
     'Torque (tau_M_ref, tau_M)', {'tau_M_ref', 'tau_M'}
-    'Flux linkage (psi_s_ref, psi_s, psi_R)', {'psi_s_ref', 'psi_s', 'psi_R'}
+    'Flux linkage (psi_s_ref, psi_s, psi_r)', {'psi_s_ref', 'psi_s', 'psi_r'}
     'Current (i_sd, i_sq)', {'i_sd', 'i_sq'}
     };
 blocks{4} = c;
@@ -1183,9 +1180,9 @@ c.netlist.blocks = { ...
     'ObserverBasedVHzController/u_c_zoh_ab', 'Inport', [40.0 243.0 70.0 257.0], {'Port', '5'}
     'ObserverBasedVHzController/fbk', 'Outport', [1545.0 198.0 1575.0 212.0], {'Port', '1'}
     'ObserverBasedVHzController/ref', 'Outport', [1545.0 123.0 1575.0 137.0], {'Port', '2'}
-    'ObserverBasedVHzController/FluxObserver', 'MATLAB Function', [280.0 145.0 420.0 265.0], {'mfun_ovhz_flux_observer', 'ctrl_par.ObserverBasedVHzController.FluxObserver.T_s', [21.0], 'ctrl_par.ObserverBasedVHzController.FluxObserver'}
+    'ObserverBasedVHzController/FluxObserver', 'MATLAB Function', [280.0 145.0 420.0 265.0], {'mfun_ovhz_flux_observer', 'ctrl_par.ObserverBasedVHzController.FluxObserver.T_s', [22.0], 'ctrl_par.ObserverBasedVHzController.FluxObserver'}
     'ObserverBasedVHzController/meas.u_dc', 'Selector', [480.0 40.0 530.0 70.0], {'NumberOfDimensions', '1', 'IndexOptions', 'Index vector (dialog)', 'Indices', '[3]', 'InputPortWidth', '3'}
-    'ObserverBasedVHzController/fbk.tau_M', 'Selector', [480.0 115.0 530.0 145.0], {'NumberOfDimensions', '1', 'IndexOptions', 'Index vector (dialog)', 'Indices', '[11]', 'InputPortWidth', '21'}
+    'ObserverBasedVHzController/fbk.tau_M', 'Selector', [480.0 115.0 530.0 145.0], {'NumberOfDimensions', '1', 'IndexOptions', 'Index vector (dialog)', 'Indices', '[11]', 'InputPortWidth', '22'}
     'ObserverBasedVHzController/tau_M_lpf', 'Subsystem', [575.0 100.0 715.0 160.0], {'ContentPreviewEnabled', 'off'}
     'ObserverBasedVHzController/ReferenceGenerator', 'MATLAB Function', [790.0 85.0 930.0 175.0], {'mfun_ovhz_reference_generator', '', [2.0], 'ctrl_par.ObserverBasedVHzController.ReferenceGenerator'}
     'ObserverBasedVHzController/compute_standby_output', 'MATLAB Function', [1080.0 85.0 1220.0 175.0], {'mfun_ovhz_standby_output', '', [2.0], ''}
@@ -1313,11 +1310,11 @@ c.netlist.lines = { ...
 c.netlist.masks = [];
 c.sfunctions = [];
 c.input_widths = [1.0 1.0 3.0 1.0];
-c.signals = {'w_M_ref', 'w_s', 'tau_M_ref', 'tau_M', 'psi_s_ref', 'psi_s', 'psi_R', 'i_sd', 'i_sq'};
+c.signals = {'w_M_ref', 'w_s', 'tau_M_ref', 'tau_M', 'psi_s_ref', 'psi_s', 'psi_r', 'i_sd', 'i_sq'};
 c.outputs = { ...
     'Speed (w_M_ref, w_s)', {'w_M_ref', 'w_s'}
     'Torque (tau_M_ref, tau_M)', {'tau_M_ref', 'tau_M'}
-    'Flux linkage (psi_s_ref, psi_s, psi_R)', {'psi_s_ref', 'psi_s', 'psi_R'}
+    'Flux linkage (psi_s_ref, psi_s, psi_r)', {'psi_s_ref', 'psi_s', 'psi_r'}
     'Current (i_sd, i_sq)', {'i_sd', 'i_sq'}
     };
 blocks{5} = c;
@@ -2613,27 +2610,26 @@ c.netlist.blocks = { ...
     'CurrentVectorController/u_c_zoh_ab', 'Inport', [40.0 343.0 70.0 357.0], {'Port', '4'}
     'CurrentVectorController/u_c_lim_ab', 'Inport', [40.0 398.0 70.0 412.0], {'Port', '5'}
     'CurrentVectorController/enable', 'Inport', [40.0 453.0 70.0 467.0], {'Port', '6'}
-    'CurrentVectorController/fbk', 'Outport', [1275.0 273.0 1305.0 287.0], {'Port', '1'}
-    'CurrentVectorController/ref', 'Outport', [1275.0 138.0 1305.0 152.0], {'Port', '2'}
+    'CurrentVectorController/fbk', 'Outport', [1260.0 273.0 1290.0 287.0], {'Port', '1'}
+    'CurrentVectorController/ref', 'Outport', [1260.0 138.0 1290.0 152.0], {'Port', '2'}
     'CurrentVectorController/SpeedFluxObserver', 'Subsystem', [265.0 220.0 405.0 340.0], {'ContentPreviewEnabled', 'off', 'Description', 'Flux observer with speed estimation, created by create_speed_flux_observer with the default observer gain k_o. The mask initialization resolves the defaults of create_speed_flux_observer and computes the gains of the SpeedObserver and the FluxObserver inside it, as in SpeedFluxObserver. The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M of InductionMachineInvGammaPars.'}
-    'CurrentVectorController/From u_s', 'From', [465.0 78.0 535.0 92.0], {'GotoTag', 'u_s', 'ShowName', 'off'}
-    'CurrentVectorController/meas.u_dc', 'Selector', [465.0 145.0 515.0 175.0], {'NumberOfDimensions', '1', 'IndexOptions', 'Index vector (dialog)', 'Indices', '[3]', 'InputPortWidth', '4'}
-    'CurrentVectorController/fbk.psi_R', 'Selector', [465.0 220.0 515.0 250.0], {'NumberOfDimensions', '1', 'IndexOptions', 'Index vector (dialog)', 'Indices', '[9 10]', 'InputPortWidth', '21'}
-    'CurrentVectorController/CurrentReferenceGenerator', 'Subsystem', [610.0 40.0 750.0 160.0], {'ContentPreviewEnabled', 'off', 'Description', 'Current reference generator with field weakening (CurrentReferenceGenerator). The inputs are the torque reference, the unlimited voltage reference ref.u_s and the DC-bus voltage meas.u_dc for the field weakening, and the rotor flux estimate fbk.psi_R. The outputs are the limited torque reference and the current reference, transformed to the coordinates of the feedback signals (CurrentVectorController.compute_output). The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M of InductionMachineInvGammaPars.'}
-    'CurrentVectorController/CurrentController', 'Subsystem', [930.0 115.0 1070.0 235.0], {'ContentPreviewEnabled', 'off', 'Description', 'Current controller (current_ctrl of CurrentVectorController): the currents are mapped to the leakage flux linkages L_sgm*i, which are controlled by the 2DOF PI controller (ComplexPIController) or, if discrete = 1, by the direct discrete-time controller (DiscreteComplexController). The inputs are the current reference, the feedback signals fbk (the current fbk.i_s, and the realized voltage fbk.u_s and the angular speed fbk.w_c of the coordinates for the update), and for the update of the discrete-time controller, the limited voltage reference u_c_lim_ab of the PWM in stationary coordinates, used while the gates are enabled (the input enable nonzero), as in CurrentVectorController.update. The output is the voltage reference. The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M of InductionMachineInvGammaPars.'}
-    'CurrentVectorController/Mux ref', 'Mux', [1158.0 100.0 1163.0 190.0], {'Inputs', '[1 2 2]', 'ShowName', 'off'}
-    'CurrentVectorController/Goto u_s', 'Goto', [1160.0 233.0 1230.0 247.0], {'GotoTag', 'u_s', 'ShowName', 'off', 'TagVisibility', 'local'}
-    'CurrentVectorController/From CurrentController.u_c_lim_ab', 'From', [835.0 183.0 905.0 197.0], {'GotoTag', 'u_c_lim_ab', 'ShowName', 'off'}
-    'CurrentVectorController/From CurrentController.enable', 'From', [835.0 213.0 905.0 227.0], {'GotoTag', 'enable', 'ShowName', 'off'}
+    'CurrentVectorController/From u_s', 'From', [450.0 78.0 520.0 92.0], {'GotoTag', 'u_s', 'ShowName', 'off'}
+    'CurrentVectorController/meas.u_dc', 'Selector', [450.0 145.0 500.0 175.0], {'NumberOfDimensions', '1', 'IndexOptions', 'Index vector (dialog)', 'Indices', '[3]', 'InputPortWidth', '4'}
+    'CurrentVectorController/CurrentReferenceGenerator', 'Subsystem', [595.0 40.0 735.0 160.0], {'ContentPreviewEnabled', 'off', 'Description', 'Current reference generator with field weakening (CurrentReferenceGenerator). The inputs are the torque reference, the unlimited voltage reference ref.u_s and the DC-bus voltage meas.u_dc for the field weakening, and the feedback signals fbk (the estimates fbk.psi_s and fbk.i_s give the rotor flux psi_s - L_sgm*i_s of the inverse-Gamma model). The outputs are the limited torque reference and the current reference in the coordinates of the feedback signals. The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M of InductionMachineInvGammaPars.'}
+    'CurrentVectorController/CurrentController', 'Subsystem', [915.0 115.0 1055.0 235.0], {'ContentPreviewEnabled', 'off', 'Description', 'Current controller (current_ctrl of CurrentVectorController): the currents are mapped to the leakage flux linkages L_sgm*i, which are controlled by the 2DOF PI controller (ComplexPIController) or, if discrete = 1, by the direct discrete-time controller (DiscreteComplexController). The inputs are the current reference, the feedback signals fbk (the current fbk.i_s, and the realized voltage fbk.u_s and the angular speed fbk.w_c of the coordinates for the update), and for the update of the discrete-time controller, the limited voltage reference u_c_lim_ab of the PWM in stationary coordinates, used while the gates are enabled (the input enable nonzero), as in CurrentVectorController.update. The output is the voltage reference. The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M of InductionMachineInvGammaPars.'}
+    'CurrentVectorController/Mux ref', 'Mux', [1148.0 100.0 1153.0 190.0], {'Inputs', '[1 2 2]', 'ShowName', 'off'}
+    'CurrentVectorController/Goto u_s', 'Goto', [1145.0 233.0 1215.0 247.0], {'GotoTag', 'u_s', 'ShowName', 'off', 'TagVisibility', 'local'}
+    'CurrentVectorController/From CurrentController.u_c_lim_ab', 'From', [820.0 183.0 890.0 197.0], {'GotoTag', 'u_c_lim_ab', 'ShowName', 'off'}
+    'CurrentVectorController/From CurrentController.enable', 'From', [820.0 213.0 890.0 227.0], {'GotoTag', 'enable', 'ShowName', 'off'}
     'CurrentVectorController/Goto u_c_lim_ab', 'Goto', [110.0 398.0 180.0 412.0], {'GotoTag', 'u_c_lim_ab', 'ShowName', 'off', 'TagVisibility', 'local'}
     'CurrentVectorController/Goto enable', 'Goto', [110.0 453.0 180.0 467.0], {'GotoTag', 'enable', 'ShowName', 'off', 'TagVisibility', 'local'}
     'CurrentVectorController/SpeedFluxObserver/meas', 'Inport', [40.0 43.0 70.0 57.0], {'Port', '1'}
     'CurrentVectorController/SpeedFluxObserver/u_s_ab', 'Inport', [40.0 78.0 70.0 92.0], {'Port', '2'}
     'CurrentVectorController/SpeedFluxObserver/u_s_zoh_ab', 'Inport', [40.0 133.0 70.0 147.0], {'Port', '3'}
     'CurrentVectorController/SpeedFluxObserver/out', 'Outport', [670.0 93.0 700.0 107.0], {'Port', '1'}
-    'CurrentVectorController/SpeedFluxObserver/FluxObserver', 'MATLAB Function', [160.0 40.0 300.0 160.0], {'mfun_cvc_flux_observer', 'ctrl_par.CurrentVectorController.SpeedFluxObserver.FluxObserver.T_s', [21.0], 'ctrl_par.CurrentVectorController.SpeedFluxObserver.FluxObserver'}
-    'CurrentVectorController/SpeedFluxObserver/fbk.eps', 'Selector', [360.0 175.0 410.0 205.0], {'NumberOfDimensions', '1', 'IndexOptions', 'Index vector (dialog)', 'Indices', '[20]', 'InputPortWidth', '21'}
-    'CurrentVectorController/SpeedFluxObserver/fbk.tau_M', 'Selector', [360.0 245.0 410.0 275.0], {'NumberOfDimensions', '1', 'IndexOptions', 'Index vector (dialog)', 'Indices', '[11]', 'InputPortWidth', '21'}
+    'CurrentVectorController/SpeedFluxObserver/FluxObserver', 'MATLAB Function', [160.0 40.0 300.0 160.0], {'mfun_cvc_flux_observer', 'ctrl_par.CurrentVectorController.SpeedFluxObserver.FluxObserver.T_s', [22.0], 'ctrl_par.CurrentVectorController.SpeedFluxObserver.FluxObserver'}
+    'CurrentVectorController/SpeedFluxObserver/fbk.eps', 'Selector', [360.0 175.0 410.0 205.0], {'NumberOfDimensions', '1', 'IndexOptions', 'Index vector (dialog)', 'Indices', '[20]', 'InputPortWidth', '22'}
+    'CurrentVectorController/SpeedFluxObserver/fbk.tau_M', 'Selector', [360.0 245.0 410.0 275.0], {'NumberOfDimensions', '1', 'IndexOptions', 'Index vector (dialog)', 'Indices', '[11]', 'InputPortWidth', '22'}
     'CurrentVectorController/SpeedFluxObserver/SpeedObserver', 'Subsystem', [470.0 175.0 610.0 235.0], {'ContentPreviewEnabled', 'off', 'Description', 'Speed observer (SpeedObserver), driven by the speed error signal eps and the torque estimate tau_M, starting from the speed estimate w_M. The mechanical system model is used if J is given.'}
     'CurrentVectorController/SpeedFluxObserver/SpeedObserver/eps', 'Inport', [40.0 48.0 70.0 62.0], {'Port', '1'}
     'CurrentVectorController/SpeedFluxObserver/SpeedObserver/tau_M', 'Inport', [40.0 83.0 70.0 97.0], {'Port', '2'}
@@ -2645,7 +2641,7 @@ c.netlist.blocks = { ...
     'CurrentVectorController/CurrentReferenceGenerator/tau_M_ref', 'Inport', [40.0 48.0 70.0 62.0], {'Port', '1'}
     'CurrentVectorController/CurrentReferenceGenerator/u_s', 'Inport', [40.0 83.0 70.0 97.0], {'Port', '2'}
     'CurrentVectorController/CurrentReferenceGenerator/u_dc', 'Inport', [40.0 118.0 70.0 132.0], {'Port', '3'}
-    'CurrentVectorController/CurrentReferenceGenerator/psi_R', 'Inport', [40.0 153.0 70.0 167.0], {'Port', '4'}
+    'CurrentVectorController/CurrentReferenceGenerator/fbk', 'Inport', [40.0 153.0 70.0 167.0], {'Port', '4'}
     'CurrentVectorController/CurrentReferenceGenerator/tau_M', 'Outport', [505.0 63.0 535.0 77.0], {'Port', '1'}
     'CurrentVectorController/CurrentReferenceGenerator/i_s', 'Outport', [505.0 123.0 535.0 137.0], {'Port', '2'}
     'CurrentVectorController/CurrentReferenceGenerator/mfun_cvc_current_reference_generator', 'MATLAB Function', [320.0 40.0 460.0 160.0], {'mfun_cvc_current_reference_generator', 'ctrl_par.CurrentVectorController.CurrentReferenceGenerator.T_s', [1.0 2.0], 'ctrl_par.CurrentVectorController.CurrentReferenceGenerator'}
@@ -2696,10 +2692,9 @@ c.netlist.aligns = { ...
     'CurrentVectorController', 'Mux ref', 'Inport', 3.0, 'CurrentController', 'Outport', 1.0, 0.0
     'CurrentVectorController', 'ref', 'Inport', 1.0, 'Mux ref', 'Outport', 1.0, 0.0
     'CurrentVectorController', 'tau_M_ref', 'Outport', 1.0, 'CurrentReferenceGenerator', 'Inport', 1.0, 0.0
+    'CurrentVectorController', 'SpeedFluxObserver', 'Outport', 1.0, 'CurrentReferenceGenerator', 'Inport', 4.0, 135.0
     'CurrentVectorController', 'From u_s', 'Outport', 1.0, 'CurrentReferenceGenerator', 'Inport', 2.0, 0.0
     'CurrentVectorController', 'meas.u_dc', 'Outport', 1.0, 'CurrentReferenceGenerator', 'Inport', 3.0, 45.0
-    'CurrentVectorController', 'fbk.psi_R', 'Outport', 1.0, 'CurrentReferenceGenerator', 'Inport', 4.0, 90.0
-    'CurrentVectorController', 'SpeedFluxObserver', 'Outport', 1.0, 'fbk.psi_R', 'Inport', 1.0, 45.0
     'CurrentVectorController', 'fbk', 'Inport', 1.0, 'SpeedFluxObserver', 'Outport', 1.0, 0.0
     'CurrentVectorController', 'meas', 'Outport', 1.0, 'SpeedFluxObserver', 'Inport', 1.0, 0.0
     'CurrentVectorController', 'From CurrentController.u_c_lim_ab', 'Outport', 1.0, 'CurrentController', 'Inport', 3.0, 0.0
@@ -2779,20 +2774,19 @@ c.netlist.lines = { ...
     'CurrentVectorController', 'u_c_ab/1', 'SpeedFluxObserver/2', {'x', 200.0}
     'CurrentVectorController', 'u_c_zoh_ab/1', 'SpeedFluxObserver/3', {'x', 215.0}
     'CurrentVectorController', 'meas/1', 'meas.u_dc/1', {'x', 230.0}
-    'CurrentVectorController', 'SpeedFluxObserver/1', 'fbk.psi_R/1', {'x', 430.0}
-    'CurrentVectorController', 'SpeedFluxObserver/1', 'CurrentController/2', {'x', 805.0}
+    'CurrentVectorController', 'SpeedFluxObserver/1', 'CurrentReferenceGenerator/4', {'x', 560.0}
+    'CurrentVectorController', 'SpeedFluxObserver/1', 'CurrentController/2', {'x', 790.0}
     'CurrentVectorController', 'SpeedFluxObserver/1', 'fbk/1', []
     'CurrentVectorController', 'tau_M_ref/1', 'CurrentReferenceGenerator/1', []
-    'CurrentVectorController', 'fbk.psi_R/1', 'CurrentReferenceGenerator/4', {'x', 575.0}
     'CurrentVectorController', 'From u_s/1', 'CurrentReferenceGenerator/2', []
-    'CurrentVectorController', 'meas.u_dc/1', 'CurrentReferenceGenerator/3', {'x', 560.0}
+    'CurrentVectorController', 'meas.u_dc/1', 'CurrentReferenceGenerator/3', {'x', 545.0}
     'CurrentVectorController', 'CurrentReferenceGenerator/2', 'CurrentController/1', []
     'CurrentVectorController', 'From CurrentController.u_c_lim_ab/1', 'CurrentController/3', []
     'CurrentVectorController', 'From CurrentController.enable/1', 'CurrentController/4', []
-    'CurrentVectorController', 'CurrentReferenceGenerator/1', 'Mux ref/1', {'x', 775.0, 'y', 60.0, 'x', 1125.0}
-    'CurrentVectorController', 'CurrentReferenceGenerator/2', 'Mux ref/2', {'x', 790.0, 'y', 75.0, 'x', 1110.0}
+    'CurrentVectorController', 'CurrentReferenceGenerator/1', 'Mux ref/1', {'x', 760.0, 'y', 60.0, 'x', 1110.0}
+    'CurrentVectorController', 'CurrentReferenceGenerator/2', 'Mux ref/2', {'x', 775.0, 'y', 75.0, 'x', 1095.0}
     'CurrentVectorController', 'CurrentController/1', 'Mux ref/3', []
-    'CurrentVectorController', 'CurrentController/1', 'Goto u_s/1', {'x', 1095.0}
+    'CurrentVectorController', 'CurrentController/1', 'Goto u_s/1', {'x', 1080.0}
     'CurrentVectorController', 'Mux ref/1', 'ref/1', []
     'CurrentVectorController', 'u_c_lim_ab/1', 'Goto u_c_lim_ab/1', []
     'CurrentVectorController', 'enable/1', 'Goto enable/1', []
@@ -2816,7 +2810,7 @@ c.netlist.lines = { ...
     'CurrentVectorController/CurrentReferenceGenerator', 'Delay u_s/1', 'mfun_cvc_current_reference_generator/2', []
     'CurrentVectorController/CurrentReferenceGenerator', 'u_dc/1', 'Delay u_dc/1', {'x', 190.0}
     'CurrentVectorController/CurrentReferenceGenerator', 'Delay u_dc/1', 'mfun_cvc_current_reference_generator/3', []
-    'CurrentVectorController/CurrentReferenceGenerator', 'psi_R/1', 'mfun_cvc_current_reference_generator/4', {'x', 285.0}
+    'CurrentVectorController/CurrentReferenceGenerator', 'fbk/1', 'mfun_cvc_current_reference_generator/4', {'x', 285.0}
     'CurrentVectorController/CurrentReferenceGenerator', 'mfun_cvc_current_reference_generator/1', 'tau_M/1', []
     'CurrentVectorController/CurrentReferenceGenerator', 'mfun_cvc_current_reference_generator/2', 'i_s/1', []
     'CurrentVectorController/CurrentController', 'i_s_ref/1', 'mfun_cvc_current_controller/1', []
@@ -2830,11 +2824,11 @@ c.netlist.lines = { ...
 c.netlist.masks = [];
 c.sfunctions = [];
 c.input_widths = [1.0 1.0 3.0 1.0 1.0];
-c.signals = {'w_M', 'tau_M_ref', 'tau_M', 'psi_s', 'psi_R', 'i_sd_ref', 'i_sd', 'i_sq_ref', 'i_sq'};
+c.signals = {'w_M', 'tau_M_ref', 'tau_M', 'psi_s', 'psi_r', 'i_sd_ref', 'i_sd', 'i_sq_ref', 'i_sq'};
 c.outputs = { ...
     'Speed (w_M)', {'w_M'}
     'Torque (tau_M_ref, tau_M)', {'tau_M_ref', 'tau_M'}
-    'Flux linkage (psi_s, psi_R)', {'psi_s', 'psi_R'}
+    'Flux linkage (psi_s, psi_r)', {'psi_s', 'psi_r'}
     'Current (i_sd_ref, i_sd, i_sq_ref, i_sq)', {'i_sd_ref', 'i_sd', 'i_sq_ref', 'i_sq'}
     };
 blocks{12} = c;
@@ -2907,9 +2901,9 @@ c.netlist.blocks = { ...
     'FluxVectorController/SpeedFluxObserver/u_s_ab', 'Inport', [40.0 78.0 70.0 92.0], {'Port', '2'}
     'FluxVectorController/SpeedFluxObserver/u_s_zoh_ab', 'Inport', [40.0 133.0 70.0 147.0], {'Port', '3'}
     'FluxVectorController/SpeedFluxObserver/out', 'Outport', [670.0 93.0 700.0 107.0], {'Port', '1'}
-    'FluxVectorController/SpeedFluxObserver/FluxObserver', 'MATLAB Function', [160.0 40.0 300.0 160.0], {'mfun_imfvc_flux_observer', 'ctrl_par.FluxVectorController.SpeedFluxObserver.FluxObserver.T_s', [21.0], 'ctrl_par.FluxVectorController.SpeedFluxObserver.FluxObserver'}
-    'FluxVectorController/SpeedFluxObserver/fbk.eps', 'Selector', [360.0 175.0 410.0 205.0], {'NumberOfDimensions', '1', 'IndexOptions', 'Index vector (dialog)', 'Indices', '[20]', 'InputPortWidth', '21'}
-    'FluxVectorController/SpeedFluxObserver/fbk.tau_M', 'Selector', [360.0 245.0 410.0 275.0], {'NumberOfDimensions', '1', 'IndexOptions', 'Index vector (dialog)', 'Indices', '[11]', 'InputPortWidth', '21'}
+    'FluxVectorController/SpeedFluxObserver/FluxObserver', 'MATLAB Function', [160.0 40.0 300.0 160.0], {'mfun_imfvc_flux_observer', 'ctrl_par.FluxVectorController.SpeedFluxObserver.FluxObserver.T_s', [22.0], 'ctrl_par.FluxVectorController.SpeedFluxObserver.FluxObserver'}
+    'FluxVectorController/SpeedFluxObserver/fbk.eps', 'Selector', [360.0 175.0 410.0 205.0], {'NumberOfDimensions', '1', 'IndexOptions', 'Index vector (dialog)', 'Indices', '[20]', 'InputPortWidth', '22'}
+    'FluxVectorController/SpeedFluxObserver/fbk.tau_M', 'Selector', [360.0 245.0 410.0 275.0], {'NumberOfDimensions', '1', 'IndexOptions', 'Index vector (dialog)', 'Indices', '[11]', 'InputPortWidth', '22'}
     'FluxVectorController/SpeedFluxObserver/SpeedObserver', 'Subsystem', [470.0 175.0 610.0 235.0], {'ContentPreviewEnabled', 'off', 'Description', 'Speed observer (SpeedObserver), driven by the speed error signal eps and the torque estimate tau_M, starting from the speed estimate w_M. The mechanical system model is used if J is given.'}
     'FluxVectorController/SpeedFluxObserver/SpeedObserver/eps', 'Inport', [40.0 48.0 70.0 62.0], {'Port', '1'}
     'FluxVectorController/SpeedFluxObserver/SpeedObserver/tau_M', 'Inport', [40.0 83.0 70.0 97.0], {'Port', '2'}
@@ -3042,11 +3036,11 @@ c.netlist.lines = { ...
 c.netlist.masks = [];
 c.sfunctions = [];
 c.input_widths = [1.0 1.0 3.0 1.0 1.0];
-c.signals = {'w_M', 'tau_M_ref', 'tau_M', 'psi_s_ref', 'psi_s', 'psi_R', 'i_sd', 'i_sq'};
+c.signals = {'w_M', 'tau_M_ref', 'tau_M', 'psi_s_ref', 'psi_s', 'psi_r', 'i_sd', 'i_sq'};
 c.outputs = { ...
     'Speed (w_M)', {'w_M'}
     'Torque (tau_M_ref, tau_M)', {'tau_M_ref', 'tau_M'}
-    'Flux linkage (psi_s_ref, psi_s, psi_R)', {'psi_s_ref', 'psi_s', 'psi_R'}
+    'Flux linkage (psi_s_ref, psi_s, psi_r)', {'psi_s_ref', 'psi_s', 'psi_r'}
     'Current (i_sd, i_sq)', {'i_sd', 'i_sq'}
     };
 blocks{13} = c;

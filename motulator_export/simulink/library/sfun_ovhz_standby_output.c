@@ -39,7 +39,7 @@
 
 
 /* Ports and parameters of the C-Script */
-static const int INPUT_WIDTHS[] = {1, 2, 21};
+static const int INPUT_WIDTHS[] = {1, 2, 22};
 static const int FEEDTHROUGH[] = {1, 1, 1};
 static const int OUTPUT_WIDTHS[] = {2};
 #define NUM_INPUTS 3

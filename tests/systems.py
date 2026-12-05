@@ -239,7 +239,7 @@ def im_system(
     signals = {
         "w_M": lambda fbk, _: fbk.w_M,
         "tau_M_ref": lambda _, ref: ref.tau_M,
-        "psi_R": lambda fbk, _: np.abs(fbk.psi_R),
+        "psi_r": lambda fbk, _: np.abs(fbk.psi_r),
     }
     return build, signals
 
@@ -289,7 +289,7 @@ def im_fvc_system(
         "w_M": lambda fbk, _: fbk.w_M,
         "tau_M_ref": lambda _, ref: ref.tau_M,
         "psi_s_ref": lambda _, ref: ref.psi_s,
-        "psi_R": lambda fbk, _: np.abs(fbk.psi_R),
+        "psi_r": lambda fbk, _: np.abs(fbk.psi_r),
     }
     return build, signals
 

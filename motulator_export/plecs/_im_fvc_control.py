@@ -76,7 +76,7 @@ CTRL_INPUTS = CVC_INPUTS
 CTRL_OUTPUTS = {
     "Speed (w_M_ref, w_M)": ["w_M_ref", "w_M"],
     "Torque (tau_M_ref, tau_M)": ["tau_M_ref", "tau_M"],
-    "Flux linkage (psi_s_ref, psi_s, psi_R)": ["psi_s_ref", "psi_s", "psi_R"],
+    "Flux linkage (psi_s_ref, psi_s, psi_r)": ["psi_s_ref", "psi_s", "psi_r"],
     "Current (i_sd, i_sq)": ["i_sd", "i_sq"],
 }
 
@@ -185,7 +185,7 @@ MONITORED = {
     "tau_M": "fbk.tau_M",
     "psi_s_ref": "ref.psi_s",
     "psi_s": "cabs(fbk.psi_s)",
-    "psi_R": "cabs(fbk.psi_R)",
+    "psi_r": "cabs(fbk.psi_r)",
     "i_sd": "creal(rot * fbk.i_s)",
     "i_sq": "cimag(rot * fbk.i_s)",
 }
@@ -212,7 +212,7 @@ def control_system(torque: bool = False) -> Subsystem:
         MONITORED,
         torque,
         "/* The current in estimated rotor flux coordinates */\n"
-        "double complex rot = cexp(-I * carg(fbk.psi_R));\n",
+        "double complex rot = cexp(-I * carg(fbk.psi_r));\n",
     )
     return vector_control_system(
         SIGNALS,

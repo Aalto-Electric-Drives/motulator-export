@@ -17,21 +17,18 @@ function alpha = im_alpha(par)
 alpha = par.R_R/par.L_M;
 end
 
-function w_rb = im_w_rb(par)
-%IM_W_RB Breakdown slip angular frequency (w_rb of InductionMachineInvGammaPars).
-w_rb = par.R_R*(1/par.L_sgm + 1/par.L_M);
-end
-
 function self = im_flux_observer_init(par, sensorless)
 %IM_FLUX_OBSERVER_INIT Reduced-order flux observer in synchronous coordinates
 %   (FluxObserver). The flag sensorless selects the default observer gain k_o(w_m).
 self = struct('par', par, 'sensorless', sensorless, 'psi_s', complex(0), ...
-    'theta_c', 0, 'T_s_old', 0, 'psi_R_pred', complex(0));
+    'theta_c', 0, 'T_s_old', 0, 'psi_r_pred', complex(0), 'u_s_known', true, ...
+    'u_s_known_next', true, 'i_r', complex(0));
 end
 
 function k_o = im_observer_gain(self, w_m)
 %IM_OBSERVER_GAIN Default observer gain of create_speed_flux_observer
-%   (default_sensorless_k_o in the sensorless mode).
+%   (sensorless_k_o in the sensorless mode), with the inverse rotor time constant
+%   alpha.
 alpha = im_alpha(self.par);
 if self.sensorless
     k_o = (0.5*alpha + 0.2*abs(w_m))/(alpha - 1i*w_m);
@@ -40,95 +37,103 @@ else
 end
 end
 
-function out = im_flux_observer_compute_output(self, u_s_ab, i_s_ab, w_M, eps_ext, h)
-%IM_FLUX_OBSERVER_COMPUTE_OUTPUT Feedback signals (ObserverOutputs) without u_dc and
-%   tau_L. The weight h of the external speed error signal eps_ext selects between
-%   the sensorless (h = 0) and sensored (h = 1) modes.
+function [self, out] = im_flux_observer_compute_output(self, u_s_ab, i_s_ab, w_M, ...
+    eps_ext, h)
+%IM_FLUX_OBSERVER_COMPUTE_OUTPUT Feedback signals (ObserverOutputs) with the corrected
+%   estimates, without u_dc and tau_L. The voltage u_s_ab is NaN if unknown. The
+%   weight h of the external speed error signal eps_ext selects between the
+%   sensorless (h = 0) and sensored (h = 1) modes. The rotor current is kept for the
+%   update function.
 par = self.par;
-psi_s = self.psi_s;
 theta_c = self.theta_c;
-% Current and voltage vectors in synchronous coordinates. The voltage averaged over
-% the previous and ongoing sampling periods is set by the control system
+% Current vector in synchronous coordinates. The voltage averaged over the previous
+% and ongoing sampling periods is set by the control system
 % (DriveControlSystem.get_feedback).
-i_s = exp(-1i*theta_c)*i_s_ab;
+rotation = exp(-1i*theta_c);
+i_s = rotation*i_s_ab;
 % Mechanical and electrical angular speeds of the rotor
 w_m = par.n_p*w_M;
-% Rotor flux estimate. If the voltage is unknown (NaN), the flux estimate follows the
-% current model alone, so the estimation error is zero.
-if isnan(real(u_s_ab)) && self.T_s_old > 0
-    psi_s = self.psi_R_pred + par.L_sgm*i_s;
+% Hybrid map of the current model at the measured current
+psi_s_cm = par.L_sgm*i_s + self.psi_r_pred;
+i_r_cm = self.psi_r_pred/par.L_M - i_s;
+% Use the current model alone during and immediately after an unknown voltage
+u_s_known = ~isnan(real(u_s_ab));
+psi_s = self.psi_s;
+if (~u_s_known || ~self.u_s_known) && self.T_s_old > 0
+    psi_s = psi_s_cm;
 end
-psi_R = psi_s - par.L_sgm*i_s;
-% Slip angular frequency
-prod = psi_s*conj(psi_R);
-if real(prod) > 0
-    w_r = im_w_rb(par)*imag(prod)/real(prod);
+self.u_s_known_next = u_s_known;
+% Difference between the rotor flux predictions of the current model and the
+% voltage model over the previous sampling period
+d_psi_r = psi_s_cm - psi_s;
+psi_r_vm = self.psi_r_pred - d_psi_r;
+k_o1 = im_observer_gain(self, w_m);
+e_o = complex(0);
+if self.T_s_old > 0
+    e_o = d_psi_r/self.T_s_old;
+    % The conjugate-error gain fades out with the model-based error signal
+    if abs(psi_r_vm) > 0
+        proj = psi_r_vm/conj(psi_r_vm);
+    else
+        proj = complex(0);
+    end
+    k_o2 = (1 - h)*k_o1*proj;
+    % Correct the estimates toward the current model, which leaves the uncorrected
+    % part of the difference
+    d_psi_r = d_psi_r - (k_o1*d_psi_r + k_o2*conj(d_psi_r));
+end
+% A rotor flux at the rounding-error level of the stator flux is zero, e.g., when the
+% magnetization starts at standstill
+if abs(self.psi_r_pred - d_psi_r) <= 1e-8*abs(psi_s_cm)
+    d_psi_r = self.psi_r_pred;
+end
+psi_r = self.psi_r_pred - d_psi_r;
+psi_s = psi_s_cm - d_psi_r;
+self.i_r = i_r_cm - d_psi_r/par.L_M;
+% Slip angular frequency from the torque dynamics: the ratio of the torque rates due
+% to the cage voltage u_c and due to the rotation of the rotor flux
+u_c = par.R_R*self.i_r;
+d_tau_r = real(psi_s*conj(psi_r));
+if d_tau_r > 0
+    w_r = imag(psi_s*conj(u_c))/d_tau_r;
 else
     w_r = 0;
 end
-% Angular speed of the coordinate system equals synchronous angular frequency
+% Angular speed of the coordinate system equals the stator angular frequency
 w_s = w_m + w_r;
-% Voltage vector in the observer coordinates, or the open-circuit voltage if
-% unknown (NaN, blocked gates), averaged over a period of the length of the
-% previous one. The rotor flux decays as in the current model below, so their
-% predictions match.
-if ~isnan(real(u_s_ab))
-    u_s_zoh = exp(-1i*theta_c)*u_s_ab;
-elseif self.T_s_old > 0
-    Phi = exp(1i*w_m*self.T_s_old)*(1 - im_alpha(par)*self.T_s_old);
-    u_s_zoh = (Phi - 1)/self.T_s_old*psi_R + par.R_s*i_s;
+if u_s_known
+    u_s_zoh = rotation*u_s_ab;
 else
-    u_s_zoh = (1i*w_m - im_alpha(par))*psi_R + par.R_s*i_s;
-end
-% Estimation error, i.e., the difference between the rotor flux predictions of the
-% current model and the voltage model
-if self.T_s_old > 0
-    e_o = (self.psi_R_pred - psi_R)/self.T_s_old;
-else
-    e_o = complex(0);
+    % Voltage of the current model at a constant stator current
+    u_s_zoh = par.R_s*i_s + 1i*w_s*psi_s - (u_c + 1i*w_r*psi_r);
 end
 % Torque estimate
 tau_M = 1.5*par.n_p*imag(i_s*conj(psi_s));
-% Rotor speed error signal for the speed observer. The model-based part is faded
-% out as the external error signal takes over.
-if abs(psi_R) > 0
-    eps_o = -imag(e_o/psi_R)/par.n_p;
+% Rotor speed error signal for the speed observer, taken along the same rotor flux
+% as the gain k_o2. The model-based part is faded out as the external error signal
+% takes over.
+if abs(psi_r_vm) > 0
+    eps_o = -imag(e_o/psi_r_vm)/par.n_p;
 else
     eps_o = 0;
 end
 eps = h*eps_ext + (1 - h)*eps_o;
 out = struct('i_s', i_s, 'u_s', complex(0), 'u_s_zoh', u_s_zoh, 'psi_s', psi_s, ...
-    'psi_R', psi_R, 'tau_M', tau_M, 'w_c', w_s, 'w_s', w_s, 'w_r', w_r, ...
-    'w_m', w_m, 'w_M', w_M, 'theta_c', theta_c, 'e_o', e_o, 'eps', eps, 'h', h);
+    'psi_r', psi_r, 'tau_M', tau_M, 'w_c', w_s, 'w_s', w_s, 'w_r', w_r, ...
+    'w_m', w_m, 'w_M', w_M, 'theta_c', theta_c, 'e_o', e_o, 'eps', eps, 'h', h, ...
+    'R_s', par.R_s);
 end
 
 function self = im_flux_observer_update(self, T_s, out)
-%IM_FLUX_OBSERVER_UPDATE Update the flux estimate and the coordinate angle.
+%IM_FLUX_OBSERVER_UPDATE Predict both fluxes to the next sampling instant.
 par = self.par;
-% Observer gains. The conjugate-error gain is faded out together with the
-% model-based error signal.
-k_o1 = im_observer_gain(self, out.w_m);
-if abs(out.psi_R) > 0
-    proj = out.psi_R/conj(out.psi_R);
-else
-    proj = complex(0);
-end
-k_o2 = (1 - out.h)*k_o1*proj;
-% Correct the flux estimate at the sampling instant. The estimation error has
-% accumulated over the previous sampling period, whose length scales it.
-v_err = k_o1*out.e_o + k_o2*conj(out.e_o);
-psi_s = out.psi_s + self.T_s_old*v_err;
-psi_R = psi_s - par.L_sgm*out.i_s;
-% Predict the voltage model and the current model to the next sampling instant. The
-% stator voltage is constant in stator coordinates, while the other terms are
-% constant in the observer coordinates.
 [Phi, Gamma] = hold_equivalent(T_s, out.w_c);
-self.psi_s = Phi*(psi_s + T_s*out.u_s_zoh) - Gamma*par.R_s*out.i_s;
+self.psi_s = Phi*(out.psi_s + T_s*out.u_s_zoh) - Gamma*par.R_s*out.i_s;
 [Phi, Gamma] = hold_equivalent(T_s, out.w_c - out.w_m);
-self.psi_R_pred = Phi*psi_R + Gamma*(par.R_R*out.i_s - im_alpha(par)*psi_R);
+self.psi_r_pred = Phi*out.psi_r - Gamma*par.R_R*self.i_r;
 self.theta_c = wrap(self.theta_c + T_s*out.w_c);
-% Sampling period for the next sampling period
 self.T_s_old = T_s;
+self.u_s_known = self.u_s_known_next;
 end
 
 function self = im_reference_gen_init(par, psi_s_nom, i_s_max, w_s_nom, k_u, k_fw)
@@ -143,24 +148,28 @@ self = struct('par', par, 'i_s_max', i_s_max, 'k_u', k_u, 'i_sd_nom', i_sd_nom, 
 end
 
 function [i_s_ref, tau_M_ref_lim] = im_reference_gen_compute_output(self, ...
-    tau_M_ref, psi_R)
-%IM_REFERENCE_GEN_COMPUTE_OUTPUT Current reference in rotor flux coordinates and
-%   the limited torque reference, given the rotor flux magnitude psi_R.
+    tau_M_ref, fbk)
+%IM_REFERENCE_GEN_COMPUTE_OUTPUT Current reference in the coordinates of the
+%   feedback signals and the limited torque reference.
 par = self.par;
 i_sd_ref = self.i_sd_ref;
-% q-axis current reference
+% Rotor flux of the inverse-Gamma model and its direction
+psi_R_vec = fbk.psi_s - par.L_sgm*fbk.i_s;
+psi_R = abs(psi_R_vec);
 if psi_R > 0
+    e_R = psi_R_vec/psi_R;
     i_sq_ref = tau_M_ref/(1.5*par.n_p*psi_R);
 else
+    e_R = complex(1);
     i_sq_ref = 0;
 end
-% Nonnegative q-axis current limit: priority given to the d component, and the
-% breakdown torque limit
-i_sq_max1 = sqrt(self.i_s_max*self.i_s_max - i_sd_ref*i_sd_ref);
-i_sq_max2 = psi_R/par.L_sgm + i_sd_ref;
-i_sq_max = max(min(i_sq_max1, i_sq_max2), 0);
+% Limits of the q component: the maximum current, with priority given to the d
+% component, and the breakdown torque
+i_sq_max_current = sqrt(self.i_s_max*self.i_s_max - i_sd_ref*i_sd_ref);
+i_sq_max_breakdown = max(psi_R/par.L_sgm + i_sd_ref, 0);
+i_sq_max = min(i_sq_max_current, i_sq_max_breakdown);
 i_sq_ref = clip(i_sq_ref, -i_sq_max, i_sq_max);
-i_s_ref = complex(i_sd_ref, i_sq_ref);
+i_s_ref = e_R*complex(i_sd_ref, i_sq_ref);
 % Limited torque (for the speed controller)
 tau_M_ref_lim = 1.5*par.n_p*psi_R*i_sq_ref;
 end

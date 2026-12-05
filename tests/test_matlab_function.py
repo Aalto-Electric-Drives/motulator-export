@@ -751,9 +751,8 @@ def test_sensored_control_needs_sensor(harnesses: Harnesses) -> None:
 
 def test_induction_machine_pars(harnesses: Harnesses) -> None:
     """
-    The MATLAB class of the Γ-model parameters should provide the inverse-Γ parameters
-    of motulator (`inv_gamma_pars`), which the induction machine model takes from
-    either parameter class.
+    The induction machine model should take the inverse-Γ parameters (`plant_pars`)
+    from either parameter class.
     """
     eng = harnesses.eng
     m = "motulator.drive.model"
@@ -769,13 +768,9 @@ def test_induction_machine_pars(harnesses: Harnesses) -> None:
         f"inv_params = {m}.InductionMachine(inv_par).params();",
         nargout=0,
     )
-    expected = par.inv_gamma_pars(0.0)
-    eng.eval("gamma_inv = gamma_par.inv_gamma_pars(0);", nargout=0)
-    for name in ("n_p", "R_s", "R_R", "L_sgm", "L_M", "G_c"):
-        value = eng.eval(f"gamma_inv.{name}")
-        assert value == pytest.approx(getattr(expected, name), rel=1e-15)
-        value = eng.eval(f"gamma_params.par.{name}")
-        assert value == pytest.approx(getattr(expected, name), rel=1e-15)
+    expected = _im.plant_pars(model.InductionMachine(par)) | {"G_c": 0.0}
+    for name, value in expected.items():
+        assert eng.eval(f"gamma_params.par.{name}") == pytest.approx(value, rel=1e-15)
         assert eng.eval(f"inv_params.par.{name}") == getattr(inv, name)
 
 

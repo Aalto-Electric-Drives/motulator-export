@@ -14,15 +14,7 @@ res = native.Simulation(mdl, ctrl).simulate(t_stop=1.2)  # Native simulation
 ---
 target: _images/plecs_drive.png
 alt: PLECS model of a 2.2-kW IPMSM drive
-class: only-light
----
-```
-
-```{image} images/plecs_drive_black.png
----
-target: _images/plecs_drive_black.png
-alt: PLECS model of a 2.2-kW IPMSM drive
-class: only-dark
+class: invert-colors-dark
 ---
 ```
 
@@ -37,7 +29,7 @@ class: only-dark
 To start, see [Getting started](guide/getting_started.md). The user guide then covers the [PLECS models](guide/plecs.md), the [Simulink models](guide/simulink.md), the [native simulation](guide/native.md), and the [supported systems](guide/supported.md).
 
 ```{note}
-The package supports *motulator* 0.26. A new release of *motulator* is supported after it has been tested.
+The package supports *motulator* 0.27. A new release of *motulator* is supported after it has been tested.
 ```
 
 ```{toctree}

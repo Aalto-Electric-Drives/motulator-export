@@ -213,7 +213,7 @@ par.psi_f = real(psi_s_dq(par, complex(0)));
 L0 = incr_ind_mat(par, complex(0));
 par.L_d0 = L0.L_dd;
 par.L_q0 = L0.L_qq;
-if par.psi_f < 1e-3 % EPS of motulator/drive/utils/_parameters.py
+if par.psi_f < 1e-3 % PSI_F_MIN of motulator/drive/utils/_parameters.py
     par.psi_f = 0; % No permanent magnets
 end
 end
