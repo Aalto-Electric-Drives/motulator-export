@@ -260,6 +260,7 @@ def test_sm_vhz(build: Build) -> None:
     [
         sm_cvc_system(sensorless=True, t_d=0.0)[0],
         sm_cvc_system(sensorless=False, t_d=0.0)[0],
+        sm_cvc_system(sensorless=True, t_d=0.0, c_q=0.95)[0],
         gradnet_cvc_drive,
         sm_cvc_system(sensorless=True, t_d=0.0, discrete=True)[0],
         sm_cvc_system(sensorless=True, t_d=0.0, discrete=True, d_min=SM_CVC_D_MIN)[0],
@@ -269,6 +270,7 @@ def test_sm_vhz(build: Build) -> None:
     ids=[
         "sensorless",
         "sensored",
+        "c_q",
         "gradnet",
         "discrete",
         "discrete_d_min",
@@ -277,10 +279,10 @@ def test_sm_vhz(build: Build) -> None:
     ],
 )
 def test_sm_current_vector_control(build: Build) -> None:
-    """Current-vector control, also with a GradNet flux map and with the direct
-    discrete-time current controller, which takes the limited voltage reference of
-    the PWM, also with the minimum pulses and the compensation of the duty-ratio
-    error."""
+    """Current-vector control, also with the q-axis factor of the observer, with a
+    GradNet flux map, and with the direct discrete-time current controller, which
+    takes the limited voltage reference of the PWM, also with the minimum pulses and
+    the compensation of the duty-ratio error."""
     check(*simulate(build, 0.3), rtol=1e-9)
 
 

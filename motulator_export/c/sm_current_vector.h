@@ -48,6 +48,7 @@ typedef struct {
     double alpha_o;
     double alpha_ref;
     double k_o[2];
+    double c_q;
     double psi_s_min;
     double psi_s_max;
     double k_u;

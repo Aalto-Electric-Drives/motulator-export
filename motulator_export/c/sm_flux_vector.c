@@ -17,6 +17,7 @@ static FluxVectorControllerCfg flux_vector_controller_cfg(double i_s_max)
     cfg.alpha_o = NAN;
     cfg.k_o[0] = NAN;
     cfg.k_o[1] = NAN;
+    cfg.c_q = 1.0;
     cfg.psi_s_min = NAN;
     cfg.psi_s_max = INFINITY;
     cfg.k_u = 0.9;
@@ -30,12 +31,13 @@ static FluxVectorControllerCfg flux_vector_controller_cfg(double i_s_max)
 /* FluxObserver ------------------------------------------------------------- */
 
 static void flux_observer_init(FluxObserver *self, SynchronousMachinePars par,
-                               double k_theta, const double k_o[2])
+                               double k_theta, const double k_o[2], double c_q)
 {
     self->par = par;
     self->k_theta = k_theta;
     self->k_o[0] = k_o[0];
     self->k_o[1] = k_o[1];
+    self->c_q = c_q;
     self->theta_m = 0.0;
     /* The flux estimate starts from the flux map at zero current */
     self->psi_s = psi_s_dq(&self->par, 0.0);
@@ -88,10 +90,17 @@ static void flux_observer_compute_output(const FluxObserver *self,
     /* Auxiliary flux */
     out->psi_a = flux_observer_aux_flux(self, out->i_s, psi_s_model);
 
-    /* Error signals for the rotor angle and PM-flux estimation */
-    double complex ratio = (out->psi_a != 0.0) ? out->e_o / out->psi_a : 0.0;
-    out->eps = h * eps_ext - (1.0 - h) * cimag(ratio) / par->n_p;
-    out->eps_f = -(1.0 - h) * creal(ratio);
+    /* Error signals for the rotor angle and PM-flux estimation, which require the
+     * voltage. In the former, the q-axis flux linkage of the model is scaled by c_q.
+     * The model-based part is faded out as the external error signal takes over. */
+    out->eps = 0.0;
+    out->eps_f = 0.0;
+    if (!isnan(creal(u_s_ab)) && out->psi_a != 0.0) {
+        double complex e_theta = out->e_o - I * (1.0 - self->c_q) * cimag(psi_s_model);
+        out->eps = -(1.0 - h) * cimag(e_theta / out->psi_a) / par->n_p;
+        out->eps_f = -(1.0 - h) * creal(out->e_o / out->psi_a);
+    }
+    out->eps += h * eps_ext;
 
     /* Angular speed of the coordinate system */
     out->w_c = out->w_m + self->k_theta * par->n_p * out->eps;
@@ -200,7 +209,8 @@ static int flux_observer_flying_start(FluxObserver *self, double complex *i_s_ab
 
 static void speed_flux_observer_init(SpeedFluxObserver *self,
                                      SynchronousMachinePars par, double alpha_o,
-                                     double T_s, const double k_o[2], double J)
+                                     double T_s, const double k_o[2], double J,
+                                     double c_q)
 {
     /* Observer gains for critically damped dynamics */
     alpha_o = matched_pole(alpha_o, T_s);
@@ -215,7 +225,7 @@ static void speed_flux_observer_init(SpeedFluxObserver *self,
         k_tau = J * pow(alpha_o, 3.0);
     }
     speed_observer_init(&self->speed_observer, k_w, k_tau, J);
-    flux_observer_init(&self->flux_observer, par, k_theta, k_o);
+    flux_observer_init(&self->flux_observer, par, k_theta, k_o, c_q);
     self->i_s_ab = NAN;
 }
 
@@ -249,7 +259,7 @@ static void speed_flux_observer_update(SpeedFluxObserver *self, double T_s,
 static void create_speed_flux_observer(SpeedFluxObserver *self,
                                        SynchronousMachinePars par, double alpha_o,
                                        double T_s, const double k_o_cfg[2],
-                                       int sensorless, double J)
+                                       int sensorless, double J, double c_q)
 {
     J = isnan(J) ? 0.0 : J; /* Zero means None */
     if (isnan(alpha_o)) {
@@ -270,7 +280,7 @@ static void create_speed_flux_observer(SpeedFluxObserver *self,
             k_o[1] = 0.0;
         }
     }
-    speed_flux_observer_init(self, par, alpha_o, T_s, k_o, J);
+    speed_flux_observer_init(self, par, alpha_o, T_s, k_o, J, c_q);
 }
 
 /* ReferenceGenerator ------------------------------------------------------- */
@@ -488,7 +498,7 @@ static void flux_vector_ctrl_init(FluxVectorController *self,
     flux_torque_ctrl_init(&self->flux_torque_ctrl, par, alpha_psi, cfg->alpha_tau,
                           alpha_i);
     create_speed_flux_observer(&self->observer, par, cfg->alpha_o, cfg->T_s, cfg->k_o,
-                               cfg->sensorless, cfg->J);
+                               cfg->sensorless, cfg->J, cfg->c_q);
 }
 
 static void flux_vector_ctrl_compute_output(FluxVectorController *self,
@@ -659,7 +669,7 @@ static void sm_vhz_ctrl_init(SMVHzController *self, SynchronousMachinePars par,
                           0.0);
     /* First-order angle estimation */
     flux_observer_init(&self->observer, par, matched_pole(cfg->alpha_o, cfg->T_s),
-                       k_o);
+                       k_o, 1.0);
 }
 
 /* SMVHzControlSystem ----------------------------------------------------- */

@@ -222,16 +222,23 @@ def check(
 
 # %%
 @pytest.mark.parametrize(
-    ("sensorless", "t_d", "blocked"),
-    [(True, 0.0, False), (False, 0.0, False), (True, 2e-6, False), (True, 0.0, True)],
-    ids=["sensorless", "sensored", "dead_time", "blocked"],
+    ("sensorless", "t_d", "blocked", "c_q"),
+    [
+        (True, 0.0, False, 1.0),
+        (False, 0.0, False, 1.0),
+        (True, 2e-6, False, 1.0),
+        (True, 0.0, True, 1.0),
+        (True, 0.0, False, 0.95),
+    ],
+    ids=["sensorless", "sensored", "dead_time", "blocked", "c_q"],
 )
 def test_flux_vector_control(
-    compiled: Compiled, sensorless: bool, t_d: float, blocked: bool
+    compiled: Compiled, sensorless: bool, t_d: float, blocked: bool, c_q: float
 ) -> None:
     """Flux-vector control should agree with motulator, and exactly with the
-    monolithic control system, also with the gates blocked."""
-    build, signals = sm_system(sensorless, t_d, blocked)
+    monolithic control system, also with the gates blocked and with the q-axis
+    factor of the observer."""
+    build, signals = sm_system(sensorless, t_d, blocked, c_q=c_q)
     values, _ = _sm.export_values(build()[1])
 
     def run(net: Netlist) -> list[list[float]]:
@@ -520,6 +527,7 @@ def test_parameter_errors(compiled: Compiled) -> None:
         ("speed_J", None, "SpeedController: J must be a scalar."),
         ("pwm_d_min", None, "PWM/compute_output: d_min must be a scalar."),
         ("k_o", [1.0, 2.0, 3.0], "k_o must be [k0 k1]."),
+        ("c_q", 1.5, "c_q must be in the range 0 < c_q <= 1."),
         ("L_d", None, "L_d, L_q, and psi_f needed without a flux map."),
     ]:
         init = init_script("fvc", values | {name: value})

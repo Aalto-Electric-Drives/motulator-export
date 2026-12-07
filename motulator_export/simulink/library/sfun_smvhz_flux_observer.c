@@ -177,7 +177,7 @@ static void mdlStart(SimStruct *S)
         IncrIndMat L_s0 = incr_ind_mat(&par, 0.0);
         k_o[0] = 0.25 * par.R_s * (1.0 / L_s0.L_dd + 1.0 / L_s0.L_qq);
     }
-    flux_observer_init(&self, par, P(0, 0), k_o);
+    flux_observer_init(&self, par, P(0, 0), k_o, 1.0);
     T_s = P(2, 0);
 }
 

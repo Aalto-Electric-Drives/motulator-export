@@ -5,7 +5,7 @@ function [blocks, version, plant] = control_blocks_c()
 %   version of the data, and the parameters of the S-function of the GradNet
 %   machine. Written by motulator_export.simulink._library from the
 %   netlists of the control systems; do not edit.
-version = 'fb2c4680961c4dac';
+version = '017242c79008abf8';
 plant.gradnet_params = {'double(machine.n_p)', 'double(machine.R_s)', 'double(machine.k)', 'double(machine.current_map.in_dim)', 'double(machine.current_map.mu_dim)', 'double(machine.current_map.W)', 'double(machine.current_map.b)', 'double(machine.current_map.mu_log)', 'double(machine.current_map.bias)', 'double(machine.current_map.activation)', 'double(machine.current_map.beta_log)', 'double(machine.current_map.p)', 'double(machine.current_map.in_base)', 'double(machine.current_map.out_base)'};
 blocks = cell(1, 13);
 
@@ -93,7 +93,7 @@ c.netlist.blocks = { ...
     'FluxVectorController/SpeedFluxObserver/u_s_ab', 'Inport', [40.0 103.0 70.0 117.0], {'Port', '2'}
     'FluxVectorController/SpeedFluxObserver/u_s_zoh_ab', 'Inport', [40.0 158.0 70.0 172.0], {'Port', '3'}
     'FluxVectorController/SpeedFluxObserver/out', 'Outport', [705.0 123.0 735.0 137.0], {'Port', '1'}
-    'FluxVectorController/SpeedFluxObserver/FluxObserver', 'S-Function', [160.0 40.0 300.0 160.0], {'FunctionName', 'sfun_fvc_flux_observer', 'Parameters', '1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1'}
+    'FluxVectorController/SpeedFluxObserver/FluxObserver', 'S-Function', [160.0 40.0 300.0 160.0], {'FunctionName', 'sfun_fvc_flux_observer', 'Parameters', '1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1'}
     'FluxVectorController/SpeedFluxObserver/Goto init', 'Goto', [360.0 63.0 430.0 77.0], {'GotoTag', 'init', 'ShowName', 'off', 'TagVisibility', 'local'}
     'FluxVectorController/SpeedFluxObserver/fbk.eps', 'Selector', [360.0 175.0 410.0 205.0], {'NumberOfDimensions', '1', 'IndexOptions', 'Index vector (dialog)', 'Indices', '[11]', 'InputPortWidth', '23'}
     'FluxVectorController/SpeedFluxObserver/From init', 'From', [360.0 228.0 430.0 242.0], {'GotoTag', 'init', 'ShowName', 'off'}
@@ -308,6 +308,7 @@ c.netlist.masks = { ...
     'alpha_o', 'alpha_o: Speed estimation poles (rad/s), [] = default', 'cfg.alpha_o'
     'k_o', 'k_o: Observer gain [k0 k1], k_o(w_m) = k0 + k1*abs(w_m), [] = default', 'cfg.k_o'
     'k_f', 'k_f: PM-flux estimation gain, only [] (zero)', 'cfg.k_f'
+    'c_q', 'c_q: Scaling factor of the q-axis flux linkage of the model in the position error signal', 'cfg.c_q'
     'sensorless', 'sensorless: Sensorless mode (1) or sensored mode (0)', 'cfg.sensorless'
     'J', 'J: Inertia (kgm^2), [] = the model not used', 'cfg.J'
     'w_M', 'w_M: Initial speed estimate (rad/s)', 'observer.w_M'
@@ -456,6 +457,7 @@ c.netlist.masks = { ...
     'k_theta', 'k_theta: Rotor angle estimation gain (rad/s)', 'k_theta'
     'k_o', 'k_o: Observer gain [k0 k1], k_o(w_m) = k0 + k1*abs(w_m), k0 = NaN: sigma0 of the machine model', 'k_o_obs'
     'k_f', 'k_f: PM-flux estimation gain, only [] (zero)', 'k_f'
+    'c_q', 'c_q: Scaling factor of the q-axis flux linkage of the model in the position error signal', 'c_q'
     'h', 'h: Weight of the measured rotor angle, 0 = sensorless, 1 = sensored', 'h'
     'T_s', 'T_s: Sampling period (s)', 'T_s'
     }, strjoin({ ...
@@ -486,7 +488,7 @@ c.sfunctions = { ...
     'SpeedController', 'double(J), double(alpha_s), double(alpha_i), double(tau_M_max), double(T_s)'
     'PWM/compute_output', 'double(T_s), double(t_d), double(u_th), double(i_0), double(feedforward), double(d_min), double(single_update), double(mme)'
     'PWM/get_realized_voltage', 'double(T_s), double(t_d), double(u_th), double(i_0), double(feedforward), double(d_min), double(single_update), double(mme)'
-    'FluxVectorController/SpeedFluxObserver/FluxObserver', 'double(k_theta), double(k_o), double(k_f), double(h), double(T_s), double(par_n_p), double(par_R_s), double(par_L_d), double(par_L_q), double(par_psi_f), double(gn_in_dim), double(gn_mu_dim), double(gn_W), double(gn_b), double(gn_mu_log), double(gn_bias), double(gn_activation), double(gn_beta_log), double(gn_p), double(gn_in_base), double(gn_out_base)'
+    'FluxVectorController/SpeedFluxObserver/FluxObserver', 'double(k_theta), double(k_o), double(k_f), double(c_q), double(h), double(T_s), double(par_n_p), double(par_R_s), double(par_L_d), double(par_L_q), double(par_psi_f), double(gn_in_dim), double(gn_mu_dim), double(gn_W), double(gn_b), double(gn_mu_log), double(gn_bias), double(gn_activation), double(gn_beta_log), double(gn_p), double(gn_in_base), double(gn_out_base)'
     'FluxVectorController/SpeedFluxObserver/SpeedObserver', 'double(k_w), double(k_tau), double(J), double(w_M), double(T_s)'
     'FluxVectorController/ReferenceGenerator', 'double(i_s_max), double(psi_s_min), double(psi_s_max), double(k_u), double(k_mtpv), double(par_n_p), double(par_R_s), double(par_L_d), double(par_L_q), double(par_psi_f), double(gn_in_dim), double(gn_mu_dim), double(gn_W), double(gn_b), double(gn_mu_log), double(gn_bias), double(gn_activation), double(gn_beta_log), double(gn_p), double(gn_in_base), double(gn_out_base), double(luts)'
     'FluxVectorController/FluxTorqueController', 'double(alpha_psi), double(alpha_tau), double(alpha_i), double(T_s), double(par_n_p), double(par_R_s), double(par_L_d), double(par_L_q), double(par_psi_f), double(gn_in_dim), double(gn_mu_dim), double(gn_W), double(gn_b), double(gn_mu_log), double(gn_bias), double(gn_activation), double(gn_beta_log), double(gn_p), double(gn_in_base), double(gn_out_base)'
@@ -598,7 +600,7 @@ c.netlist.blocks = { ...
     'CurrentVectorController/SpeedFluxObserver/u_s_ab', 'Inport', [40.0 103.0 70.0 117.0], {'Port', '2'}
     'CurrentVectorController/SpeedFluxObserver/u_s_zoh_ab', 'Inport', [40.0 158.0 70.0 172.0], {'Port', '3'}
     'CurrentVectorController/SpeedFluxObserver/out', 'Outport', [705.0 123.0 735.0 137.0], {'Port', '1'}
-    'CurrentVectorController/SpeedFluxObserver/FluxObserver', 'S-Function', [160.0 40.0 300.0 160.0], {'FunctionName', 'sfun_smcvc_flux_observer', 'Parameters', '1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1'}
+    'CurrentVectorController/SpeedFluxObserver/FluxObserver', 'S-Function', [160.0 40.0 300.0 160.0], {'FunctionName', 'sfun_smcvc_flux_observer', 'Parameters', '1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1'}
     'CurrentVectorController/SpeedFluxObserver/Goto init', 'Goto', [360.0 63.0 430.0 77.0], {'GotoTag', 'init', 'ShowName', 'off', 'TagVisibility', 'local'}
     'CurrentVectorController/SpeedFluxObserver/fbk.eps', 'Selector', [360.0 175.0 410.0 205.0], {'NumberOfDimensions', '1', 'IndexOptions', 'Index vector (dialog)', 'Indices', '[11]', 'InputPortWidth', '23'}
     'CurrentVectorController/SpeedFluxObserver/From init', 'From', [360.0 228.0 430.0 242.0], {'GotoTag', 'init', 'ShowName', 'off'}
@@ -826,6 +828,7 @@ c.netlist.masks = { ...
     'alpha_o', 'alpha_o: Speed estimation poles (rad/s), [] = default', 'cfg.alpha_o'
     'k_o', 'k_o: Observer gain [k0 k1], k_o(w_m) = k0 + k1*abs(w_m), [] = default', 'cfg.k_o'
     'k_f', 'k_f: PM-flux estimation gain, only [] (zero)', 'cfg.k_f'
+    'c_q', 'c_q: Scaling factor of the q-axis flux linkage of the model in the position error signal', 'cfg.c_q'
     'sensorless', 'sensorless: Sensorless mode (1) or sensored mode (0)', 'cfg.sensorless'
     'J', 'J: Inertia (kgm^2), [] = the model not used', 'cfg.J'
     'w_M', 'w_M: Initial speed estimate (rad/s)', 'observer.w_M'
@@ -979,6 +982,7 @@ c.netlist.masks = { ...
     'k_theta', 'k_theta: Rotor angle estimation gain (rad/s)', 'k_theta'
     'k_o', 'k_o: Observer gain [k0 k1], k_o(w_m) = k0 + k1*abs(w_m), k0 = NaN: sigma0 of the machine model', 'k_o_obs'
     'k_f', 'k_f: PM-flux estimation gain, only [] (zero)', 'k_f'
+    'c_q', 'c_q: Scaling factor of the q-axis flux linkage of the model in the position error signal', 'c_q'
     'h', 'h: Weight of the measured rotor angle, 0 = sensorless, 1 = sensored', 'h'
     'T_s', 'T_s: Sampling period (s)', 'T_s'
     }, strjoin({ ...
@@ -1009,7 +1013,7 @@ c.sfunctions = { ...
     'SpeedController', 'double(J), double(alpha_s), double(alpha_i), double(tau_M_max), double(T_s)'
     'PWM/compute_output', 'double(T_s), double(t_d), double(u_th), double(i_0), double(feedforward), double(d_min), double(single_update), double(mme)'
     'PWM/get_realized_voltage', 'double(T_s), double(t_d), double(u_th), double(i_0), double(feedforward), double(d_min), double(single_update), double(mme)'
-    'CurrentVectorController/SpeedFluxObserver/FluxObserver', 'double(k_theta), double(k_o), double(k_f), double(h), double(T_s), double(par_n_p), double(par_R_s), double(par_L_d), double(par_L_q), double(par_psi_f), double(gn_in_dim), double(gn_mu_dim), double(gn_W), double(gn_b), double(gn_mu_log), double(gn_bias), double(gn_activation), double(gn_beta_log), double(gn_p), double(gn_in_base), double(gn_out_base)'
+    'CurrentVectorController/SpeedFluxObserver/FluxObserver', 'double(k_theta), double(k_o), double(k_f), double(c_q), double(h), double(T_s), double(par_n_p), double(par_R_s), double(par_L_d), double(par_L_q), double(par_psi_f), double(gn_in_dim), double(gn_mu_dim), double(gn_W), double(gn_b), double(gn_mu_log), double(gn_bias), double(gn_activation), double(gn_beta_log), double(gn_p), double(gn_in_base), double(gn_out_base)'
     'CurrentVectorController/SpeedFluxObserver/SpeedObserver', 'double(k_w), double(k_tau), double(J), double(w_M), double(T_s)'
     'CurrentVectorController/ReferenceGenerator', 'double(i_s_max), double(psi_s_min), double(psi_s_max), double(k_u), double(k_mtpv), double(alpha_ref), double(T_s), double(par_n_p), double(par_R_s), double(par_L_d), double(par_L_q), double(par_psi_f), double(gn_in_dim), double(gn_mu_dim), double(gn_W), double(gn_b), double(gn_mu_log), double(gn_bias), double(gn_activation), double(gn_beta_log), double(gn_p), double(gn_in_base), double(gn_out_base), double(luts)'
     'CurrentVectorController/CurrentController', 'double(alpha_c), double(alpha_i), double(discrete), double(T_s), double(par_n_p), double(par_R_s), double(par_L_d), double(par_L_q), double(par_psi_f), double(gn_in_dim), double(gn_mu_dim), double(gn_W), double(gn_b), double(gn_mu_log), double(gn_bias), double(gn_activation), double(gn_beta_log), double(gn_p), double(gn_in_base), double(gn_out_base)'
@@ -3292,7 +3296,7 @@ c.netlist.blocks = { ...
     'FluxVectorController/SpeedFluxObserver/u_s_ab', 'Inport', [40.0 103.0 70.0 117.0], {'Port', '2'}
     'FluxVectorController/SpeedFluxObserver/u_s_zoh_ab', 'Inport', [40.0 158.0 70.0 172.0], {'Port', '3'}
     'FluxVectorController/SpeedFluxObserver/out', 'Outport', [705.0 123.0 735.0 137.0], {'Port', '1'}
-    'FluxVectorController/SpeedFluxObserver/FluxObserver', 'S-Function', [160.0 40.0 300.0 160.0], {'FunctionName', 'sfun_fvc_flux_observer', 'Parameters', '1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1'}
+    'FluxVectorController/SpeedFluxObserver/FluxObserver', 'S-Function', [160.0 40.0 300.0 160.0], {'FunctionName', 'sfun_fvc_flux_observer', 'Parameters', '1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1'}
     'FluxVectorController/SpeedFluxObserver/Goto init', 'Goto', [360.0 63.0 430.0 77.0], {'GotoTag', 'init', 'ShowName', 'off', 'TagVisibility', 'local'}
     'FluxVectorController/SpeedFluxObserver/fbk.eps', 'Selector', [360.0 175.0 410.0 205.0], {'NumberOfDimensions', '1', 'IndexOptions', 'Index vector (dialog)', 'Indices', '[11]', 'InputPortWidth', '23'}
     'FluxVectorController/SpeedFluxObserver/From init', 'From', [360.0 228.0 430.0 242.0], {'GotoTag', 'init', 'ShowName', 'off'}
@@ -3486,6 +3490,7 @@ c.netlist.masks = { ...
     'alpha_o', 'alpha_o: Speed estimation poles (rad/s), [] = default', 'cfg.alpha_o'
     'k_o', 'k_o: Observer gain [k0 k1], k_o(w_m) = k0 + k1*abs(w_m), [] = default', 'cfg.k_o'
     'k_f', 'k_f: PM-flux estimation gain, only [] (zero)', 'cfg.k_f'
+    'c_q', 'c_q: Scaling factor of the q-axis flux linkage of the model in the position error signal', 'cfg.c_q'
     'sensorless', 'sensorless: Sensorless mode (1) or sensored mode (0)', 'cfg.sensorless'
     'J', 'J: Inertia (kgm^2), [] = the model not used', 'cfg.J'
     'w_M', 'w_M: Initial speed estimate (rad/s)', 'observer.w_M'
@@ -3634,6 +3639,7 @@ c.netlist.masks = { ...
     'k_theta', 'k_theta: Rotor angle estimation gain (rad/s)', 'k_theta'
     'k_o', 'k_o: Observer gain [k0 k1], k_o(w_m) = k0 + k1*abs(w_m), k0 = NaN: sigma0 of the machine model', 'k_o_obs'
     'k_f', 'k_f: PM-flux estimation gain, only [] (zero)', 'k_f'
+    'c_q', 'c_q: Scaling factor of the q-axis flux linkage of the model in the position error signal', 'c_q'
     'h', 'h: Weight of the measured rotor angle, 0 = sensorless, 1 = sensored', 'h'
     'T_s', 'T_s: Sampling period (s)', 'T_s'
     }, strjoin({ ...
@@ -3664,7 +3670,7 @@ c.sfunctions = { ...
     'torque_reference', 'double(T_s)'
     'PWM/compute_output', 'double(T_s), double(t_d), double(u_th), double(i_0), double(feedforward), double(d_min), double(single_update), double(mme)'
     'PWM/get_realized_voltage', 'double(T_s), double(t_d), double(u_th), double(i_0), double(feedforward), double(d_min), double(single_update), double(mme)'
-    'FluxVectorController/SpeedFluxObserver/FluxObserver', 'double(k_theta), double(k_o), double(k_f), double(h), double(T_s), double(par_n_p), double(par_R_s), double(par_L_d), double(par_L_q), double(par_psi_f), double(gn_in_dim), double(gn_mu_dim), double(gn_W), double(gn_b), double(gn_mu_log), double(gn_bias), double(gn_activation), double(gn_beta_log), double(gn_p), double(gn_in_base), double(gn_out_base)'
+    'FluxVectorController/SpeedFluxObserver/FluxObserver', 'double(k_theta), double(k_o), double(k_f), double(c_q), double(h), double(T_s), double(par_n_p), double(par_R_s), double(par_L_d), double(par_L_q), double(par_psi_f), double(gn_in_dim), double(gn_mu_dim), double(gn_W), double(gn_b), double(gn_mu_log), double(gn_bias), double(gn_activation), double(gn_beta_log), double(gn_p), double(gn_in_base), double(gn_out_base)'
     'FluxVectorController/SpeedFluxObserver/SpeedObserver', 'double(k_w), double(k_tau), double(J), double(w_M), double(T_s)'
     'FluxVectorController/ReferenceGenerator', 'double(i_s_max), double(psi_s_min), double(psi_s_max), double(k_u), double(k_mtpv), double(par_n_p), double(par_R_s), double(par_L_d), double(par_L_q), double(par_psi_f), double(gn_in_dim), double(gn_mu_dim), double(gn_W), double(gn_b), double(gn_mu_log), double(gn_bias), double(gn_activation), double(gn_beta_log), double(gn_p), double(gn_in_base), double(gn_out_base), double(luts)'
     'FluxVectorController/FluxTorqueController', 'double(alpha_psi), double(alpha_tau), double(alpha_i), double(T_s), double(par_n_p), double(par_R_s), double(par_L_d), double(par_L_q), double(par_psi_f), double(gn_in_dim), double(gn_mu_dim), double(gn_W), double(gn_b), double(gn_mu_log), double(gn_bias), double(gn_activation), double(gn_beta_log), double(gn_p), double(gn_in_base), double(gn_out_base)'
@@ -3768,7 +3774,7 @@ c.netlist.blocks = { ...
     'CurrentVectorController/SpeedFluxObserver/u_s_ab', 'Inport', [40.0 103.0 70.0 117.0], {'Port', '2'}
     'CurrentVectorController/SpeedFluxObserver/u_s_zoh_ab', 'Inport', [40.0 158.0 70.0 172.0], {'Port', '3'}
     'CurrentVectorController/SpeedFluxObserver/out', 'Outport', [705.0 123.0 735.0 137.0], {'Port', '1'}
-    'CurrentVectorController/SpeedFluxObserver/FluxObserver', 'S-Function', [160.0 40.0 300.0 160.0], {'FunctionName', 'sfun_smcvc_flux_observer', 'Parameters', '1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1'}
+    'CurrentVectorController/SpeedFluxObserver/FluxObserver', 'S-Function', [160.0 40.0 300.0 160.0], {'FunctionName', 'sfun_smcvc_flux_observer', 'Parameters', '1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1'}
     'CurrentVectorController/SpeedFluxObserver/Goto init', 'Goto', [360.0 63.0 430.0 77.0], {'GotoTag', 'init', 'ShowName', 'off', 'TagVisibility', 'local'}
     'CurrentVectorController/SpeedFluxObserver/fbk.eps', 'Selector', [360.0 175.0 410.0 205.0], {'NumberOfDimensions', '1', 'IndexOptions', 'Index vector (dialog)', 'Indices', '[11]', 'InputPortWidth', '23'}
     'CurrentVectorController/SpeedFluxObserver/From init', 'From', [360.0 228.0 430.0 242.0], {'GotoTag', 'init', 'ShowName', 'off'}
@@ -3975,6 +3981,7 @@ c.netlist.masks = { ...
     'alpha_o', 'alpha_o: Speed estimation poles (rad/s), [] = default', 'cfg.alpha_o'
     'k_o', 'k_o: Observer gain [k0 k1], k_o(w_m) = k0 + k1*abs(w_m), [] = default', 'cfg.k_o'
     'k_f', 'k_f: PM-flux estimation gain, only [] (zero)', 'cfg.k_f'
+    'c_q', 'c_q: Scaling factor of the q-axis flux linkage of the model in the position error signal', 'cfg.c_q'
     'sensorless', 'sensorless: Sensorless mode (1) or sensored mode (0)', 'cfg.sensorless'
     'J', 'J: Inertia (kgm^2), [] = the model not used', 'cfg.J'
     'w_M', 'w_M: Initial speed estimate (rad/s)', 'observer.w_M'
@@ -4128,6 +4135,7 @@ c.netlist.masks = { ...
     'k_theta', 'k_theta: Rotor angle estimation gain (rad/s)', 'k_theta'
     'k_o', 'k_o: Observer gain [k0 k1], k_o(w_m) = k0 + k1*abs(w_m), k0 = NaN: sigma0 of the machine model', 'k_o_obs'
     'k_f', 'k_f: PM-flux estimation gain, only [] (zero)', 'k_f'
+    'c_q', 'c_q: Scaling factor of the q-axis flux linkage of the model in the position error signal', 'c_q'
     'h', 'h: Weight of the measured rotor angle, 0 = sensorless, 1 = sensored', 'h'
     'T_s', 'T_s: Sampling period (s)', 'T_s'
     }, strjoin({ ...
@@ -4158,7 +4166,7 @@ c.sfunctions = { ...
     'torque_reference', 'double(T_s)'
     'PWM/compute_output', 'double(T_s), double(t_d), double(u_th), double(i_0), double(feedforward), double(d_min), double(single_update), double(mme)'
     'PWM/get_realized_voltage', 'double(T_s), double(t_d), double(u_th), double(i_0), double(feedforward), double(d_min), double(single_update), double(mme)'
-    'CurrentVectorController/SpeedFluxObserver/FluxObserver', 'double(k_theta), double(k_o), double(k_f), double(h), double(T_s), double(par_n_p), double(par_R_s), double(par_L_d), double(par_L_q), double(par_psi_f), double(gn_in_dim), double(gn_mu_dim), double(gn_W), double(gn_b), double(gn_mu_log), double(gn_bias), double(gn_activation), double(gn_beta_log), double(gn_p), double(gn_in_base), double(gn_out_base)'
+    'CurrentVectorController/SpeedFluxObserver/FluxObserver', 'double(k_theta), double(k_o), double(k_f), double(c_q), double(h), double(T_s), double(par_n_p), double(par_R_s), double(par_L_d), double(par_L_q), double(par_psi_f), double(gn_in_dim), double(gn_mu_dim), double(gn_W), double(gn_b), double(gn_mu_log), double(gn_bias), double(gn_activation), double(gn_beta_log), double(gn_p), double(gn_in_base), double(gn_out_base)'
     'CurrentVectorController/SpeedFluxObserver/SpeedObserver', 'double(k_w), double(k_tau), double(J), double(w_M), double(T_s)'
     'CurrentVectorController/ReferenceGenerator', 'double(i_s_max), double(psi_s_min), double(psi_s_max), double(k_u), double(k_mtpv), double(alpha_ref), double(T_s), double(par_n_p), double(par_R_s), double(par_L_d), double(par_L_q), double(par_psi_f), double(gn_in_dim), double(gn_mu_dim), double(gn_W), double(gn_b), double(gn_mu_log), double(gn_bias), double(gn_activation), double(gn_beta_log), double(gn_p), double(gn_in_base), double(gn_out_base), double(luts)'
     'CurrentVectorController/CurrentController', 'double(alpha_c), double(alpha_i), double(discrete), double(T_s), double(par_n_p), double(par_R_s), double(par_L_d), double(par_L_q), double(par_psi_f), double(gn_in_dim), double(gn_mu_dim), double(gn_W), double(gn_b), double(gn_mu_log), double(gn_bias), double(gn_activation), double(gn_beta_log), double(gn_p), double(gn_in_base), double(gn_out_base)'

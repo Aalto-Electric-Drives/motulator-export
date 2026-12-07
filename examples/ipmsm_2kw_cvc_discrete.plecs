@@ -9,7 +9,7 @@ Plecs {
   InitStep      "-1"
   RelTol        "1e-6"
   AbsTol        "-1"
-  InitializationCommands "% Generated from motulator. The blocks of the control system have masks of the\n% arguments of their classes, which refer to the structs below, as in the\n% motulator API.\n\n%% System model\nmachine.n_p = 3;\nmachine.R_s = 3.6;\nmachine.L_d = 0.036;\nmachine.L_q = 0.051;\nmachine.psi_f = 0.545;\nmechanics.J = 0.015;\nmechanics.w_M0 = 0;\nmechanics.theta_M0 = 0;\nconverter.u_dc = 540;\n\n%% Control system ([] = None, the default)\n% Machine model of the control system (SynchronousMachinePars)\npar.n_p = 3;\npar.R_s = 3.6;\npar.L_d = 0.036;\npar.L_q = 0.051;\npar.psi_f = 0.545;\n% Current-vector control (CurrentVectorControllerCfg)\ncfg.i_s_max = 9.121677477306463;\ncfg.alpha_c = 2*pi*200;\ncfg.alpha_i = [];\ncfg.alpha_o = [];\ncfg.alpha_ref = 2*pi*100;\ncfg.k_o = [];\ncfg.k_f = [];\ncfg.psi_s_min = [];\ncfg.psi_s_max = inf;\ncfg.k_u = 0.9;\ncfg.k_mtpv = 0.9;\ncfg.J = [];\ncfg.sensorless = 1;\ncfg.T_s = 0.000125;\ncfg.discrete = 1;\n% Current-vector controller (CurrentVectorController)\nvector_ctrl.par = par;\nvector_ctrl.cfg = cfg;\n% Initial speed estimate of the observer (SpeedFluxObserver.w_M)\nvector_ctrl.observer.w_M = 0;\n% Speed controller (SpeedController)\nspeed_ctrl.J = 0.015;\nspeed_ctrl.alpha_s = 2*pi*4;\nspeed_ctrl.alpha_i = [];\nspeed_ctrl.tau_M_max = inf;\n% PWM: the duty-ratio error model d_err = InverterNonlinearity(t_d, u_th,\n% sign) with sign = tanh(i/i_0) (np.sign if i_0 = 0, no error model if\n% t_d = u_th = 0), its compensation, the minimum duty ratio of a switching\n% leg, the single update (1) or the double update (0) of the duty ratios,\n% and the overmodulation ('MPE' or 'MME')\npwm.t_d = 0;\npwm.u_th = 0;\npwm.i_0 = 0;\npwm.feedforward = 1;\npwm.d_min = 0;\npwm.single_update = 0;\npwm.overmodulation = 'MPE';\n"
+  InitializationCommands "% Generated from motulator. The blocks of the control system have masks of the\n% arguments of their classes, which refer to the structs below, as in the\n% motulator API.\n\n%% System model\nmachine.n_p = 3;\nmachine.R_s = 3.6;\nmachine.L_d = 0.036;\nmachine.L_q = 0.051;\nmachine.psi_f = 0.545;\nmechanics.J = 0.015;\nmechanics.w_M0 = 0;\nmechanics.theta_M0 = 0;\nconverter.u_dc = 540;\n\n%% Control system ([] = None, the default)\n% Machine model of the control system (SynchronousMachinePars)\npar.n_p = 3;\npar.R_s = 3.6;\npar.L_d = 0.036;\npar.L_q = 0.051;\npar.psi_f = 0.545;\n% Current-vector control (CurrentVectorControllerCfg)\ncfg.i_s_max = 9.121677477306463;\ncfg.alpha_c = 2*pi*200;\ncfg.alpha_i = [];\ncfg.alpha_o = [];\ncfg.alpha_ref = 2*pi*100;\ncfg.k_o = [];\ncfg.k_f = [];\ncfg.c_q = 1;\ncfg.psi_s_min = [];\ncfg.psi_s_max = inf;\ncfg.k_u = 0.9;\ncfg.k_mtpv = 0.9;\ncfg.J = [];\ncfg.sensorless = 1;\ncfg.T_s = 0.000125;\ncfg.discrete = 1;\n% Current-vector controller (CurrentVectorController)\nvector_ctrl.par = par;\nvector_ctrl.cfg = cfg;\n% Initial speed estimate of the observer (SpeedFluxObserver.w_M)\nvector_ctrl.observer.w_M = 0;\n% Speed controller (SpeedController)\nspeed_ctrl.J = 0.015;\nspeed_ctrl.alpha_s = 2*pi*4;\nspeed_ctrl.alpha_i = [];\nspeed_ctrl.tau_M_max = inf;\n% PWM: the duty-ratio error model d_err = InverterNonlinearity(t_d, u_th,\n% sign) with sign = tanh(i/i_0) (np.sign if i_0 = 0, no error model if\n% t_d = u_th = 0), its compensation, the minimum duty ratio of a switching\n% leg, the single update (1) or the double update (0) of the duty ratios,\n% and the overmodulation ('MPE' or 'MME')\npwm.t_d = 0;\npwm.u_th = 0;\npwm.i_0 = 0;\npwm.feedforward = 1;\npwm.d_min = 0;\npwm.single_update = 0;\npwm.overmodulation = 'MPE';\n"
   Schematic {
     Location      [0, 0; 1000, 520]
     ZoomFactor    1
@@ -2042,6 +2042,15 @@ Plecs {
         TabName       ""
       }
       Parameter {
+        Variable      "c_q"
+        Prompt        "c_q: Scaling factor of the q-axis flux linkage of the model in the position error signal"
+        Type          FreeText
+        Value         "cfg.c_q"
+        Show          off
+        Tunable       on
+        TabName       ""
+      }
+      Parameter {
         Variable      "sensorless"
         Prompt        "sensorless: Sensorless mode (1) or sensored mode (0)"
         Type          FreeText
@@ -2229,6 +2238,15 @@ Plecs {
         Prompt        "k_f: PM-flux estimation gain, only [] (zero)"
         Type          FreeText
         Value         "k_f"
+        Show          off
+        Tunable       on
+        TabName       ""
+      }
+      Parameter {
+        Variable      "c_q"
+        Prompt        "c_q: Scaling factor of the q-axis flux linkage of the model in the position error signal"
+        Type          FreeText
+        Value         "c_q"
         Show          off
         Tunable       on
         TabName       ""
@@ -2452,7 +2470,7 @@ Plecs {
       }
       Parameter {
         Variable      "Parameters"
-        Value         "k_theta, k_o, k_f, h, T_s, par_n_p, par_R_s, par_L_d, par_L_q, par_psi_f, gn_in_dim, gn_mu_dim, gn_W, gn_b, gn_mu_log, gn_bias, gn_activation, gn_beta_log, gn_p, gn_in_base, gn_out_base"
+        Value         "k_theta, k_o, k_f, c_q, h, T_s, par_n_p, par_R_s, par_L_d, par_L_q, par_psi_f, gn_in_dim, gn_mu_dim, gn_W, gn_b, gn_mu_log, gn_bias, gn_activation, gn_beta_log, gn_p, gn_in_base, gn_out_base"
         Show          off
       }
       Parameter {
@@ -2477,7 +2495,7 @@ Plecs {
       }
       Parameter {
         Variable      "StartFcn"
-        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"k_theta must be a scalar.\");\n    return;\n}\nif (PDIM(3) != 1) {\n    SetErrorMessage(\"h must be a scalar.\");\n    return;\n}\nif (PDIM(4) != 1) {\n    SetErrorMessage(\"T_s must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 2) {\n    SetErrorMessage(\"k_o must be [k0 k1].\");\n    return;\n}\nif (PDIM(2) > 0 && P(2, 0) != 0.0) {\n    SetErrorMessage(\"Only k_f = [] (zero) supported.\");\n    return;\n}\n/* Machine model: SaturatedSynchronousMachinePars with a GradNet flux map,\n * or SynchronousMachinePars with constant inductances */\nSynchronousMachinePars par;\nif (PDIM(10) > 0) {\n    GradNet flux_map;\n    CHECK_GRADNET(10);\n    READ_GRADNET(flux_map, 10);\n    par = saturated_synchronous_machine_pars(P(5, 0), P(6, 0),\n                                             &flux_map);\n} else {\n    if (PDIM(7) != 1 || PDIM(8) != 1 || PDIM(9) != 1) {\n        SetErrorMessage(\"L_d, L_q, and psi_f needed without a flux map.\");\n        return;\n    }\n    par = synchronous_machine_pars(P(5, 0), P(6, 0), P(7, 0),\n                                   P(8, 0), P(9, 0));\n}\ndouble k_o[2] = {P(1, 0), P(1, 1)};\nif (isnan(k_o[0])) {\n    /* Poles at zero speed at s = 0 and s = -2*sigma0 */\n    IncrIndMat L_s0 = incr_ind_mat(&par, 0.0);\n    k_o[0] = 0.25 * par.R_s * (1.0 / L_s0.L_dd + 1.0 / L_s0.L_qq);\n}\nflux_observer_init(&self, par, P(0, 0), k_o);\nT_s = P(4, 0);\nh = P(3, 0);\ni_s_ab_prev = NAN;\n"
+        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"k_theta must be a scalar.\");\n    return;\n}\nif (PDIM(3) != 1) {\n    SetErrorMessage(\"c_q must be a scalar.\");\n    return;\n}\nif (PDIM(4) != 1) {\n    SetErrorMessage(\"h must be a scalar.\");\n    return;\n}\nif (PDIM(5) != 1) {\n    SetErrorMessage(\"T_s must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 2) {\n    SetErrorMessage(\"k_o must be [k0 k1].\");\n    return;\n}\nif (PDIM(2) > 0 && P(2, 0) != 0.0) {\n    SetErrorMessage(\"Only k_f = [] (zero) supported.\");\n    return;\n}\nif (!(P(3, 0) > 0.0 && P(3, 0) <= 1.0)) {\n    SetErrorMessage(\"c_q must be in the range 0 < c_q <= 1.\");\n    return;\n}\n/* Machine model: SaturatedSynchronousMachinePars with a GradNet flux map,\n * or SynchronousMachinePars with constant inductances */\nSynchronousMachinePars par;\nif (PDIM(11) > 0) {\n    GradNet flux_map;\n    CHECK_GRADNET(11);\n    READ_GRADNET(flux_map, 11);\n    par = saturated_synchronous_machine_pars(P(6, 0), P(7, 0),\n                                             &flux_map);\n} else {\n    if (PDIM(8) != 1 || PDIM(9) != 1 || PDIM(10) != 1) {\n        SetErrorMessage(\"L_d, L_q, and psi_f needed without a flux map.\");\n        return;\n    }\n    par = synchronous_machine_pars(P(6, 0), P(7, 0), P(8, 0),\n                                   P(9, 0), P(10, 0));\n}\ndouble k_o[2] = {P(1, 0), P(1, 1)};\nif (isnan(k_o[0])) {\n    /* Poles at zero speed at s = 0 and s = -2*sigma0 */\n    IncrIndMat L_s0 = incr_ind_mat(&par, 0.0);\n    k_o[0] = 0.25 * par.R_s * (1.0 / L_s0.L_dd + 1.0 / L_s0.L_qq);\n}\nflux_observer_init(&self, par, P(0, 0), k_o, P(3, 0));\nT_s = P(5, 0);\nh = P(4, 0);\ni_s_ab_prev = NAN;\n"
         Show          off
       }
       Parameter {

@@ -478,8 +478,8 @@ CVC_TORQUE_BLOCK = control_block(
 # Fields of the configuration of current-vector control (CurrentVectorControllerCfg,
 # without k_f), in the order of the model initialization and of the native library
 CFG_FIELDS = ["i_s_max", "alpha_c", "alpha_i", "alpha_o", "alpha_ref", "k_o"]
-CFG_FIELDS += ["psi_s_min", "psi_s_max", "k_u", "k_mtpv", "J", "sensorless", "T_s"]
-CFG_FIELDS += ["discrete"]
+CFG_FIELDS += ["c_q", "psi_s_min", "psi_s_max", "k_u", "k_mtpv", "J", "sensorless"]
+CFG_FIELDS += ["T_s", "discrete"]
 
 
 def init_script(

@@ -63,11 +63,11 @@ API: Signatures = {
     "set_control_machine_flux_map": (None, [c_void_p, c_double, c_double]),
     "set_flux_vector_controller": (
         None,
-        [c_void_p] + [c_double] * 12 + [c_int, c_double],
+        [c_void_p] + [c_double] * 13 + [c_int, c_double],
     ),
     "set_current_vector_controller": (
         None,
-        [c_void_p] + [c_double] * 12 + [c_int, c_double, c_int],
+        [c_void_p] + [c_double] * 13 + [c_int, c_double, c_int],
     ),
     "set_vhz_controller": (None, [c_void_p] + [c_double] * 13),
     **PWM_API,

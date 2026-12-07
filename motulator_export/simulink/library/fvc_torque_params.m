@@ -166,14 +166,14 @@ if isempty(alpha_i)
 end
 s = struct();
 s.SpeedFluxObserver = FluxVectorController_SpeedFluxObserver(par, cfg.alpha_o, ...
-    cfg.k_o, cfg.k_f, cfg.sensorless, cfg.J, observer.w_M, cfg.T_s);
+    cfg.k_o, cfg.k_f, cfg.c_q, cfg.sensorless, cfg.J, observer.w_M, cfg.T_s);
 s.ReferenceGenerator = FluxVectorController_ReferenceGenerator(par, cfg.i_s_max, ...
     cfg.psi_s_min, cfg.psi_s_max, cfg.k_u, cfg.k_mtpv);
 s.FluxTorqueController = FluxVectorController_FluxTorqueController(par, ...
     alpha_psi, cfg.alpha_tau, alpha_i, cfg.T_s);
 end
 
-function s = FluxVectorController_SpeedFluxObserver(par, alpha_o, k_o, k_f, ...
+function s = FluxVectorController_SpeedFluxObserver(par, alpha_o, k_o, k_f, c_q, ...
     sensorless, J, w_M, T_s)
 %FLUXVECTORCONTROLLER_SPEEDFLUXOBSERVER Parameters of the block SpeedFluxObserver
 %   (SpeedFluxObserver of motulator) from the arguments of its class.
@@ -217,13 +217,13 @@ end
 h = 1 - sensorless;
 s = struct();
 s.FluxObserver = FluxVectorController_SpeedFluxObserver_FluxObserver(par, ...
-    k_theta, k_o_obs, k_f, h, T_s);
+    k_theta, k_o_obs, k_f, c_q, h, T_s);
 s.SpeedObserver = FluxVectorController_SpeedFluxObserver_SpeedObserver(k_w, ...
     k_tau, J, w_M, T_s);
 end
 
 function p = FluxVectorController_SpeedFluxObserver_FluxObserver(par, k_theta, ...
-    k_o, k_f, h, T_s)
+    k_o, k_f, c_q, h, T_s)
 %FLUXVECTORCONTROLLER_SPEEDFLUXOBSERVER_FLUXOBSERVER Parameters of the block
 %   FluxObserver (FluxObserver of motulator) from the arguments of its class.
 % Fields of the machine model par for the C-Script: SynchronousMachinePars, or
@@ -265,6 +265,7 @@ p = struct();
 p.k_theta = k_theta;
 p.k_o = k_o;
 p.k_f = k_f;
+p.c_q = c_q;
 p.h = h;
 p.T_s = T_s;
 p.par_n_p = par_n_p;
@@ -287,6 +288,9 @@ p = numeric_fields(p);
 if ~isscalar(p.k_theta) || isnan(p.k_theta)
     error('FluxObserver: k_theta must be a scalar.');
 end
+if ~isscalar(p.c_q) || isnan(p.c_q)
+    error('FluxObserver: c_q must be a scalar.');
+end
 if ~isscalar(p.h) || isnan(p.h)
     error('FluxObserver: h must be a scalar.');
 end
@@ -298,6 +302,9 @@ if numel(p.k_o) ~= 2
 end
 if ~isnan(p.k_f(1)) && p.k_f(1) ~= 0
     error('FluxObserver: Only k_f = [] (zero) supported.');
+end
+if ~(p.c_q > 0 && p.c_q <= 1)
+    error('FluxObserver: c_q must be in the range 0 < c_q <= 1.');
 end
 if ~isscalar(p.par_n_p) || isnan(p.par_n_p)
     error('FluxObserver: par_n_p must be a scalar.');

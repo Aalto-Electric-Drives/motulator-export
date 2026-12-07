@@ -238,8 +238,17 @@ static void im_reference_gen_compute_output(const IMCurrentReferenceGenerator *s
 
     /* Rotor flux of the inverse-Γ model and its direction */
     double complex psi_R_vec = fbk->psi_s - par->L_sgm * fbk->i_s;
-    double psi_R = cabs(psi_R_vec);
-    double complex e_R = (psi_R > 0.0) ? psi_R_vec / psi_R : 1.0;
+    double psi_r = cabs(fbk->psi_r);
+    double psi_R;
+    double complex e_R;
+    if (creal(psi_R_vec * conj(fbk->psi_r)) > 0.0) {
+        psi_R = cabs(psi_R_vec);
+        e_R = psi_R_vec / psi_R;
+    } else {
+        /* The stator flux is still below the flux of the leakage inductance */
+        psi_R = 0.0;
+        e_R = (psi_r > 0.0) ? fbk->psi_r / psi_r : 1.0;
+    }
 
     /* Limits of the q component: the maximum current, with priority given to the d
      * component, and the breakdown torque */

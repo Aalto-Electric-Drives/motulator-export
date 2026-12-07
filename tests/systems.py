@@ -74,11 +74,16 @@ def smooth_sign(x: np.ndarray) -> np.ndarray:
 
 
 def sm_system(
-    sensorless: bool, t_d: float, blocked: bool = False, torque: bool = False
+    sensorless: bool,
+    t_d: float,
+    blocked: bool = False,
+    torque: bool = False,
+    c_q: float = 1.0,
 ) -> tuple[Build, Signals]:
     """
     Synchronous machine drive with flux-vector control, optionally with the gates
-    blocked at the start and during the operation (`blocked`).
+    blocked at the start and during the operation (`blocked`) and with the q-axis
+    factor `c_q` of the observer.
     Also in the torque-control mode (`torque`, see `set_references`).
     """
 
@@ -90,7 +95,9 @@ def sm_system(
             model.VoltageSourceConverter(u_dc=540, modulator=model.ZOH(t_d=t_d)),
             sensors=None if sensorless else model.DriveSensors(theta_M=model.Sensor()),
         )
-        cfg = sm_control.FluxVectorControllerCfg(i_s_max=6.5, sensorless=sensorless)
+        cfg = sm_control.FluxVectorControllerCfg(
+            i_s_max=6.5, sensorless=sensorless, c_q=c_q
+        )
         pwm = sm_control.PWM()
         if t_d > 0:
             pwm = sm_control.PWM(
@@ -127,12 +134,13 @@ def sm_cvc_system(
     discrete: bool = False,
     d_min: float = 0.0,
     torque: bool = False,
+    c_q: float = 1.0,
 ) -> tuple[Build, Signals]:
     """
     Synchronous machine drive of `sm_system` with current-vector control, optionally
     with the gates blocked at the start and during the operation (`blocked`), with
-    the direct discrete-time current controller (`discrete`), and with the minimum
-    duty ratio `d_min`.
+    the direct discrete-time current controller (`discrete`), with the minimum duty
+    ratio `d_min`, and with the q-axis factor `c_q` of the observer.
     Also in the torque-control mode (`torque`, see `set_references`).
     """
 
@@ -145,7 +153,7 @@ def sm_cvc_system(
             sensors=None if sensorless else model.DriveSensors(theta_M=model.Sensor()),
         )
         cfg = sm_control.CurrentVectorControllerCfg(
-            i_s_max=6.5, sensorless=sensorless, discrete=discrete
+            i_s_max=6.5, sensorless=sensorless, discrete=discrete, c_q=c_q
         )
         d_err = None
         if t_d > 0:

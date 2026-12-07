@@ -16,6 +16,7 @@ static SMCurrentVectorControllerCfg sm_current_vector_controller_cfg(double i_s_
     cfg.alpha_ref = 2.0 * M_PI * 100.0;
     cfg.k_o[0] = NAN;
     cfg.k_o[1] = NAN;
+    cfg.c_q = 1.0;
     cfg.psi_s_min = NAN;
     cfg.psi_s_max = INFINITY;
     cfg.k_u = 0.9;
@@ -92,7 +93,7 @@ static void sm_current_vector_ctrl_init(SMCurrentVectorController *self,
     sm_current_ctrl_init(&self->current_ctrl, par, cfg->alpha_c, cfg->alpha_i,
                          cfg->discrete, cfg->T_s);
     create_speed_flux_observer(&self->observer, par, cfg->alpha_o, cfg->T_s, cfg->k_o,
-                               cfg->sensorless, cfg->J);
+                               cfg->sensorless, cfg->J, cfg->c_q);
 }
 
 /* Restart from the zero-torque operating point of the caught speed (get_feedback):
