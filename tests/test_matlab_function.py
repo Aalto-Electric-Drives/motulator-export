@@ -289,13 +289,14 @@ def case(name: str) -> Case:  # noqa: PLR0911
 
         return "fvc", values, flux_map, gradnet_run, SM_INPUTS
     if name.startswith("fvc"):
-        sensorless, t_d, blocked = {
-            "fvc_sensorless": (True, 0.0, False),
-            "fvc_sensored": (False, 0.0, False),
-            "fvc_dead_time": (True, 2e-6, False),
-            "fvc_blocked": (True, 0.0, True),
+        sensorless, t_d, blocked, c_q = {
+            "fvc_sensorless": (True, 0.0, False, 1.0),
+            "fvc_sensored": (False, 0.0, False, 1.0),
+            "fvc_dead_time": (True, 2e-6, False, 1.0),
+            "fvc_blocked": (True, 0.0, True, 1.0),
+            "fvc_c_q": (True, 0.0, False, 0.95),
         }[name]
-        build, signals = sm_system(sensorless, t_d, blocked)
+        build, signals = sm_system(sensorless, t_d, blocked, c_q=c_q)
         values, _ = _sm.export_values(build()[1])
         run = drive_run(build, signals, _sm_control.FVC_BLOCK, 0.3)
         return "fvc", values, None, run, SM_INPUTS
@@ -370,6 +371,7 @@ CASES = [
     "fvc_sensored",
     "fvc_dead_time",
     "fvc_blocked",
+    "fvc_c_q",
     "fvc_gradnet",
     "smcvc_sensorless",
     "smcvc_sensored",

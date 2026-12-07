@@ -14,6 +14,7 @@ classdef FluxVectorControllerCfg < motulator.internal.Object
         alpha_ref = 2*pi*100   % Bandwidth of the online reference generation
         k_o = []               % Observer gain [k0 k1], [] = default
         k_f = []               % PM-flux estimation gain, only []
+        c_q = 1                % q-axis flux factor of the position error signal
         psi_s_min = []         % Minimum stator flux (Vs), [] = psi_f
         psi_s_max = inf        % Maximum stator flux (Vs)
         k_u = 0.9              % Voltage utilization factor

@@ -12,12 +12,13 @@
 % As in motulator, the output functions are free of side effects (apart from
 % workspace variables), and the states are updated in the update functions.
 
-function self = flux_observer_init(par, k_theta, k_o)
+function self = flux_observer_init(par, k_theta, k_o, c_q)
 %FLUX_OBSERVER_INIT Flux observer in estimated rotor coordinates (FluxObserver),
-%   with the observer gain k_o(w_m) = k_o(1) + k_o(2)*abs(w_m). The flux estimate
-%   starts from the flux map at zero current.
+%   with the observer gain k_o(w_m) = k_o(1) + k_o(2)*abs(w_m) and the scaling
+%   factor c_q of the q-axis flux linkage of the model in the position error
+%   signal. The flux estimate starts from the flux map at zero current.
 self = struct('par', par, 'k_theta', k_theta, 'k_o', [k_o(1), k_o(2)], ...
-    'theta_m', 0, 'psi_s', complex(psi_s_dq(par, 0)), 'T_s_prev', 0);
+    'c_q', c_q, 'theta_m', 0, 'psi_s', complex(psi_s_dq(par, 0)), 'T_s_prev', 0);
 end
 
 function out = flux_observer_compute_output(self, u_s_ab, i_s_ab, w_M, eps_ext, h)
@@ -43,14 +44,17 @@ e_o = psi_s_model - psi_s;
 % Auxiliary flux
 L = incr_ind_mat(par, i_s);
 psi_a = aux_flux(L, i_s, psi_s_model);
-% Error signals for the rotor angle and PM-flux estimation
-if psi_a ~= 0
-    ratio = e_o/psi_a;
-else
-    ratio = complex(0);
+% Error signals for the rotor angle and PM-flux estimation, which require the
+% voltage. In the former, the q-axis flux linkage of the model is scaled by c_q.
+% The model-based part is faded out as the external error signal takes over.
+eps = 0;
+eps_f = 0;
+if ~isnan(real(u_s_ab)) && psi_a ~= 0
+    e_theta = e_o - 1i*(1 - self.c_q)*imag(psi_s_model);
+    eps = -(1 - h)*imag(e_theta/psi_a)/par.n_p;
+    eps_f = -(1 - h)*real(e_o/psi_a);
 end
-eps = h*eps_ext - (1 - h)*imag(ratio)/par.n_p;
-eps_f = -(1 - h)*real(ratio);
+eps = eps + h*eps_ext;
 % Rotor speed and the angular speed of the coordinate system
 w_m = par.n_p*w_M;
 w_c = w_m + self.k_theta*par.n_p*eps;

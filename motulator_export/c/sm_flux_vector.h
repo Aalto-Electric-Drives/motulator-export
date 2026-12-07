@@ -61,6 +61,8 @@ typedef struct {
     SynchronousMachinePars par;
     double k_theta;
     double k_o[2]; /* Observer gain k_o(w_m) = k_o[0] + k_o[1]*abs(w_m) */
+    double c_q;    /* Scaling factor of the q-axis flux linkage of the model in the
+                    * position error signal */
     /* States */
     double theta_m;
     double complex psi_s;
@@ -171,6 +173,7 @@ typedef struct {
     double alpha_i;
     double alpha_o;
     double k_o[2];
+    double c_q;
     double psi_s_min;
     double psi_s_max;
     double k_u;

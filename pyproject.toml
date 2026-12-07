@@ -6,7 +6,7 @@ build-backend = "hatchling.build"
 name = "motulator-export"
 version = "0.21.0"
 dependencies = [
-    "motulator>=0.27.0,<0.28",
+    "motulator>=0.28.0,<0.29",
     "numpy",
     "tqdm",
 ]

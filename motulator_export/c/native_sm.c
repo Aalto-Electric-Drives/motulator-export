@@ -240,7 +240,7 @@ void set_control_machine_flux_map(System *self, double n_p, double R_s)
  * plecs/_sm_control.py; the observer gain is k_o0 + k_o1*abs(w_m) */
 void set_flux_vector_controller(System *self, double i_s_max, double alpha_tau,
                                 double alpha_psi, double alpha_i, double alpha_o,
-                                double k_o0, double k_o1, double psi_s_min,
+                                double k_o0, double k_o1, double c_q, double psi_s_min,
                                 double psi_s_max, double k_u, double k_mtpv, double J,
                                 int sensorless, double T_s)
 {
@@ -252,6 +252,7 @@ void set_flux_vector_controller(System *self, double i_s_max, double alpha_tau,
     cfg->alpha_o = alpha_o;
     cfg->k_o[0] = k_o0;
     cfg->k_o[1] = k_o1;
+    cfg->c_q = c_q;
     cfg->psi_s_min = psi_s_min;
     cfg->psi_s_max = psi_s_max;
     cfg->k_u = k_u;
@@ -268,9 +269,9 @@ void set_flux_vector_controller(System *self, double i_s_max, double alpha_tau,
  * k_o1*abs(w_m) */
 void set_current_vector_controller(System *self, double i_s_max, double alpha_c,
                                    double alpha_i, double alpha_o, double alpha_ref,
-                                   double k_o0, double k_o1, double psi_s_min,
-                                   double psi_s_max, double k_u, double k_mtpv,
-                                   double J, int sensorless, double T_s,
+                                   double k_o0, double k_o1, double c_q,
+                                   double psi_s_min, double psi_s_max, double k_u,
+                                   double k_mtpv, double J, int sensorless, double T_s,
                                    int discrete)
 {
     SMCurrentVectorControllerCfg *cfg = &self->cvc_cfg;
@@ -281,6 +282,7 @@ void set_current_vector_controller(System *self, double i_s_max, double alpha_c,
     cfg->alpha_ref = alpha_ref;
     cfg->k_o[0] = k_o0;
     cfg->k_o[1] = k_o1;
+    cfg->c_q = c_q;
     cfg->psi_s_min = psi_s_min;
     cfg->psi_s_max = psi_s_max;
     cfg->k_u = k_u;

@@ -218,6 +218,15 @@ M_K_O = (
 )
 
 
+# The scaling factor c_q of the q-axis flux linkage of the model in the position
+# error signal of the FluxObserver, and the error of motulator
+C_Q_PROMPT = (
+    "c_q: Scaling factor of the q-axis flux linkage of the model in the position "
+    "error signal"
+)
+C_Q_ERROR = "c_q must be in the range 0 < c_q <= 1."
+
+
 def _flux_observer(sig: Signals = SIGNALS) -> CBlock:
     """Flux observer (FluxObserver)."""
     mask = Mask(
@@ -243,6 +252,7 @@ def _flux_observer(sig: Signals = SIGNALS) -> CBlock:
                 "k_o_obs",
             ),
             Param("k_f", "k_f: PM-flux estimation gain, only [] (zero)", "k_f"),
+            Param("c_q", C_Q_PROMPT, "c_q"),
             Param(
                 "h",
                 "h: Weight of the measured rotor angle, 0 = sensorless, 1 = sensored",
@@ -254,9 +264,9 @@ def _flux_observer(sig: Signals = SIGNALS) -> CBlock:
     )
     params = mask_params(mask, PAR)
     i = {p: k for k, p in enumerate(params)}
-    k_o, k_f = i["k_o"], i["k_f"]
+    k_o, k_f, c_q = i["k_o"], i["k_f"], i["c_q"]
     start = (
-        checks(params, ["k_theta", "h", "T_s"]) + f"if (PDIM({k_o}) != 2) {{\n"
+        checks(params, ["k_theta", "c_q", "h", "T_s"]) + f"if (PDIM({k_o}) != 2) {{\n"
         '    SetErrorMessage("k_o must be [k0 k1].");\n'
         "    return;\n"
         "}\n"
@@ -264,9 +274,13 @@ def _flux_observer(sig: Signals = SIGNALS) -> CBlock:
         '    SetErrorMessage("Only k_f = [] (zero) supported.");\n'
         "    return;\n"
         "}\n"
+        f"if (!(P({c_q}, 0) > 0.0 && P({c_q}, 0) <= 1.0)) {{\n"
+        f'    SetErrorMessage("{C_Q_ERROR}");\n'
+        "    return;\n"
+        "}\n"
         + _par_code(i["par_n_p"])
         + _k_o_code(k_o)
-        + f"flux_observer_init(&self, par, P({i['k_theta']}, 0), k_o);\n"
+        + f"flux_observer_init(&self, par, P({i['k_theta']}, 0), k_o, P({c_q}, 0));\n"
         f"T_s = P({i['T_s']}, 0);\n"
         f"h = P({i['h']}, 0);\n"
         "i_s_ab_prev = NAN;\n"
@@ -299,7 +313,7 @@ def _flux_observer(sig: Signals = SIGNALS) -> CBlock:
         + sig.write(1, "fbk", "out")
     )
     mcode = MCode(
-        start=M_PAR + M_K_O + "self = flux_observer_init(par, p.k_theta, k_o);\n"
+        start=M_PAR + M_K_O + "self = flux_observer_init(par, p.k_theta, k_o, p.c_q);\n"
         "% Current at the start of the latest sampling period with an unknown voltage\n"
         "self.i_s_ab_prev = complex(NaN);\n",
         output="% Flying start when the voltage is known again (SpeedFluxObserver), "
@@ -332,9 +346,10 @@ def _flux_observer(sig: Signals = SIGNALS) -> CBlock:
         outputs={"out": sig.vector("fbk")},
         functions=M_PAR_FUNCTION,
         checks=(
-            *required("k_theta", "h", "T_s"),
+            *required("k_theta", "c_q", "h", "T_s"),
             ("numel(p.k_o) ~= 2", "k_o must be [k0 k1]."),
             ("~isnan(p.k_f(1)) && p.k_f(1) ~= 0", "Only k_f = [] (zero) supported."),
+            ("~(p.c_q > 0 && p.c_q <= 1)", C_Q_ERROR),
             *M_PAR_CHECKS,
         ),
     )
@@ -424,6 +439,7 @@ def _speed_flux_observer(sig: Signals = SIGNALS) -> Subsystem:
                 "cfg.k_o",
             ),
             Param("k_f", "k_f: PM-flux estimation gain, only [] (zero)", "cfg.k_f"),
+            Param("c_q", C_Q_PROMPT, "cfg.c_q"),
             Param(
                 "sensorless",
                 "sensorless: Sensorless mode (1) or sensored mode (0)",
@@ -859,7 +875,8 @@ FVC_TORQUE_BLOCK = control_block(
 # model initialization and of the native library
 PAR_FIELDS = ["n_p", "R_s", "L_d", "L_q", "psi_f"]
 CFG_FIELDS = ["i_s_max", "alpha_tau", "alpha_psi", "alpha_i", "alpha_o", "k_o"]
-CFG_FIELDS += ["psi_s_min", "psi_s_max", "k_u", "k_mtpv", "J", "sensorless", "T_s"]
+CFG_FIELDS += ["c_q", "psi_s_min", "psi_s_max", "k_u", "k_mtpv", "J", "sensorless"]
+CFG_FIELDS += ["T_s"]
 
 
 def init_script(

@@ -85,12 +85,19 @@ par = self.par;
 i_sd_ref = self.i_sd_ref;
 % Rotor flux of the inverse-Gamma model and its direction
 psi_R_vec = fbk.psi_s - par.L_sgm*fbk.i_s;
-psi_R = abs(psi_R_vec);
-if psi_R > 0
+psi_r = abs(fbk.psi_r);
+if real(psi_R_vec*conj(fbk.psi_r)) > 0
+    psi_R = abs(psi_R_vec);
     e_R = psi_R_vec/psi_R;
     i_sq_ref = tau_M_ref/(1.5*par.n_p*psi_R);
 else
-    e_R = complex(1);
+    % The stator flux is still below the flux of the leakage inductance
+    psi_R = 0;
+    if psi_r > 0
+        e_R = fbk.psi_r/psi_r;
+    else
+        e_R = complex(1);
+    end
     i_sq_ref = 0;
 end
 % Limits of the q component: the maximum current, with priority given to the d

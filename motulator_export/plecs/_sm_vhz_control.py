@@ -128,7 +128,7 @@ def _flux_observer() -> CBlock:
         "}\n"
         + _par_code(i["par_n_p"])
         + _k_o_code(k_o)
-        + f"flux_observer_init(&self, par, P({i['k_theta']}, 0), k_o);\n"
+        + f"flux_observer_init(&self, par, P({i['k_theta']}, 0), k_o, 1.0);\n"
         f"T_s = P({i['T_s']}, 0);\n"
     )
     output = (
@@ -144,7 +144,7 @@ def _flux_observer() -> CBlock:
         + SIGNALS.write(0, "fbk", "out")
     )
     mcode = MCode(
-        start=M_PAR + M_K_O + "self = flux_observer_init(par, p.k_theta, k_o);\n",
+        start=M_PAR + M_K_O + "self = flux_observer_init(par, p.k_theta, k_o, 1);\n",
         output="% The rotor speed is the speed reference\n"
         "out = flux_observer_compute_output(self, u_s_zoh_ab, meas.i_c_ab, w_M, ...\n"
         "    0, 0);\n"

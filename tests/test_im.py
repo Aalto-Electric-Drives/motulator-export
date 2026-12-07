@@ -78,6 +78,21 @@ void step(const double *i_s_abc, double u_dc, double w_M, double w_M_ref,
     }
     im_vector_control_system_update(&ctrl);
 }
+
+void reference_gen(const double *p, const double *x, double *out)
+{
+    InductionMachineInvGammaPars par = {p[0], p[1], p[2], p[3], p[4]};
+    IMCurrentReferenceGenerator gen;
+    im_reference_gen_init(&gen, par, x[0], x[1], x[2], x[3], NAN);
+    IMObserverOutputs fbk = {0};
+    fbk.psi_s = x[4] + I * x[5];
+    fbk.i_s = x[6] + I * x[7];
+    fbk.psi_r = x[8] + I * x[9];
+    double complex i_s_ref;
+    im_reference_gen_compute_output(&gen, x[10], &fbk, &i_s_ref, &out[2]);
+    out[0] = creal(i_s_ref);
+    out[1] = cimag(i_s_ref);
+}
 """
 
 NAMES = ["d_a", "d_b", "d_c", "w_M", "tau_M", "tau_M_ref", "psi_r", "theta_c"]
@@ -265,3 +280,26 @@ def test_control_system(dll: ctypes.CDLL, case: str) -> None:
     for name, e, s in zip(NAMES, err, scale, strict=True):
         print(f"  {name}: max error {e:.3g} (max value {s:.3g})")
     assert np.all(err <= 1e-8 * np.maximum(scale, 1.0))
+
+
+def test_reference_generator(dll: ctypes.CDLL) -> None:
+    """
+    The current reference should be that of motulator also if the inverse-Γ rotor
+    flux points against the rotor flux estimate, as at the start of the
+    magnetization of a machine with deep rotor bars, and at zero rotor flux.
+    """
+    psi_s_nom, i_s_max, w_s_nom, k_u, tau_M_ref = 0.9, 10.0, 2 * pi * 50, 0.95, 5.0
+    gen = control.CurrentReferenceGenerator(PAR, psi_s_nom, i_s_max, w_s_nom, k_u, None)
+    p = [PAR.n_p, PAR.R_s, PAR.R_R, PAR.L_sgm, PAR.L_M]
+    e = np.exp(0.3j)
+    out = (ctypes.c_double * 3)()
+    # The flux aligned with the current, the stator flux below L_sgm*i_s, and zero
+    for psi_s, psi_r in [(0.5 * e, 0.4 * e), (0.02 * e, 0.01 * e), (0j, 0j)]:
+        fbk = control.ObserverOutputs(psi_s=psi_s, i_s=3.0 * e, psi_r=psi_r)
+        i_s_ref, tau_M_lim = gen.compute_output(tau_M_ref, fbk, PAR)
+        x = [psi_s_nom, i_s_max, w_s_nom, k_u, psi_s.real, psi_s.imag]
+        x += [fbk.i_s.real, fbk.i_s.imag, psi_r.real, psi_r.imag, tau_M_ref]
+        dll.reference_gen(arr(p), arr(x), out)
+        assert list(out) == pytest.approx(
+            [i_s_ref.real, i_s_ref.imag, tau_M_lim], rel=1e-12, abs=1e-12
+        )
