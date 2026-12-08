@@ -62,7 +62,7 @@ The library `motulator_lib.plecs` has the blocks of the control systems (`CONTRO
 
 ## Agreement with *motulator*
 
-Maximum differences (PLECS − *motulator*) printed by the example scripts, with *motulator* 0.27.0 and PLECS 5.0 (2026-12-04). These cases give the same results with *motulator* 0.28.0.
+Maximum differences (PLECS − *motulator*) printed by the example scripts, with *motulator* 0.27.0 and PLECS 5.0 (2026-12-04). These cases give the same results with *motulator* 0.29.0.
 *motulator* uses the tolerances of 1e-9, and PLECS the variable-step Dormand–Prince solver with the relative tolerance of 1e-6 and the maximum step `T_s`.
 After a change in the writers or the C port, regenerate the models by running the scripts and check that the differences stay at this level.
 
