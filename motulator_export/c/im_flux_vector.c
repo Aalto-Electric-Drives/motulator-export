@@ -56,9 +56,8 @@ static IMVHzControllerCfg im_vhz_controller_cfg(double psi_s_nom, double i_s_max
 /* IMFluxTorqueController ---------------------------------------------------- */
 
 static void im_flux_torque_ctrl_init(IMFluxTorqueController *self,
-                                     InductionMachineInvGammaPars par,
-                                     double alpha_psi, double alpha_tau,
-                                     double alpha_i)
+                                     InductionMachinePars par, double alpha_psi,
+                                     double alpha_tau, double alpha_i)
 {
     self->par = par;
     self->alpha_psi = alpha_psi;
@@ -75,11 +74,11 @@ static double complex im_flux_torque_ctrl_compute_output(IMFluxTorqueController 
                                                          double tau_M_ref,
                                                          const IMObserverOutputs *fbk)
 {
-    const InductionMachineInvGammaPars *par = &self->par;
+    const InductionMachinePars *par = &self->par;
     double psi_s_abs = cabs(fbk->psi_s);
 
-    /* Auxiliary current, zero at zero rotor flux */
-    double complex i_a = fbk->psi_r / par->L_sgm;
+    /* Auxiliary current of the Γ model */
+    double complex i_a = fbk->psi_r / par->L_ell;
 
     /* Torque-production factor and directions. If the torque cannot be controlled
      * (e.g., at zero flux), only the flux magnitude is controlled, along the real axis
@@ -109,7 +108,7 @@ static double complex im_flux_torque_ctrl_compute_output(IMFluxTorqueController 
 static void im_flux_torque_ctrl_update(IMFluxTorqueController *self, double T_s,
                                        const IMObserverOutputs *fbk)
 {
-    const InductionMachineInvGammaPars *par = &self->par;
+    const InductionMachinePars *par = &self->par;
     double psi_s_abs = cabs(fbk->psi_s);
     /* Error signal and gains */
     double complex u_err = fbk->u_s - self->u_ff;
@@ -123,11 +122,11 @@ static void im_flux_torque_ctrl_update(IMFluxTorqueController *self, double T_s,
 /* IMReferenceGenerator ------------------------------------------------------ */
 
 static void im_flux_reference_gen_init(IMReferenceGenerator *self,
-                                       InductionMachineInvGammaPars par,
-                                       double psi_s_nom, double i_s_max,
-                                       double tau_M_max, double k_u, double k_b)
+                                       InductionMachinePars par, double psi_s_nom,
+                                       double i_s_max, double tau_M_max, double k_u,
+                                       double k_b)
 {
-    self->par = par;
+    self->op_par = im_inv_gamma_pars(&par);
     self->psi_s_nom = psi_s_nom;
     self->i_s_max = i_s_max;
     self->tau_M_max = tau_M_max;
@@ -140,32 +139,32 @@ static void im_reference_gen_flux_and_torque(const IMReferenceGenerator *self,
                                              const IMObserverOutputs *fbk, double u_dc,
                                              double *psi_s_ref, double *tau_M_ref_lim)
 {
-    const InductionMachineInvGammaPars *par = &self->par;
+    const InductionMachineInvGammaPars *op_par = &self->op_par;
 
     /* Rotor flux magnitude of the inverse-Γ model */
-    double psi_R = cabs(fbk->psi_s - par->L_sgm * fbk->i_s);
+    double psi_R = cabs(fbk->psi_s - op_par->L_sgm * fbk->i_s);
     /* Field weakening */
     double u_s_max = self->k_u * u_dc / sqrt(3.0);
     double psi_s_max = (fbk->w_s != 0.0) ? u_s_max / fabs(fbk->w_s) : INFINITY;
     /* Current limit */
-    double psi_s_cl = par->L_sgm * self->i_s_max + psi_R;
+    double psi_s_cl = op_par->L_sgm * self->i_s_max + psi_R;
     /* Stator flux reference */
     double psi = py_min(py_min(psi_s_max, self->psi_s_nom), psi_s_cl);
 
     /* Torque reference limiting */
     /* Breakdown torque limit */
-    double k = self->k_b * par->L_M / (par->L_M + par->L_sgm);
-    double tau_b = 0.75 * par->n_p * k * (psi * psi) / par->L_sgm;
+    double k = self->k_b * op_par->L_M / (op_par->L_M + op_par->L_sgm);
+    double tau_b = 0.75 * op_par->n_p * k * (psi * psi) / op_par->L_sgm;
     /* Current limit: the stator flux on the circle psi stays within the circle
      * L_sgm*i_s_max around the rotor flux, which gives the maximum q-component of
      * the stator flux in rotor flux coordinates */
     double tau_M_cl = 0.0;
     if (psi_R > 0.0) {
-        double psi_cl = par->L_sgm * self->i_s_max;
+        double psi_cl = op_par->L_sgm * self->i_s_max;
         double psi_sd = (psi * psi + psi_R * psi_R - psi_cl * psi_cl) / (2.0 * psi_R);
         psi_sd = py_max(psi_sd, 0.0);
         double psi_sq = sqrt(py_max(psi * psi - psi_sd * psi_sd, 0.0));
-        tau_M_cl = 1.5 * par->n_p * psi_R * psi_sq / par->L_sgm;
+        tau_M_cl = 1.5 * op_par->n_p * psi_R * psi_sq / op_par->L_sgm;
     }
     /* Limited torque reference */
     double tau =
@@ -178,7 +177,7 @@ static void im_reference_gen_flux_and_torque(const IMReferenceGenerator *self,
 /* IMFluxVectorController ----------------------------------------------------- */
 
 static void im_flux_vector_ctrl_init(IMFluxVectorController *self,
-                                     InductionMachineInvGammaPars par,
+                                     InductionMachinePars par,
                                      const IMFluxVectorControllerCfg *cfg)
 {
     /* Resolve the defaults, as in FluxVectorController.__init__ */
@@ -217,7 +216,7 @@ static void im_flux_vector_ctrl_update(IMFluxVectorController *self,
 /* IMFVCControlSystem --------------------------------------------------------- */
 
 static void im_fvc_control_system_init(IMFVCControlSystem *self,
-                                       InductionMachineInvGammaPars par,
+                                       InductionMachinePars par,
                                        const IMFluxVectorControllerCfg *cfg,
                                        PIController speed_ctrl)
 {
@@ -272,7 +271,7 @@ static void im_fvc_control_system_update(IMFVCControlSystem *self)
 
 /* IMVHzController ------------------------------------------------------------ */
 
-static void im_vhz_ctrl_init(IMVHzController *self, InductionMachineInvGammaPars par,
+static void im_vhz_ctrl_init(IMVHzController *self, InductionMachinePars par,
                              const IMVHzControllerCfg *cfg)
 {
     self->T_s = cfg->T_s;
@@ -289,7 +288,7 @@ static void im_vhz_ctrl_init(IMVHzController *self, InductionMachineInvGammaPars
 /* IMVHzControlSystem ----------------------------------------------------------- */
 
 static void im_vhz_control_system_init(IMVHzControlSystem *self,
-                                       InductionMachineInvGammaPars par,
+                                       InductionMachinePars par,
                                        const IMVHzControllerCfg *cfg, double slew_rate)
 {
     pwm_init(&self->pwm, 1.5);

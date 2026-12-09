@@ -2,7 +2,9 @@
  * Current-vector control of induction machine drives, ported from motulator.
  *
  * Python counterparts:
- *   motulator/drive/utils/_parameters.py          InductionMachineInvGammaPars
+ *   motulator/drive/utils/_parameters.py          InductionMachinePars,
+ *                                                 InductionMachineInvGammaPars,
+ *                                                 inv_gamma_pars
  *   motulator/drive/control/_im_observers.py      FluxObserver, SpeedFluxObserver,
  *                                                 create_speed_flux_observer
  *   motulator/drive/control/_im_current_vector.py CurrentReferenceGenerator,
@@ -13,11 +15,11 @@
  *   motulator/common/control/_controllers.py      ComplexPIController,
  *                                                 DiscreteComplexController
  *
- * The machine model parameters are the constant inverse-Γ parameters, and the
- * default observer gains k_o of motulator are used. The control loop follows
- * motulator: the output function is free of side effects (apart from workspace
- * variables) and all states are updated in the update function, in the same order
- * as in motulator.
+ * The machine model parameters are the constant Γ-model parameters with a resistive
+ * cage, and the default observer gains k_o of motulator are used. The control loop
+ * follows motulator: the output function is free of side effects (apart from
+ * workspace variables) and all states are updated in the update function, in the
+ * same order as in motulator.
  */
 
 #ifndef MOTULATOR_IM_CURRENT_VECTOR_H
@@ -25,7 +27,18 @@
 
 #include "common.h"
 
-/* Constant inverse-Γ model parameters (InductionMachineInvGammaPars) */
+/* Constant Γ-model parameters (InductionMachinePars, gamma_pars of the control
+ * systems) */
+typedef struct {
+    double n_p;
+    double R_s;
+    double R_r;
+    double L_ell;
+    double L_s;
+} InductionMachinePars;
+
+/* Inverse-Γ model parameters at the operating point (inv_gamma_pars), constant for
+ * constant Γ-model parameters */
 typedef struct {
     double n_p;
     double R_s;
@@ -33,6 +46,17 @@ typedef struct {
     double L_sgm;
     double L_M;
 } InductionMachineInvGammaPars;
+
+/* Stator flux linkage as a function of the stator current and the rotor flux
+ * (InductionMachinePars.psi_s) */
+static double complex im_psi_s(const InductionMachinePars *par, double complex i_s,
+                               double complex psi_r);
+/* Rotor flux linkage as a function of the stator current and the stator flux
+ * (InductionMachinePars.psi_r) */
+static double complex im_psi_r(const InductionMachinePars *par, double complex i_s,
+                               double complex psi_s);
+/* Inverse-Γ model parameters at the operating point (inv_gamma_pars) */
+static InductionMachineInvGammaPars im_inv_gamma_pars(const InductionMachinePars *par);
 
 /* Feedback signals for the control system (ObserverOutputs) */
 typedef struct {
@@ -42,7 +66,7 @@ typedef struct {
                            * the control system for the control laws */
     double complex u_s_zoh; /* Stator voltage (ongoing period) */
     double complex psi_s; /* Stator flux estimate */
-    double complex psi_r; /* Rotor flux estimate */
+    double complex psi_r; /* Rotor flux estimate of the Γ model */
     double tau_M;         /* Electromagnetic torque estimate */
     double tau_L;         /* Load torque estimate */
     double w_c;           /* Angular speed of the coordinate system */
@@ -51,7 +75,7 @@ typedef struct {
     double w_m;           /* Electrical angular rotor speed estimate */
     double w_M;           /* Mechanical angular rotor speed estimate */
     double theta_c;       /* Coordinate system angle */
-    double complex e_o;   /* Estimation error */
+    double complex e_o;   /* Estimation error of the rotor flux rate */
     double eps;           /* Rotor speed error signal */
     double h;             /* Weight of the external speed error signal */
     double R_s;           /* Stator resistance estimate */
@@ -59,7 +83,7 @@ typedef struct {
 
 /* Reduced-order flux observer in synchronous coordinates (FluxObserver) */
 typedef struct {
-    InductionMachineInvGammaPars par;
+    InductionMachinePars par;
     int sensorless; /* Selects the default observer gain k_o(w_m, alpha) */
     /* States */
     double complex psi_s;
@@ -78,9 +102,10 @@ typedef struct {
     IMFluxObserver flux_observer;
 } IMSpeedFluxObserver;
 
-/* Current reference generator with field weakening (CurrentReferenceGenerator) */
+/* Current reference generator with field weakening (CurrentReferenceGenerator),
+ * with the inverse-Γ parameters at the operating point */
 typedef struct {
-    InductionMachineInvGammaPars par;
+    InductionMachineInvGammaPars op_par;
     double i_s_max;
     double k_u;
     double i_sd_nom;
@@ -107,23 +132,23 @@ typedef struct {
 } IMCurrentVectorControllerCfg;
 
 /* Current controller (current_ctrl of CurrentVectorController): the currents are
- * mapped to the leakage flux linkages L_sgm*i, which are controlled by the 2DOF PI
- * controller (ComplexPIController) or, if discrete is nonzero, by the direct
- * discrete-time controller (DiscreteComplexController) */
+ * mapped at the rotor flux estimate to the stator flux linkages relative to that at
+ * zero current, which are controlled by the 2DOF PI controller (ComplexPIController)
+ * or, if discrete is nonzero, by the direct discrete-time controller
+ * (DiscreteComplexController) */
 typedef struct {
-    double L_sgm;
+    InductionMachinePars par;
     int discrete;
     ComplexPIController pi;
     DiscreteComplexController dc;
 } IMCurrentController;
 
 static void im_current_ctrl_init(IMCurrentController *self,
-                                 const InductionMachineInvGammaPars *par,
-                                 double alpha_c, double alpha_i, int discrete,
-                                 double T_s);
+                                 const InductionMachinePars *par, double alpha_c,
+                                 double alpha_i, int discrete, double T_s);
 static double complex im_current_ctrl_compute_output(IMCurrentController *self,
                                                      double complex i_ref,
-                                                     double complex i);
+                                                     const IMObserverOutputs *fbk);
 static void im_current_ctrl_update(IMCurrentController *self, double T_s,
                                    double complex u, double w_c);
 
@@ -176,7 +201,7 @@ static IMCurrentVectorControllerCfg im_current_vector_controller_cfg(double psi_
                                                                      double i_s_max);
 
 static void im_vector_control_system_init(IMVectorControlSystem *self,
-                                          InductionMachineInvGammaPars par,
+                                          InductionMachinePars par,
                                           const IMCurrentVectorControllerCfg *cfg,
                                           PIController speed_ctrl);
 /* Output of the control loop with the external reference (the speed reference,

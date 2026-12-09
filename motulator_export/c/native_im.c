@@ -237,7 +237,7 @@ typedef struct {
     Drive mdl;
     IMControlSystem ctrl;
     /* Parameters of the control system, from which it is constructed at the start */
-    InductionMachineInvGammaPars par;
+    InductionMachinePars par;
     IMCurrentVectorControllerCfg cvc_cfg;
     IMFluxVectorControllerCfg fvc_cfg;
     PIController speed_ctrl;
@@ -280,11 +280,11 @@ void system_free(System *self)
     }
 }
 
-/* Machine model of the control system: InductionMachineInvGammaPars */
-void set_control_machine(System *self, double n_p, double R_s, double R_R,
-                         double L_sgm, double L_M)
+/* Machine model of the control system: InductionMachinePars */
+void set_control_machine(System *self, double n_p, double R_s, double R_r,
+                         double L_ell, double L_s)
 {
-    InductionMachineInvGammaPars par = {n_p, R_s, R_R, L_sgm, L_M};
+    InductionMachinePars par = {n_p, R_s, R_r, L_ell, L_s};
     self->par = par;
 }
 

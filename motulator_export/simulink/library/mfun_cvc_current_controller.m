@@ -11,9 +11,9 @@ function u_s_out = mfun_cvc_current_controller(i_s_ref_in, fbk_in, u_c_lim_ab_in
 %   at the next call.
 persistent self pending
 if isempty(self)
-    % Machine model (InductionMachineInvGammaPars)
-    par = struct('n_p', p.par_n_p, 'R_s', p.par_R_s, 'R_R', p.par_R_R, ...
-        'L_sgm', p.par_L_sgm, 'L_M', p.par_L_M);
+    % Machine model (InductionMachinePars)
+    par = struct('n_p', p.par_n_p, 'R_s', p.par_R_s, 'R_r', p.par_R_r, ...
+        'L_ell', p.par_L_ell, 'L_s', p.par_L_s);
     self = im_current_ctrl_init(par, p.alpha_c, p.alpha_i, p.discrete, p.T_s);
     % Feedback signals of the sampling period, for its update done at the next call
     self.fbk_u_s = complex(0);
@@ -36,7 +36,7 @@ end
 pending = true;
 i_s_ref = complex_in(i_s_ref_in);
 fbk = im_observer_outputs_unpack(fbk_in);
-[self, u_s] = im_current_ctrl_compute_output(self, i_s_ref, fbk.i_s);
+[self, u_s] = im_current_ctrl_compute_output(self, i_s_ref, fbk);
 self.fbk_u_s = fbk.u_s;
 self.fbk_w_c = fbk.w_c;
 self.fbk_theta_c = fbk.theta_c;
@@ -129,21 +129,30 @@ self.u_lim = complex(u);
 self.w_c = w_c;
 end
 
+function psi_s = im_psi_s(par, i_s, psi_r)
+%IM_PSI_S Stator flux linkage as a function of the stator current and the rotor flux
+%   (InductionMachinePars.psi_s).
+psi_s = par.L_s/(par.L_s + par.L_ell)*(psi_r + par.L_ell*i_s);
+end
+
 function self = im_current_ctrl_init(par, alpha_c, alpha_i, discrete, T_s)
 %IM_CURRENT_CTRL_INIT Current controller (current_ctrl of CurrentVectorController):
-%   the currents are mapped to the leakage flux linkages L_sgm*i, which are
-%   controlled by the 2DOF PI controller (ComplexPIController) or, if discrete is
-%   true, by the direct discrete-time controller (DiscreteComplexController).
+%   the currents are mapped at the rotor flux estimate to the stator flux linkages
+%   relative to that at zero current, which are controlled by the 2DOF PI controller
+%   (ComplexPIController) or, if discrete is true, by the direct discrete-time
+%   controller (DiscreteComplexController).
 pi_ctrl = complex_pi_init(alpha_c + alpha_i, alpha_c*alpha_i, alpha_c);
-self = struct('L_sgm', par.L_sgm, 'discrete', logical(discrete), ...
+self = struct('par', par, 'discrete', logical(discrete), ...
     'pi', pi_ctrl, 'dc', discrete_complex_init(alpha_c, T_s));
 end
 
-function [self, u] = im_current_ctrl_compute_output(self, i_ref, i)
+function [self, u] = im_current_ctrl_compute_output(self, i_ref, fbk)
 %IM_CURRENT_CTRL_COMPUTE_OUTPUT Voltage reference.
-% The currents mapped to the leakage flux linkages
-psi_ref = self.L_sgm*i_ref;
-psi = self.L_sgm*i;
+% The currents mapped at the rotor flux estimate to the stator flux linkages relative
+% to that at zero current
+psi_0 = im_psi_s(self.par, complex(0), fbk.psi_r);
+psi_ref = im_psi_s(self.par, i_ref, fbk.psi_r) - psi_0;
+psi = fbk.psi_s - psi_0;
 if self.discrete
     [self.dc, u] = discrete_complex_compute_output(self.dc, psi_ref, psi);
 else

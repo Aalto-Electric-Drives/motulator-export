@@ -40,7 +40,7 @@ static IMFVCControlSystem ctrl;
 
 void init(const double *p, const double *c, const double *s, const double *pwm)
 {
-    InductionMachineInvGammaPars par = {p[0], p[1], p[2], p[3], p[4]};
+    InductionMachinePars par = {p[0], p[1], p[2], p[3], p[4]};
     IMFluxVectorControllerCfg cfg = im_flux_vector_controller_cfg(c[0], c[1]);
     cfg.alpha_tau = c[2];
     cfg.alpha_psi = c[3];
@@ -154,10 +154,11 @@ class CControlSystem(control.VectorControlSystem):
         super().__init__(ctrl.inner_ctrl, ctrl.speed_ctrl)  # For the measurements
         self.ext_ref = ctrl.ext_ref
         self.set_enable(ctrl._enable)
-        cfg = cast(control.FluxVectorController, ctrl.inner_ctrl).cfg
+        fvc = cast(control.FluxVectorController, ctrl.inner_ctrl)
+        par, cfg = fvc.par, fvc.cfg  # Γ-model parameters
         self.T_s = cfg.T_s
         self.dll = dll
-        p = [PAR.n_p, PAR.R_s, PAR.R_R, PAR.L_sgm, PAR.L_M]
+        p = [par.n_p, par.R_s, par.R_r, par.L_ell, par.L_s]
         c = [cfg.psi_s_nom, cfg.i_s_max, cfg.alpha_tau, none(cfg.alpha_psi)]
         c += [none(cfg.alpha_i), none(cfg.alpha_o), cfg.tau_M_max, cfg.k_u, cfg.k_b]
         c += [none(cfg.J), float(cfg.sensorless), cfg.T_s]

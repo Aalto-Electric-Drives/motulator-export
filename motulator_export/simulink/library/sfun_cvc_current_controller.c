@@ -128,20 +128,20 @@ static void mdlStart(SimStruct *S)
         return;
     }
     if (PDIM(6) != 1) {
-        SetErrorMessage("par_R_R must be a scalar.");
+        SetErrorMessage("par_R_r must be a scalar.");
         return;
     }
     if (PDIM(7) != 1) {
-        SetErrorMessage("par_L_sgm must be a scalar.");
+        SetErrorMessage("par_L_ell must be a scalar.");
         return;
     }
     if (PDIM(8) != 1) {
-        SetErrorMessage("par_L_M must be a scalar.");
+        SetErrorMessage("par_L_s must be a scalar.");
         return;
     }
-    /* Machine model (InductionMachineInvGammaPars) */
-    InductionMachineInvGammaPars par = {P(4, 0), P(5, 0), P(6, 0),
-                                        P(7, 0), P(8, 0)};
+    /* Machine model (InductionMachinePars) */
+    InductionMachinePars par = {P(4, 0), P(5, 0), P(6, 0),
+                                P(7, 0), P(8, 0)};
     im_current_ctrl_init(&self, &par, P(0, 0), P(1, 0),
                          (int)P(2, 0), P(3, 0));
     T_s = P(3, 0);
@@ -156,7 +156,7 @@ static void mdlOutputs(SimStruct *S, int_T tid)
     }
     im_observer_outputs_unpack(fbk_u, &fbk);
     double complex u_s_ref =
-        im_current_ctrl_compute_output(&self, complex_from(InputSignal(0, 0), InputSignal(0, 1)), fbk.i_s);
+        im_current_ctrl_compute_output(&self, complex_from(InputSignal(0, 0), InputSignal(0, 1)), &fbk);
     OutputSignal(0, 0) = creal(u_s_ref);
     OutputSignal(0, 1) = cimag(u_s_ref);
 }

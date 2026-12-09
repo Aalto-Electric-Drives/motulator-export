@@ -528,9 +528,9 @@ TAB = "Current-vector control"
 IM_MASK_PARAMS = [
     MaskParam("n_p", "n_p", TAB, "", True),
     MaskParam("R_s", "R_s", TAB, "", True),
-    MaskParam("R_R", "R_R", TAB, "", True),
-    MaskParam("L_sgm", "L_sgm", TAB, "", True),
-    MaskParam("L_M", "L_M", TAB, "", True),
+    MaskParam("R_r", "R_r", TAB, "", True),
+    MaskParam("L_ell", "L_ell", TAB, "", True),
+    MaskParam("L_s", "L_s", TAB, "", True),
     MaskParam("psi_s_nom", "psi_s_nom", TAB, "", True),
     MaskParam("i_s_max", "i_s_max", TAB, "", True),
     MaskParam("alpha_c", "alpha_c", TAB, "cfg.alpha_c"),
@@ -560,9 +560,9 @@ def _im_code(torque: bool = False) -> dict[str, str]:
     mask_params = drive_mask_params(IM_MASK_PARAMS, torque)
     i = {m.variable: k for k, m in enumerate(mask_params)}
     start = (
-        parameter_checks(mask_params) + "InductionMachineInvGammaPars par = {\n"
-        f"    P({i['n_p']}, 0), P({i['R_s']}, 0), P({i['R_R']}, 0), "
-        f"P({i['L_sgm']}, 0), P({i['L_M']}, 0)}};\n"
+        parameter_checks(mask_params) + "InductionMachinePars par = {\n"
+        f"    P({i['n_p']}, 0), P({i['R_s']}, 0), P({i['R_r']}, 0), "
+        f"P({i['L_ell']}, 0), P({i['L_s']}, 0)}};\n"
         "IMCurrentVectorControllerCfg cfg = im_current_vector_controller_cfg(\n"
         f"    P({i['psi_s_nom']}, 0), P({i['i_s_max']}, 0));\n"
         + cfg_assignments(mask_params)
@@ -644,9 +644,9 @@ def _im_fvc_code(torque: bool = False) -> dict[str, str]:
     mask_params = drive_mask_params(IM_FVC_MASK_PARAMS, torque)
     i = {m.variable: k for k, m in enumerate(mask_params)}
     start = (
-        parameter_checks(mask_params) + "InductionMachineInvGammaPars par = {\n"
-        f"    P({i['n_p']}, 0), P({i['R_s']}, 0), P({i['R_R']}, 0), "
-        f"P({i['L_sgm']}, 0), P({i['L_M']}, 0)}};\n"
+        parameter_checks(mask_params) + "InductionMachinePars par = {\n"
+        f"    P({i['n_p']}, 0), P({i['R_s']}, 0), P({i['R_r']}, 0), "
+        f"P({i['L_ell']}, 0), P({i['L_s']}, 0)}};\n"
         "IMFluxVectorControllerCfg cfg = im_flux_vector_controller_cfg(\n"
         f"    P({i['psi_s_nom']}, 0), P({i['i_s_max']}, 0));\n"
         + cfg_assignments(mask_params)
@@ -700,9 +700,9 @@ TAB = "Observer-based VHz control"
 VHZ_MASK_PARAMS = [
     MaskParam("n_p", "n_p", TAB, "", True),
     MaskParam("R_s", "R_s", TAB, "", True),
-    MaskParam("R_R", "R_R", TAB, "", True),
-    MaskParam("L_sgm", "L_sgm", TAB, "", True),
-    MaskParam("L_M", "L_M", TAB, "", True),
+    MaskParam("R_r", "R_r", TAB, "", True),
+    MaskParam("L_ell", "L_ell", TAB, "", True),
+    MaskParam("L_s", "L_s", TAB, "", True),
     MaskParam("psi_s_nom", "psi_s_nom", TAB, "", True),
     MaskParam("i_s_max", "i_s_max", TAB, "", True),
     MaskParam("alpha_psi", "alpha_psi", TAB, "cfg.alpha_psi"),
@@ -723,9 +723,9 @@ def _vhz_code() -> dict[str, str]:
     )
     i = {m.variable: k for k, m in enumerate(VHZ_MASK_PARAMS)}
     start = (
-        parameter_checks(VHZ_MASK_PARAMS) + "InductionMachineInvGammaPars par = {\n"
-        f"    P({i['n_p']}, 0), P({i['R_s']}, 0), P({i['R_R']}, 0), "
-        f"P({i['L_sgm']}, 0), P({i['L_M']}, 0)}};\n"
+        parameter_checks(VHZ_MASK_PARAMS) + "InductionMachinePars par = {\n"
+        f"    P({i['n_p']}, 0), P({i['R_s']}, 0), P({i['R_r']}, 0), "
+        f"P({i['L_ell']}, 0), P({i['L_s']}, 0)}};\n"
         "IMVHzControllerCfg cfg = im_vhz_controller_cfg(\n"
         f"    P({i['psi_s_nom']}, 0), P({i['i_s_max']}, 0));\n"
         + cfg_assignments(VHZ_MASK_PARAMS)

@@ -263,7 +263,7 @@ def init_script(
     """
     return (
         init_header(variables, comment)
-        + "% Machine model of the control system (InductionMachineInvGammaPars)\n"
+        + "% Machine model of the control system (InductionMachinePars)\n"
         + "".join(assign(f"par.{n}", values[n]) for n in PAR_FIELDS)
         + "% Flux-vector control (FluxVectorControllerCfg)\n"
         + "".join(assign(f"cfg.{n}", values[n]) for n in CFG_FIELDS)

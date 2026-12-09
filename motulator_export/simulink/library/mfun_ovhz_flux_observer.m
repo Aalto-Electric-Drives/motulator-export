@@ -9,9 +9,9 @@ function out_out = mfun_ovhz_flux_observer(meas_in, u_s_ab_in, u_s_zoh_ab_in, w_
 %   of which each MATLAB Function block has its own copy.
 persistent self
 if isempty(self)
-    % Machine model (InductionMachineInvGammaPars)
-    par = struct('n_p', p.par_n_p, 'R_s', p.par_R_s, 'R_R', p.par_R_R, ...
-        'L_sgm', p.par_L_sgm, 'L_M', p.par_L_M);
+    % Machine model (InductionMachinePars)
+    par = struct('n_p', p.par_n_p, 'R_s', p.par_R_s, 'R_r', p.par_R_r, ...
+        'L_ell', p.par_L_ell, 'L_s', p.par_L_s);
     self = im_flux_observer_init(par, true);
 end
 meas = im_vhz_measurements_unpack(meas_in);
@@ -100,9 +100,21 @@ Phi = exp_jx*exp_jx;
 Gamma = T_s*(sin(y)/y)*exp_jx;
 end
 
+function psi_s = im_psi_s(par, i_s, psi_r)
+%IM_PSI_S Stator flux linkage as a function of the stator current and the rotor flux
+%   (InductionMachinePars.psi_s).
+psi_s = par.L_s/(par.L_s + par.L_ell)*(psi_r + par.L_ell*i_s);
+end
+
+function psi_r = im_psi_r(par, i_s, psi_s)
+%IM_PSI_R Rotor flux linkage as a function of the stator current and the stator flux
+%   (InductionMachinePars.psi_r).
+psi_r = (1 + par.L_ell/par.L_s)*psi_s - par.L_ell*i_s;
+end
+
 function alpha = im_alpha(par)
-%IM_ALPHA Inverse rotor time constant (alpha of InductionMachineInvGammaPars).
-alpha = par.R_R/par.L_M;
+%IM_ALPHA Inverse rotor time constant R_r/(L_s + L_ell) of the Gamma model.
+alpha = par.R_r/(par.L_s + par.L_ell);
 end
 
 function self = im_flux_observer_init(par, sensorless)
@@ -141,20 +153,17 @@ rotation = exp(-1i*theta_c);
 i_s = rotation*i_s_ab;
 % Mechanical and electrical angular speeds of the rotor
 w_m = par.n_p*w_M;
-% Hybrid map of the current model at the measured current
-psi_s_cm = par.L_sgm*i_s + self.psi_r_pred;
-i_r_cm = self.psi_r_pred/par.L_M - i_s;
-% Use the current model alone during and immediately after an unknown voltage
+% Rotor flux predicted by the voltage model. The current model is used alone during
+% and immediately after an unknown voltage.
 u_s_known = ~isnan(real(u_s_ab));
-psi_s = self.psi_s;
-if (~u_s_known || ~self.u_s_known) && self.T_s_old > 0
-    psi_s = psi_s_cm;
+psi_r_vm = self.psi_r_pred;
+if (u_s_known && self.u_s_known) || self.T_s_old == 0
+    psi_r_vm = im_psi_r(par, i_s, self.psi_s);
 end
 self.u_s_known_next = u_s_known;
 % Difference between the rotor flux predictions of the current model and the
 % voltage model over the previous sampling period
-d_psi_r = psi_s_cm - psi_s;
-psi_r_vm = self.psi_r_pred - d_psi_r;
+d_psi_r = self.psi_r_pred - psi_r_vm;
 k_o1 = im_observer_gain(self, w_m);
 e_o = complex(0);
 if self.T_s_old > 0
@@ -170,20 +179,21 @@ if self.T_s_old > 0
     % part of the difference
     d_psi_r = d_psi_r - (k_o1*d_psi_r + k_o2*conj(d_psi_r));
 end
-% A rotor flux at the rounding-error level of the stator flux is zero, e.g., when the
-% magnetization starts at standstill
-if abs(self.psi_r_pred - d_psi_r) <= 1e-8*abs(psi_s_cm)
-    d_psi_r = self.psi_r_pred;
-end
 psi_r = self.psi_r_pred - d_psi_r;
-psi_s = psi_s_cm - d_psi_r;
-self.i_r = i_r_cm - d_psi_r/par.L_M;
-% Slip angular frequency from the torque dynamics: the ratio of the torque rates due
-% to the cage voltage u_c and due to the rotation of the rotor flux
-u_c = par.R_R*self.i_r;
-d_tau_r = real(psi_s*conj(psi_r));
-if d_tau_r > 0
-    w_r = imag(psi_s*conj(u_c))/d_tau_r;
+% A rotor flux at the rounding-error level of the flux of the leakage inductance is
+% zero, e.g., when the magnetization starts at standstill
+if abs(psi_r) <= 1e-8*abs(par.L_ell*i_s)
+    psi_r = complex(0);
+end
+psi_s = im_psi_s(par, i_s, psi_r);
+self.i_r = (psi_r - psi_s)/par.L_ell;
+% Slip angular frequency from the torque dynamics. The torque is proportional to
+% Im{psi_s*conj(psi_r)}. At a constant stator flux, the rotor flux rates -u_c (the
+% voltage across the cage) and j*w_r*psi_r change it equally.
+u_c = par.R_r*self.i_r;
+d = real(psi_s*conj(psi_r));
+if d > 0
+    w_r = imag(psi_s*conj(u_c))/d;
 else
     w_r = 0;
 end
@@ -192,8 +202,12 @@ w_s = w_m + w_r;
 if u_s_known
     u_s_zoh = rotation*u_s_ab;
 else
-    % Voltage of the current model at a constant stator current
-    u_s_zoh = par.R_s*i_s + 1i*w_s*psi_s - (u_c + 1i*w_r*psi_r);
+    % Voltage at which the stator flux follows the current model at a constant
+    % stator current, for the control laws (the flux estimate follows the current
+    % model while the voltage is unknown), from psi_s = gamma*(psi_r + L_ell*i_s)
+    d_psi_r_cm = -u_c - 1i*w_r*psi_r;
+    gamma = 1/(1 + par.L_ell/par.L_s);
+    u_s_zoh = par.R_s*i_s + 1i*w_s*psi_s + gamma*d_psi_r_cm;
 end
 % Torque estimate
 tau_M = 1.5*par.n_p*imag(i_s*conj(psi_s));
@@ -218,7 +232,7 @@ par = self.par;
 [Phi, Gamma] = hold_equivalent(T_s, out.w_c);
 self.psi_s = Phi*(out.psi_s + T_s*out.u_s_zoh) - Gamma*par.R_s*out.i_s;
 [Phi, Gamma] = hold_equivalent(T_s, out.w_c - out.w_m);
-self.psi_r_pred = Phi*out.psi_r - Gamma*par.R_R*self.i_r;
+self.psi_r_pred = Phi*out.psi_r - Gamma*par.R_r*self.i_r;
 self.theta_c = wrap(self.theta_c + T_s*out.w_c);
 self.T_s_old = T_s;
 self.u_s_known = self.u_s_known_next;

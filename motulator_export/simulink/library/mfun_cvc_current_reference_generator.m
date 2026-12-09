@@ -11,9 +11,9 @@ function [tau_M, i_s_out] = mfun_cvc_current_reference_generator(tau_M_ref, u_s_
 %   state with them is done at the next call.
 persistent self pending
 if isempty(self)
-    % Machine model (InductionMachineInvGammaPars)
-    par = struct('n_p', p.par_n_p, 'R_s', p.par_R_s, 'R_R', p.par_R_R, ...
-        'L_sgm', p.par_L_sgm, 'L_M', p.par_L_M);
+    % Machine model (InductionMachinePars)
+    par = struct('n_p', p.par_n_p, 'R_s', p.par_R_s, 'R_r', p.par_R_r, ...
+        'L_ell', p.par_L_ell, 'L_s', p.par_L_s);
     self = im_reference_gen_init(par, p.psi_s_nom, p.i_s_max, p.w_s_nom, p.k_u, p.k_fw);
     pending = false;
 end
@@ -66,30 +66,40 @@ function y = clip(value, min_value, max_value)
 y = max(min(value, max_value), min_value);
 end
 
+function op_par = im_inv_gamma_pars(par)
+%IM_INV_GAMMA_PARS Inverse-Gamma model parameters at the operating point
+%   (inv_gamma_pars), a struct with the fields n_p, R_s, R_R, L_sgm, and L_M.
+gamma = par.L_s/(par.L_s + par.L_ell);
+op_par = struct('n_p', par.n_p, 'R_s', par.R_s, 'R_R', gamma*gamma*par.R_r, ...
+    'L_sgm', gamma*par.L_ell, 'L_M', gamma*par.L_s);
+end
+
 function self = im_reference_gen_init(par, psi_s_nom, i_s_max, w_s_nom, k_u, k_fw)
 %IM_REFERENCE_GEN_INIT Current reference generator with field weakening
-%   (CurrentReferenceGenerator); k_fw = NaN means 2*R_R/(w_s_nom*L_sgm^2).
-i_sd_nom = psi_s_nom/(par.L_M + par.L_sgm);
+%   (CurrentReferenceGenerator), with the inverse-Gamma parameters op_par at the
+%   operating point; k_fw = NaN means 2*R_R/(w_s_nom*L_sgm^2) of op_par.
+op_par = im_inv_gamma_pars(par);
+i_sd_nom = psi_s_nom/par.L_s;
 if isnan(k_fw)
-    k_fw = 2*par.R_R/(w_s_nom*par.L_sgm*par.L_sgm);
+    k_fw = 2*op_par.R_R/(w_s_nom*(op_par.L_sgm*op_par.L_sgm));
 end
-self = struct('par', par, 'i_s_max', i_s_max, 'k_u', k_u, 'i_sd_nom', i_sd_nom, ...
-    'k_fw', k_fw, 'i_sd_ref', i_sd_nom);
+self = struct('op_par', op_par, 'i_s_max', i_s_max, 'k_u', k_u, ...
+    'i_sd_nom', i_sd_nom, 'k_fw', k_fw, 'i_sd_ref', i_sd_nom);
 end
 
 function [i_s_ref, tau_M_ref_lim] = im_reference_gen_compute_output(self, ...
     tau_M_ref, fbk)
 %IM_REFERENCE_GEN_COMPUTE_OUTPUT Current reference in the coordinates of the
 %   feedback signals and the limited torque reference.
-par = self.par;
+op_par = self.op_par;
 i_sd_ref = self.i_sd_ref;
 % Rotor flux of the inverse-Gamma model and its direction
-psi_R_vec = fbk.psi_s - par.L_sgm*fbk.i_s;
+psi_R_vec = fbk.psi_s - op_par.L_sgm*fbk.i_s;
 psi_r = abs(fbk.psi_r);
 if real(psi_R_vec*conj(fbk.psi_r)) > 0
     psi_R = abs(psi_R_vec);
     e_R = psi_R_vec/psi_R;
-    i_sq_ref = tau_M_ref/(1.5*par.n_p*psi_R);
+    i_sq_ref = tau_M_ref/(1.5*op_par.n_p*psi_R);
 else
     % The stator flux is still below the flux of the leakage inductance
     psi_R = 0;
@@ -103,12 +113,12 @@ end
 % Limits of the q component: the maximum current, with priority given to the d
 % component, and the breakdown torque
 i_sq_max_current = sqrt(self.i_s_max*self.i_s_max - i_sd_ref*i_sd_ref);
-i_sq_max_breakdown = max(psi_R/par.L_sgm + i_sd_ref, 0);
+i_sq_max_breakdown = max(psi_R/op_par.L_sgm + i_sd_ref, 0);
 i_sq_max = min(i_sq_max_current, i_sq_max_breakdown);
 i_sq_ref = clip(i_sq_ref, -i_sq_max, i_sq_max);
 i_s_ref = e_R*complex(i_sd_ref, i_sq_ref);
 % Limited torque (for the speed controller)
-tau_M_ref_lim = 1.5*par.n_p*psi_R*i_sq_ref;
+tau_M_ref_lim = 1.5*op_par.n_p*psi_R*i_sq_ref;
 end
 
 function self = im_reference_gen_update(self, T_s, u_s_ref, u_dc)
