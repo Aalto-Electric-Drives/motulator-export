@@ -62,7 +62,7 @@ The library `motulator_lib.plecs` has the blocks of the control systems (`CONTRO
 
 ## Agreement with *motulator*
 
-Maximum differences (PLECS − *motulator*) printed by the example scripts, with *motulator* 0.27.0 and PLECS 5.0 (2026-12-04). These cases give the same results with *motulator* 0.29.0.
+Maximum differences (PLECS − *motulator*) printed by the example scripts, with *motulator* 0.27.0 and PLECS 5.0 (2026-12-04), and the induction machine cases with *motulator* 0.30.0 (2026-12-09). The other cases give the same results with *motulator* 0.30.0.
 *motulator* uses the tolerances of 1e-9, and PLECS the variable-step Dormand–Prince solver with the relative tolerance of 1e-6 and the maximum step `T_s`.
 After a change in the writers or the C port, regenerate the models by running the scripts and check that the differences stay at this level.
 
@@ -76,11 +76,11 @@ After a change in the writers or the C port, regenerate the models by running th
 | `ipmsm_2kw_cvc.py --discrete`    | w_M 1.8e-5, tau_M 1.3e-5, i_s_ab 5.4e-6    | w_M 1.5e-5, tau_M 1.3e-5, tau_M_ref 1.3e-5, i_q_ref 5.1e-6   |
 | `ipmsm_2kw_vhz.py`               | w_M 2.1e-5, tau_M 1.1e-5, i_s_ab 1.0e-5    | w_c 6.6e-5, tau_M 1.1e-5, tau_M_ref 1.8e-6, psi_s 1.2e-8     |
 | `pmsyrm_6kw_gn_fvc.py`           | w_M 5.4e-5, tau_M 2.4e-4, i_s_ab 9.6e-5    |                                                              |
-| `im_2kw_cvc.py`                  | w_M 1.3e-5, tau_M 8.9e-6, i_s_ab 2.6e-6    | w_M 1.2e-5, tau_M 9.0e-6, tau_M_ref 9.2e-6, psi_r 3.5e-8     |
-| `im_2kw_cvc_discrete.py`         | w_M 0, tau_M 1.8e-6, i_s_ab 3.4e-6         | w_M 1.8e-4, tau_M 1.3e-6, tau_M_ref 1.8e-15, psi_r 4.1e-8    |
-| `im_2kw_fvc.py`                  | w_M 1.4e-6, tau_M 5.4e-6, i_s_ab 5.3e-6    | w_M 1.1e-5, tau_M 5.1e-6, tau_M_ref 8.1e-6, psi_s_ref 2.1e-8 |
-| `im_2kw_dead_time_cvc.py`        | w_M 0.73, tau_M 1.5, i_s_ab 0.92           | w_M 2.5, tau_M 1.8, tau_M_ref 2.0, psi_r 1.3e-2              |
-| `im_2kw_dead_time_cvc.py --tanh` | w_M 0.38, tau_M 1.0, i_s_ab 0.61           | w_M 2.0, tau_M 1.3, tau_M_ref 1.6, psi_r 8.3e-3              |
+| `im_2kw_cvc.py`                  | w_M 1.3e-5, tau_M 8.8e-6, i_s_ab 2.5e-6    | w_M 1.1e-5, tau_M 8.8e-6, tau_M_ref 9.0e-6, psi_r 3.9e-8     |
+| `im_2kw_cvc_discrete.py`         | w_M 0, tau_M 2.0e-6, i_s_ab 3.7e-6         | w_M 1.8e-4, tau_M 1.3e-6, tau_M_ref 1.8e-15, psi_r 5.3e-8    |
+| `im_2kw_fvc.py`                  | w_M 5.1e-5, tau_M 3.7e-5, i_s_ab 4.0e-5    | w_M 4.7e-5, tau_M 3.6e-5, tau_M_ref 3.8e-5, psi_s_ref 5.8e-8 |
+| `im_2kw_dead_time_cvc.py`        | w_M 0.73, tau_M 1.5, i_s_ab 0.92           | w_M 2.5, tau_M 1.8, tau_M_ref 2.0, psi_r 1.4e-2              |
+| `im_2kw_dead_time_cvc.py --tanh` | w_M 0.38, tau_M 1.0, i_s_ab 0.63           | w_M 2.0, tau_M 1.3, tau_M_ref 1.6, psi_r 9.7e-3              |
 | `im_2kw_vhz.py`                  | w_M 1.9e-6, tau_M 5.4e-6, i_s_ab 2.2e-6    | w_s 6.6e-6, tau_M 5.7e-6, tau_M_ref 2.0e-7, psi_s 1.8e-8     |
 | `im_2kw_vhz.py --open-loop`      | w_M 2.5e-5, tau_M 2.8e-5, i_s_ab 1.0e-5    | w_s 0, u_s_ref 0, i_sd 3.7e-6, i_sq 9.5e-6                   |
 | `gfl_10kva_lcl.py`               | i_c_ab 3.1e-6, i_g_ab 2.1e-6, i_c_a 3.1e-6 | p_g 1.3e-3, q_g 7.4e-4, u_g 0, w_g 1.5e-12                   |
@@ -88,6 +88,7 @@ After a change in the writers or the C port, regenerate the models by running th
 
 The differences are in SI units; relative to the signal magnitudes, they are about 1e-6 or below (e.g., 1e-3 W of 10 kW).
 In `pmsyrm_6kw_gn_fvc.py`, the differences are larger (3.0e-6 of the maximum torque and 3.6e-6 of the maximum current); they decrease with the tolerances of *motulator* (w_M 5.4e-6, tau_M 3.8e-5, and i_s_ab 1.3e-5 with 1e-10).
+In `im_2kw_fvc.py`, the differences arise at the load torque step, which falls on a sampling instant: *motulator* starts a solver step there with the load torque before the step (a `StepSignal` switches after its time), which the error estimate of the solver hardly detects.
 In `ipmsm_2kw_fvc.py --diode`, the diode bridge, supplied through the AC chokes, agrees at the level of the drive with a stiff DC bus (*motulator* locates the transitions of the diode states as events).
 In `ipmsm_2kw_fvc.py --blocked`, the differences of the speed and the references are at the level of the drive without the gate blocking, which verifies the standby of the control system, the flying start after the release, and the blocked converter, whose diodes conduct the decaying currents.
 The differences of the current and the torque are larger, at the level of the tolerance of 1e-4 A of the transitions of the diode states in *motulator*: a diode turns off when its current has reversed by the tolerance, whereas the ideal diodes of PLECS turn off at zero current.

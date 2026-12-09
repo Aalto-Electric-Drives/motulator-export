@@ -95,7 +95,7 @@ The synchronous machine with a GradNet current map is a MATLAB Function block to
 
 ## Agreement with *motulator*
 
-Maximum differences (Simulink − *motulator*) printed by the comparison scripts, with *motulator* 0.27.0 and MATLAB R2026b with gcc 14.2 on Linux (2026-12-04), at the level of the PLECS models (cf. [the PLECS export](../plecs/README.md#agreement-with-motulator)). These cases give the same results with *motulator* 0.29.0.
+Maximum differences (Simulink − *motulator*) printed by the comparison scripts, with *motulator* 0.27.0 and MATLAB R2026b with gcc 14.2 on Linux (2026-12-04), and the induction machine cases with *motulator* 0.30.0 (2026-12-09), at the level of the PLECS models (cf. [the PLECS export](../plecs/README.md#agreement-with-motulator)). The other cases give the same results with *motulator* 0.30.0.
 
 | Script                                 | System model                               | Control system                                               |
 | -------------------------------------- | ------------------------------------------ | ------------------------------------------------------------ |
@@ -103,9 +103,9 @@ Maximum differences (Simulink − *motulator*) printed by the comparison scripts
 | `ipmsm_2kw_cvc_simulink.py`            | w_M 1.8e-5, tau_M 1.3e-5, i_s_ab 5.3e-6    | w_M 1.5e-5, tau_M 1.3e-5, tau_M_ref 1.3e-5, i_q_ref 5.0e-6   |
 | `ipmsm_2kw_cvc_simulink.py --discrete` | w_M 1.8e-5, tau_M 1.3e-5, i_s_ab 5.4e-6    | w_M 1.5e-5, tau_M 1.3e-5, tau_M_ref 1.3e-5, i_q_ref 5.1e-6   |
 | `ipmsm_2kw_vhz_simulink.py`            | w_M 2.1e-5, tau_M 1.1e-5, i_s_ab 1.0e-5    | w_c 6.6e-5, tau_M 1.1e-5, tau_M_ref 1.8e-6, psi_s 1.2e-8     |
-| `im_2kw_cvc_simulink.py`               | w_M 1.3e-5, tau_M 8.9e-6, i_s_ab 2.6e-6    | w_M 1.2e-5, tau_M 9.0e-6, tau_M_ref 9.2e-6, psi_r 3.5e-8     |
-| `im_2kw_cvc_discrete_simulink.py`      | w_M 0, tau_M 1.8e-6, i_s_ab 3.4e-6         | w_M 1.8e-4, tau_M 1.3e-6, tau_M_ref 1.8e-15, psi_r 4.1e-8    |
-| `im_2kw_fvc_simulink.py`               | w_M 1.4e-6, tau_M 5.4e-6, i_s_ab 5.3e-6    | w_M 1.1e-5, tau_M 5.1e-6, tau_M_ref 8.1e-6, psi_s_ref 2.1e-8 |
+| `im_2kw_cvc_simulink.py`               | w_M 1.3e-5, tau_M 8.8e-6, i_s_ab 2.5e-6    | w_M 1.1e-5, tau_M 8.8e-6, tau_M_ref 9.0e-6, psi_r 3.9e-8     |
+| `im_2kw_cvc_discrete_simulink.py`      | w_M 0, tau_M 2.0e-6, i_s_ab 3.7e-6         | w_M 1.8e-4, tau_M 1.3e-6, tau_M_ref 1.8e-15, psi_r 5.3e-8    |
+| `im_2kw_fvc_simulink.py`               | w_M 5.1e-5, tau_M 3.7e-5, i_s_ab 4.0e-5    | w_M 4.7e-5, tau_M 3.6e-5, tau_M_ref 3.8e-5, psi_s_ref 5.8e-8 |
 | `im_2kw_vhz_simulink.py`               | w_M 1.9e-6, tau_M 5.4e-6, i_s_ab 2.2e-6    | w_s 6.6e-6, tau_M 5.7e-6, tau_M_ref 2.0e-7, psi_s 1.8e-8     |
 | `im_2kw_vhz_simulink.py --open-loop`   | w_M 2.5e-5, tau_M 2.8e-5, i_s_ab 1.0e-5    | w_s 0, u_s_ref 0, i_sd 3.7e-6, i_sq 9.5e-6                   |
 | `pmsyrm_6kw_gn_fvc_simulink.py`        | w_M 5.4e-5, tau_M 2.4e-4, i_s_ab 9.6e-5    |                                                              |
@@ -113,7 +113,7 @@ Maximum differences (Simulink − *motulator*) printed by the comparison scripts
 | `gfm_13kva_do_simulink.py`             | i_c_ab 1.2e-6, i_c_a 1.2e-6                | p_g 4.9e-4, q_g 4.0e-4, v_c 3.0e-6, theta_c 1.8e-8           |
 
 In these comparisons, the MATLAB Function blocks (`--matlab`) changed the maximum differences by less than 0.2 %.
-In `pmsyrm_6kw_gn_fvc_simulink.py`, the differences are larger, as in the PLECS model.
+In `pmsyrm_6kw_gn_fvc_simulink.py` and `im_2kw_fvc_simulink.py`, the differences are larger, as in the PLECS models.
 
 ## Run times
 
