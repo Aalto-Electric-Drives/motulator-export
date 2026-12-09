@@ -5,10 +5,33 @@
 
 #include "im_current_vector.h"
 
-/* Inverse rotor time constant (alpha of InductionMachineInvGammaPars) */
-static double im_alpha(const InductionMachineInvGammaPars *par)
+/* Machine model ------------------------------------------------------------- */
+
+static double complex im_psi_s(const InductionMachinePars *par, double complex i_s,
+                               double complex psi_r)
 {
-    return par->R_R / par->L_M;
+    return par->L_s / (par->L_s + par->L_ell) * (psi_r + par->L_ell * i_s);
+}
+
+static double complex im_psi_r(const InductionMachinePars *par, double complex i_s,
+                               double complex psi_s)
+{
+    return (1.0 + par->L_ell / par->L_s) * psi_s - par->L_ell * i_s;
+}
+
+static InductionMachineInvGammaPars im_inv_gamma_pars(const InductionMachinePars *par)
+{
+    double gamma = par->L_s / (par->L_s + par->L_ell);
+    InductionMachineInvGammaPars op_par = {par->n_p, par->R_s,
+                                           gamma * gamma * par->R_r,
+                                           gamma * par->L_ell, gamma * par->L_s};
+    return op_par;
+}
+
+/* Inverse rotor time constant R_r/(L_s + L_ell) of the Γ model */
+static double im_alpha(const InductionMachinePars *par)
+{
+    return par->R_r / (par->L_s + par->L_ell);
 }
 
 /* Configuration ------------------------------------------------------------ */
@@ -34,8 +57,8 @@ static IMCurrentVectorControllerCfg im_current_vector_controller_cfg(double psi_
 
 /* IMFluxObserver ----------------------------------------------------------- */
 
-static void im_flux_observer_init(IMFluxObserver *self,
-                                  InductionMachineInvGammaPars par, int sensorless)
+static void im_flux_observer_init(IMFluxObserver *self, InductionMachinePars par,
+                                  int sensorless)
 {
     self->par = par;
     self->sensorless = sensorless;
@@ -69,7 +92,7 @@ static void im_flux_observer_compute_output(IMFluxObserver *self,
 {
     /* The weight h of the external speed error signal eps_ext selects between the
      * sensorless (h = 0) and sensored (h = 1) modes */
-    const InductionMachineInvGammaPars *par = &self->par;
+    const InductionMachinePars *par = &self->par;
     double complex rotation = cexp(-I * self->theta_c);
     out->i_s = rotation * i_s_ab;
     out->u_s = 0.0; /* Set by the control system (DriveControlSystem.get_feedback) */
@@ -80,21 +103,18 @@ static void im_flux_observer_compute_output(IMFluxObserver *self,
     out->R_s = par->R_s;
     out->e_o = 0.0;
 
-    /* Hybrid map of the current model at the measured current */
-    double complex psi_s_cm = par->L_sgm * out->i_s + self->psi_r_pred;
-    double complex i_r_cm = self->psi_r_pred / par->L_M - out->i_s;
-    /* Use the current model alone during and immediately after an unknown voltage */
+    /* Rotor flux predicted by the voltage model. The current model is used alone
+     * during and immediately after an unknown voltage. */
     int u_s_known = !isnan(creal(u_s_ab));
-    double complex psi_s = self->psi_s;
-    if ((!u_s_known || !self->u_s_known) && self->T_s_old > 0.0) {
-        psi_s = psi_s_cm;
+    double complex psi_r = self->psi_r_pred;
+    if ((u_s_known && self->u_s_known) || self->T_s_old == 0.0) {
+        psi_r = im_psi_r(par, out->i_s, self->psi_s);
     }
     self->u_s_known_next = u_s_known;
 
     /* Difference between the rotor flux predictions of the current model and the
      * voltage model over the previous sampling period */
-    double complex d_psi_r = psi_s_cm - psi_s;
-    double complex psi_r = self->psi_r_pred - d_psi_r; /* Voltage-model prediction */
+    double complex d_psi_r = self->psi_r_pred - psi_r;
     double complex k_o1 = im_observer_gain(self, out->w_m);
     if (self->T_s_old > 0.0) {
         out->e_o = d_psi_r / self->T_s_old;
@@ -105,28 +125,34 @@ static void im_flux_observer_compute_output(IMFluxObserver *self,
          * uncorrected part of the difference */
         d_psi_r -= k_o1 * d_psi_r + k_o2 * conj(d_psi_r);
     }
-    /* A rotor flux at the rounding-error level of the stator flux is zero, e.g., when
-     * the magnetization starts at standstill */
-    if (cabs(self->psi_r_pred - d_psi_r) <= 1e-8 * cabs(psi_s_cm)) {
-        d_psi_r = self->psi_r_pred;
-    }
     out->psi_r = self->psi_r_pred - d_psi_r;
-    out->psi_s = psi_s_cm - d_psi_r;
-    self->i_r = i_r_cm - d_psi_r / par->L_M;
+    /* A rotor flux at the rounding-error level of the flux of the leakage inductance
+     * is zero, e.g., when the magnetization starts at standstill */
+    if (cabs(out->psi_r) <= 1e-8 * cabs(par->L_ell * out->i_s)) {
+        out->psi_r = 0.0;
+    }
+    out->psi_s = im_psi_s(par, out->i_s, out->psi_r);
+    self->i_r = (out->psi_r - out->psi_s) / par->L_ell;
 
-    /* Slip angular frequency from the torque dynamics: the ratio of the torque rates
-     * due to the cage voltage u_c and due to the rotation of the rotor flux */
-    double complex u_c = par->R_R * self->i_r;
-    double d_tau_r = creal(out->psi_s * conj(out->psi_r));
-    out->w_r = (d_tau_r > 0.0) ? cimag(out->psi_s * conj(u_c)) / d_tau_r : 0.0;
+    /* Slip angular frequency from the torque dynamics. The torque is proportional to
+     * Im{psi_s*conj(psi_r)}. At a constant stator flux, the rotor flux rates -u_c
+     * (the voltage across the cage) and j*w_r*psi_r change it equally. */
+    double complex u_c = par->R_r * self->i_r;
+    double d = creal(out->psi_s * conj(out->psi_r));
+    out->w_r = (d > 0.0) ? cimag(out->psi_s * conj(u_c)) / d : 0.0;
     out->w_c = out->w_s = out->w_m + out->w_r;
 
     if (u_s_known) {
         out->u_s_zoh = rotation * u_s_ab;
     } else {
-        /* Voltage of the current model at a constant stator current */
-        double complex d_psi_s = u_c + I * out->w_r * out->psi_r;
-        out->u_s_zoh = out->R_s * out->i_s + I * out->w_c * out->psi_s - d_psi_s;
+        /* Voltage at which the stator flux follows the current model at a constant
+         * stator current, for the control laws (the flux estimate follows the current
+         * model while the voltage is unknown), from psi_s = gamma*(psi_r +
+         * L_ell*i_s) */
+        double complex d_psi_r_cm = -u_c - I * out->w_r * out->psi_r;
+        double gamma = 1.0 / (1.0 + par->L_ell / par->L_s);
+        out->u_s_zoh =
+            out->R_s * out->i_s + I * out->w_c * out->psi_s + gamma * d_psi_r_cm;
     }
 
     out->tau_M = 1.5 * par->n_p * cimag(out->i_s * conj(out->psi_s));
@@ -138,13 +164,13 @@ static void im_flux_observer_compute_output(IMFluxObserver *self,
 static void im_flux_observer_update(IMFluxObserver *self, double T_s,
                                     const IMObserverOutputs *out)
 {
-    const InductionMachineInvGammaPars *par = &self->par;
+    const InductionMachinePars *par = &self->par;
     /* Predict both fluxes to the next sampling instant */
     double complex Phi, Gamma;
     hold_equivalent(T_s, out->w_c, &Phi, &Gamma);
     self->psi_s = Phi * (out->psi_s + T_s * out->u_s_zoh) - Gamma * par->R_s * out->i_s;
     hold_equivalent(T_s, out->w_c - out->w_m, &Phi, &Gamma);
-    self->psi_r_pred = Phi * out->psi_r - Gamma * par->R_R * self->i_r;
+    self->psi_r_pred = Phi * out->psi_r - Gamma * par->R_r * self->i_r;
     self->theta_c = wrap(self->theta_c + T_s * out->w_c);
     self->T_s_old = T_s;
     self->u_s_known = self->u_s_known_next;
@@ -153,7 +179,7 @@ static void im_flux_observer_update(IMFluxObserver *self, double T_s,
 /* IMSpeedFluxObserver ------------------------------------------------------ */
 
 static void im_speed_flux_observer_init(IMSpeedFluxObserver *self,
-                                        InductionMachineInvGammaPars par,
+                                        InductionMachinePars par,
                                         double alpha_o, double T_s, int sensorless,
                                         double J)
 {
@@ -194,7 +220,7 @@ static void im_speed_flux_observer_update(IMSpeedFluxObserver *self, double T_s,
 /* Speed and flux observer with the defaults of create_speed_flux_observer: alpha_o
  * NAN for None, and J NAN (or zero) for None */
 static void im_create_speed_flux_observer(IMSpeedFluxObserver *self,
-                                          InductionMachineInvGammaPars par,
+                                          InductionMachinePars par,
                                           double alpha_o, double T_s, int sensorless,
                                           double J)
 {
@@ -210,34 +236,35 @@ static void im_create_speed_flux_observer(IMSpeedFluxObserver *self,
 /* IMCurrentReferenceGenerator ---------------------------------------------- */
 
 static void im_reference_gen_init(IMCurrentReferenceGenerator *self,
-                                  InductionMachineInvGammaPars par, double psi_s_nom,
+                                  InductionMachinePars par, double psi_s_nom,
                                   double i_s_max, double w_s_nom, double k_u,
                                   double k_fw)
 {
-    self->par = par;
+    InductionMachineInvGammaPars op_par = im_inv_gamma_pars(&par);
+    self->op_par = op_par;
     self->i_s_max = i_s_max;
     self->k_u = k_u;
-    self->i_sd_nom = psi_s_nom / (par.L_M + par.L_sgm);
+    self->i_sd_nom = psi_s_nom / par.L_s;
     if (isnan(k_fw)) {
-        k_fw = 2.0 * par.R_R / (w_s_nom * par.L_sgm * par.L_sgm);
+        k_fw = 2.0 * op_par.R_R / (w_s_nom * (op_par.L_sgm * op_par.L_sgm));
     }
     self->k_fw = k_fw;
     self->i_sd_ref = self->i_sd_nom;
 }
 
 /* Current reference in the coordinates of the feedback signals and the limited
- * torque reference */
+ * torque reference, with the inverse-Γ parameters at the operating point */
 static void im_reference_gen_compute_output(const IMCurrentReferenceGenerator *self,
                                             double tau_M_ref,
                                             const IMObserverOutputs *fbk,
                                             double complex *i_s_ref,
                                             double *tau_M_ref_lim)
 {
-    const InductionMachineInvGammaPars *par = &self->par;
+    const InductionMachineInvGammaPars *op_par = &self->op_par;
     double i_sd_ref = self->i_sd_ref;
 
     /* Rotor flux of the inverse-Γ model and its direction */
-    double complex psi_R_vec = fbk->psi_s - par->L_sgm * fbk->i_s;
+    double complex psi_R_vec = fbk->psi_s - op_par->L_sgm * fbk->i_s;
     double psi_r = cabs(fbk->psi_r);
     double psi_R;
     double complex e_R;
@@ -253,14 +280,14 @@ static void im_reference_gen_compute_output(const IMCurrentReferenceGenerator *s
     /* Limits of the q component: the maximum current, with priority given to the d
      * component, and the breakdown torque */
     double i_sq_max_current = sqrt(self->i_s_max * self->i_s_max - i_sd_ref * i_sd_ref);
-    double i_sq_max_breakdown = fmax(psi_R / par->L_sgm + i_sd_ref, 0.0);
+    double i_sq_max_breakdown = fmax(psi_R / op_par->L_sgm + i_sd_ref, 0.0);
     double i_sq_max = fmin(i_sq_max_current, i_sq_max_breakdown);
-    double i_sq_ref = (psi_R > 0.0) ? tau_M_ref / (1.5 * par->n_p * psi_R) : 0.0;
+    double i_sq_ref = (psi_R > 0.0) ? tau_M_ref / (1.5 * op_par->n_p * psi_R) : 0.0;
     i_sq_ref = clip(i_sq_ref, -i_sq_max, i_sq_max);
     *i_s_ref = e_R * (i_sd_ref + I * i_sq_ref);
 
     /* Limited torque (for the speed controller) */
-    *tau_M_ref_lim = 1.5 * par->n_p * psi_R * i_sq_ref;
+    *tau_M_ref_lim = 1.5 * op_par->n_p * psi_R * i_sq_ref;
 }
 
 static void im_reference_gen_update(IMCurrentReferenceGenerator *self, double T_s,
@@ -275,11 +302,10 @@ static void im_reference_gen_update(IMCurrentReferenceGenerator *self, double T_
 /* IMCurrentController ------------------------------------------------------ */
 
 static void im_current_ctrl_init(IMCurrentController *self,
-                                 const InductionMachineInvGammaPars *par,
-                                 double alpha_c, double alpha_i, int discrete,
-                                 double T_s)
+                                 const InductionMachinePars *par, double alpha_c,
+                                 double alpha_i, int discrete, double T_s)
 {
-    self->L_sgm = par->L_sgm;
+    self->par = *par;
     self->discrete = discrete;
     complex_pi_init(&self->pi, alpha_c + alpha_i, alpha_c * alpha_i, alpha_c);
     discrete_complex_init(&self->dc, alpha_c, T_s);
@@ -287,11 +313,13 @@ static void im_current_ctrl_init(IMCurrentController *self,
 
 static double complex im_current_ctrl_compute_output(IMCurrentController *self,
                                                      double complex i_ref,
-                                                     double complex i)
+                                                     const IMObserverOutputs *fbk)
 {
-    /* The currents mapped to the leakage flux linkages */
-    double complex psi_ref = self->L_sgm * i_ref;
-    double complex psi = self->L_sgm * i;
+    /* The currents mapped at the rotor flux estimate to the stator flux linkages
+     * relative to that at zero current */
+    double complex psi_0 = im_psi_s(&self->par, 0.0, fbk->psi_r);
+    double complex psi_ref = im_psi_s(&self->par, i_ref, fbk->psi_r) - psi_0;
+    double complex psi = fbk->psi_s - psi_0;
     if (self->discrete) {
         return discrete_complex_compute_output(&self->dc, psi_ref, psi);
     }
@@ -311,7 +339,7 @@ static void im_current_ctrl_update(IMCurrentController *self, double T_s,
 /* IMCurrentVectorController ------------------------------------------------ */
 
 static void im_current_vector_ctrl_init(IMCurrentVectorController *self,
-                                        InductionMachineInvGammaPars par,
+                                        InductionMachinePars par,
                                         const IMCurrentVectorControllerCfg *cfg)
 {
     /* Resolve the default, as in CurrentVectorController.__init__ */
@@ -334,7 +362,7 @@ static void im_current_vector_ctrl_compute_output(IMCurrentVectorController *sel
     ref->T_s = self->T_s;
     im_reference_gen_compute_output(&self->reference_gen, tau_M_ref, fbk, &ref->i_s,
                                     &ref->tau_M);
-    ref->u_s = im_current_ctrl_compute_output(&self->current_ctrl, ref->i_s, fbk->i_s);
+    ref->u_s = im_current_ctrl_compute_output(&self->current_ctrl, ref->i_s, fbk);
 }
 
 static void im_current_vector_ctrl_update(IMCurrentVectorController *self,
@@ -408,7 +436,7 @@ static double complex im_vector_control_modulate(PWM *pwm, double k_comp,
 /* IMVectorControlSystem ---------------------------------------------------- */
 
 static void im_vector_control_system_init(IMVectorControlSystem *self,
-                                          InductionMachineInvGammaPars par,
+                                          InductionMachinePars par,
                                           const IMCurrentVectorControllerCfg *cfg,
                                           PIController speed_ctrl)
 {

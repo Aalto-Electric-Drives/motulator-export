@@ -126,20 +126,20 @@ static void mdlStart(SimStruct *S)
         return;
     }
     if (PDIM(5) != 1) {
-        SetErrorMessage("par_R_R must be a scalar.");
+        SetErrorMessage("par_R_r must be a scalar.");
         return;
     }
     if (PDIM(6) != 1) {
-        SetErrorMessage("par_L_sgm must be a scalar.");
+        SetErrorMessage("par_L_ell must be a scalar.");
         return;
     }
     if (PDIM(7) != 1) {
-        SetErrorMessage("par_L_M must be a scalar.");
+        SetErrorMessage("par_L_s must be a scalar.");
         return;
     }
-    /* Machine model (InductionMachineInvGammaPars) */
-    InductionMachineInvGammaPars par = {P(3, 0), P(4, 0), P(5, 0),
-                                        P(6, 0), P(7, 0)};
+    /* Machine model (InductionMachinePars) */
+    InductionMachinePars par = {P(3, 0), P(4, 0), P(5, 0),
+                                P(6, 0), P(7, 0)};
     im_flux_observer_init(&self, par, (int)P(0, 0));
     T_s = P(2, 0);
     h = P(1, 0);

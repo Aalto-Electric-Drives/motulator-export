@@ -9,9 +9,9 @@ function ref = mfun_imfvc_reference_generator(u_dc, tau_M_ref, fbk_in, p)
 %   of which each MATLAB Function block has its own copy.
 persistent self
 if isempty(self)
-    % Machine model (InductionMachineInvGammaPars)
-    par = struct('n_p', p.par_n_p, 'R_s', p.par_R_s, 'R_R', p.par_R_R, ...
-        'L_sgm', p.par_L_sgm, 'L_M', p.par_L_M);
+    % Machine model (InductionMachinePars)
+    par = struct('n_p', p.par_n_p, 'R_s', p.par_R_s, 'R_r', p.par_R_r, ...
+        'L_ell', p.par_L_ell, 'L_s', p.par_L_s);
     self = im_flux_reference_gen_init(par, p.psi_s_nom, p.i_s_max, p.tau_M_max, ...
         p.k_u, p.k_b);
 end
@@ -43,6 +43,14 @@ s = struct( ...
     'R_s', u(22));
 end
 
+function op_par = im_inv_gamma_pars(par)
+%IM_INV_GAMMA_PARS Inverse-Gamma model parameters at the operating point
+%   (inv_gamma_pars), a struct with the fields n_p, R_s, R_R, L_sgm, and L_M.
+gamma = par.L_s/(par.L_s + par.L_ell);
+op_par = struct('n_p', par.n_p, 'R_s', par.R_s, 'R_R', gamma*gamma*par.R_r, ...
+    'L_sgm', gamma*par.L_ell, 'L_M', gamma*par.L_s);
+end
+
 function y = py_min(a, b)
 %PY_MIN Minimum as the built-in min of Python: the first argument unless the second
 %   one is smaller, so that a NaN argument is skipped unless it is the first one.
@@ -65,9 +73,10 @@ end
 function self = im_flux_reference_gen_init(par, psi_s_nom, i_s_max, tau_M_max, k_u, ...
     k_b)
 %IM_FLUX_REFERENCE_GEN_INIT Reference generator with field weakening and torque
-%   limits (ReferenceGenerator).
-self = struct('par', par, 'psi_s_nom', psi_s_nom, 'i_s_max', i_s_max, ...
-    'tau_M_max', tau_M_max, 'k_u', k_u, 'k_b', k_b);
+%   limits (ReferenceGenerator), with the inverse-Gamma parameters op_par at the
+%   operating point.
+self = struct('op_par', im_inv_gamma_pars(par), 'psi_s_nom', psi_s_nom, ...
+    'i_s_max', i_s_max, 'tau_M_max', tau_M_max, 'k_u', k_u, 'k_b', k_b);
 end
 
 function [psi_s_ref, tau_M_ref] = im_reference_gen_flux_and_torque(self, tau_M_ref, ...
@@ -75,9 +84,9 @@ function [psi_s_ref, tau_M_ref] = im_reference_gen_flux_and_torque(self, tau_M_r
 %IM_REFERENCE_GEN_FLUX_AND_TORQUE Stator flux reference and limited torque
 %   reference, with the rotor flux magnitude psi_R = abs(psi_s - L_sgm*i_s) of the
 %   estimates.
-par = self.par;
+op_par = self.op_par;
 % Rotor flux magnitude of the inverse-Gamma model
-psi_R = abs(fbk.psi_s - par.L_sgm*fbk.i_s);
+psi_R = abs(fbk.psi_s - op_par.L_sgm*fbk.i_s);
 % Field weakening
 u_s_max = self.k_u*u_dc/sqrt(3);
 if fbk.w_s ~= 0
@@ -86,23 +95,23 @@ else
     psi_s_max = Inf;
 end
 % Current limit
-psi_s_cl = par.L_sgm*self.i_s_max + psi_R;
+psi_s_cl = op_par.L_sgm*self.i_s_max + psi_R;
 % Stator flux reference
 psi = py_min(py_min(psi_s_max, self.psi_s_nom), psi_s_cl);
 % Torque reference limiting
 % Breakdown torque limit
-k = self.k_b*par.L_M/(par.L_M + par.L_sgm);
-tau_b = 0.75*par.n_p*k*(psi*psi)/par.L_sgm;
+k = self.k_b*op_par.L_M/(op_par.L_M + op_par.L_sgm);
+tau_b = 0.75*op_par.n_p*k*(psi*psi)/op_par.L_sgm;
 % Current limit: the stator flux on the circle psi stays within the circle
 % L_sgm*i_s_max around the rotor flux, which gives the maximum q-component of the
 % stator flux in rotor flux coordinates
 tau_M_cl = 0;
 if psi_R > 0
-    psi_cl = par.L_sgm*self.i_s_max;
+    psi_cl = op_par.L_sgm*self.i_s_max;
     psi_sd = (psi*psi + psi_R*psi_R - psi_cl*psi_cl)/(2*psi_R);
     psi_sd = py_max(psi_sd, 0);
     psi_sq = sqrt(py_max(psi*psi - psi_sd*psi_sd, 0));
-    tau_M_cl = 1.5*par.n_p*psi_R*psi_sq/par.L_sgm;
+    tau_M_cl = 1.5*op_par.n_p*psi_R*psi_sq/op_par.L_sgm;
 end
 % Limited torque reference
 tau = py_min(py_min(py_min(abs(tau_M_ref), self.tau_M_max), tau_b), tau_M_cl);

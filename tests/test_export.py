@@ -534,6 +534,29 @@ def test_unsupported_induction_machine(tmp_path: Path, case: str) -> None:
         native.Simulation(drive, ctrl)
 
 
+@pytest.mark.parametrize("case", ["L_s", "cage"])
+def test_unsupported_control_parameters(tmp_path: Path, case: str) -> None:
+    """The induction machine controllers are supported only with constant Γ-model
+    parameters (`gamma_pars`), not with a stator inductance depending on the flux
+    linkage or with the rotor resistance given as a cage impedance."""
+    mdl, ctrl = _drive(sm=False)
+    par: Any = gamma_pars(cast(model.InductionMachineInvGammaPars, mdl.machine.par))
+    if case == "L_s":
+        L_s = par.L_s
+        par.L_s = lambda psi_s: L_s
+        match = "stator inductance"
+    else:
+        par.R_r = model.CageImpedance([par.R_r])
+        match = "rotor resistance"
+    ctrl.inner_ctrl = im_control.CurrentVectorController(par, ctrl.inner_ctrl.cfg)
+    for tool, path in TOOLS:
+        with pytest.raises(NotImplementedError, match=match):
+            tool.write_model(tmp_path / path, mdl, ctrl, T_STOP)
+    assert not list(tmp_path.iterdir())  # Nothing is written
+    with pytest.raises(NotImplementedError, match=match):
+        native.Simulation(mdl, ctrl)
+
+
 def test_open_loop_vhz_curve(tmp_path: Path) -> None:
     """
     Open-loop V/Hz control is exported with any speed reference, also zero, and only
@@ -605,7 +628,7 @@ def test_rotor_resistance_of_cage(tmp_path: Path, gamma: bool) -> None:
     name = "R_r" if gamma else "R_R"
     assert f"{name}={_value(float(machine.cage.R[0]))}," in text
     # The control system has its own parameters
-    assert "est_par = InductionMachineInvGammaPars(" in text
+    assert "est_par = InductionMachinePars(" in text
 
 
 @pytest.mark.parametrize("case", ["sm_flux", "mechanics_speed", "lcl_voltage"])

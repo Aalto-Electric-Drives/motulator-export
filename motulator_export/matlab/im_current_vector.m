@@ -4,17 +4,39 @@
 % (mfun_*.m) by motulator_export.simulink.
 %
 % Python counterparts:
-%   motulator/drive/utils/_parameters.py        InductionMachineInvGammaPars
+%   motulator/drive/utils/_parameters.py        InductionMachinePars,
+%                                               InductionMachineInvGammaPars,
+%                                               inv_gamma_pars
 %   motulator/drive/control/_im_observers.py    FluxObserver
 %   motulator/drive/control/_im_current_vector.py  CurrentReferenceGenerator,
 %                                               CurrentVectorController
 %
-% The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M
-% (InductionMachineInvGammaPars).
+% The machine model par is a struct with the fields n_p, R_s, R_r, L_ell, and L_s of
+% the constant Gamma-model parameters (InductionMachinePars).
+
+function psi_s = im_psi_s(par, i_s, psi_r)
+%IM_PSI_S Stator flux linkage as a function of the stator current and the rotor flux
+%   (InductionMachinePars.psi_s).
+psi_s = par.L_s/(par.L_s + par.L_ell)*(psi_r + par.L_ell*i_s);
+end
+
+function psi_r = im_psi_r(par, i_s, psi_s)
+%IM_PSI_R Rotor flux linkage as a function of the stator current and the stator flux
+%   (InductionMachinePars.psi_r).
+psi_r = (1 + par.L_ell/par.L_s)*psi_s - par.L_ell*i_s;
+end
+
+function op_par = im_inv_gamma_pars(par)
+%IM_INV_GAMMA_PARS Inverse-Gamma model parameters at the operating point
+%   (inv_gamma_pars), a struct with the fields n_p, R_s, R_R, L_sgm, and L_M.
+gamma = par.L_s/(par.L_s + par.L_ell);
+op_par = struct('n_p', par.n_p, 'R_s', par.R_s, 'R_R', gamma*gamma*par.R_r, ...
+    'L_sgm', gamma*par.L_ell, 'L_M', gamma*par.L_s);
+end
 
 function alpha = im_alpha(par)
-%IM_ALPHA Inverse rotor time constant (alpha of InductionMachineInvGammaPars).
-alpha = par.R_R/par.L_M;
+%IM_ALPHA Inverse rotor time constant R_r/(L_s + L_ell) of the Gamma model.
+alpha = par.R_r/(par.L_s + par.L_ell);
 end
 
 function self = im_flux_observer_init(par, sensorless)
@@ -53,20 +75,17 @@ rotation = exp(-1i*theta_c);
 i_s = rotation*i_s_ab;
 % Mechanical and electrical angular speeds of the rotor
 w_m = par.n_p*w_M;
-% Hybrid map of the current model at the measured current
-psi_s_cm = par.L_sgm*i_s + self.psi_r_pred;
-i_r_cm = self.psi_r_pred/par.L_M - i_s;
-% Use the current model alone during and immediately after an unknown voltage
+% Rotor flux predicted by the voltage model. The current model is used alone during
+% and immediately after an unknown voltage.
 u_s_known = ~isnan(real(u_s_ab));
-psi_s = self.psi_s;
-if (~u_s_known || ~self.u_s_known) && self.T_s_old > 0
-    psi_s = psi_s_cm;
+psi_r_vm = self.psi_r_pred;
+if (u_s_known && self.u_s_known) || self.T_s_old == 0
+    psi_r_vm = im_psi_r(par, i_s, self.psi_s);
 end
 self.u_s_known_next = u_s_known;
 % Difference between the rotor flux predictions of the current model and the
 % voltage model over the previous sampling period
-d_psi_r = psi_s_cm - psi_s;
-psi_r_vm = self.psi_r_pred - d_psi_r;
+d_psi_r = self.psi_r_pred - psi_r_vm;
 k_o1 = im_observer_gain(self, w_m);
 e_o = complex(0);
 if self.T_s_old > 0
@@ -82,20 +101,21 @@ if self.T_s_old > 0
     % part of the difference
     d_psi_r = d_psi_r - (k_o1*d_psi_r + k_o2*conj(d_psi_r));
 end
-% A rotor flux at the rounding-error level of the stator flux is zero, e.g., when the
-% magnetization starts at standstill
-if abs(self.psi_r_pred - d_psi_r) <= 1e-8*abs(psi_s_cm)
-    d_psi_r = self.psi_r_pred;
-end
 psi_r = self.psi_r_pred - d_psi_r;
-psi_s = psi_s_cm - d_psi_r;
-self.i_r = i_r_cm - d_psi_r/par.L_M;
-% Slip angular frequency from the torque dynamics: the ratio of the torque rates due
-% to the cage voltage u_c and due to the rotation of the rotor flux
-u_c = par.R_R*self.i_r;
-d_tau_r = real(psi_s*conj(psi_r));
-if d_tau_r > 0
-    w_r = imag(psi_s*conj(u_c))/d_tau_r;
+% A rotor flux at the rounding-error level of the flux of the leakage inductance is
+% zero, e.g., when the magnetization starts at standstill
+if abs(psi_r) <= 1e-8*abs(par.L_ell*i_s)
+    psi_r = complex(0);
+end
+psi_s = im_psi_s(par, i_s, psi_r);
+self.i_r = (psi_r - psi_s)/par.L_ell;
+% Slip angular frequency from the torque dynamics. The torque is proportional to
+% Im{psi_s*conj(psi_r)}. At a constant stator flux, the rotor flux rates -u_c (the
+% voltage across the cage) and j*w_r*psi_r change it equally.
+u_c = par.R_r*self.i_r;
+d = real(psi_s*conj(psi_r));
+if d > 0
+    w_r = imag(psi_s*conj(u_c))/d;
 else
     w_r = 0;
 end
@@ -104,8 +124,12 @@ w_s = w_m + w_r;
 if u_s_known
     u_s_zoh = rotation*u_s_ab;
 else
-    % Voltage of the current model at a constant stator current
-    u_s_zoh = par.R_s*i_s + 1i*w_s*psi_s - (u_c + 1i*w_r*psi_r);
+    % Voltage at which the stator flux follows the current model at a constant
+    % stator current, for the control laws (the flux estimate follows the current
+    % model while the voltage is unknown), from psi_s = gamma*(psi_r + L_ell*i_s)
+    d_psi_r_cm = -u_c - 1i*w_r*psi_r;
+    gamma = 1/(1 + par.L_ell/par.L_s);
+    u_s_zoh = par.R_s*i_s + 1i*w_s*psi_s + gamma*d_psi_r_cm;
 end
 % Torque estimate
 tau_M = 1.5*par.n_p*imag(i_s*conj(psi_s));
@@ -130,7 +154,7 @@ par = self.par;
 [Phi, Gamma] = hold_equivalent(T_s, out.w_c);
 self.psi_s = Phi*(out.psi_s + T_s*out.u_s_zoh) - Gamma*par.R_s*out.i_s;
 [Phi, Gamma] = hold_equivalent(T_s, out.w_c - out.w_m);
-self.psi_r_pred = Phi*out.psi_r - Gamma*par.R_R*self.i_r;
+self.psi_r_pred = Phi*out.psi_r - Gamma*par.R_r*self.i_r;
 self.theta_c = wrap(self.theta_c + T_s*out.w_c);
 self.T_s_old = T_s;
 self.u_s_known = self.u_s_known_next;
@@ -138,28 +162,30 @@ end
 
 function self = im_reference_gen_init(par, psi_s_nom, i_s_max, w_s_nom, k_u, k_fw)
 %IM_REFERENCE_GEN_INIT Current reference generator with field weakening
-%   (CurrentReferenceGenerator); k_fw = NaN means 2*R_R/(w_s_nom*L_sgm^2).
-i_sd_nom = psi_s_nom/(par.L_M + par.L_sgm);
+%   (CurrentReferenceGenerator), with the inverse-Gamma parameters op_par at the
+%   operating point; k_fw = NaN means 2*R_R/(w_s_nom*L_sgm^2) of op_par.
+op_par = im_inv_gamma_pars(par);
+i_sd_nom = psi_s_nom/par.L_s;
 if isnan(k_fw)
-    k_fw = 2*par.R_R/(w_s_nom*par.L_sgm*par.L_sgm);
+    k_fw = 2*op_par.R_R/(w_s_nom*(op_par.L_sgm*op_par.L_sgm));
 end
-self = struct('par', par, 'i_s_max', i_s_max, 'k_u', k_u, 'i_sd_nom', i_sd_nom, ...
-    'k_fw', k_fw, 'i_sd_ref', i_sd_nom);
+self = struct('op_par', op_par, 'i_s_max', i_s_max, 'k_u', k_u, ...
+    'i_sd_nom', i_sd_nom, 'k_fw', k_fw, 'i_sd_ref', i_sd_nom);
 end
 
 function [i_s_ref, tau_M_ref_lim] = im_reference_gen_compute_output(self, ...
     tau_M_ref, fbk)
 %IM_REFERENCE_GEN_COMPUTE_OUTPUT Current reference in the coordinates of the
 %   feedback signals and the limited torque reference.
-par = self.par;
+op_par = self.op_par;
 i_sd_ref = self.i_sd_ref;
 % Rotor flux of the inverse-Gamma model and its direction
-psi_R_vec = fbk.psi_s - par.L_sgm*fbk.i_s;
+psi_R_vec = fbk.psi_s - op_par.L_sgm*fbk.i_s;
 psi_r = abs(fbk.psi_r);
 if real(psi_R_vec*conj(fbk.psi_r)) > 0
     psi_R = abs(psi_R_vec);
     e_R = psi_R_vec/psi_R;
-    i_sq_ref = tau_M_ref/(1.5*par.n_p*psi_R);
+    i_sq_ref = tau_M_ref/(1.5*op_par.n_p*psi_R);
 else
     % The stator flux is still below the flux of the leakage inductance
     psi_R = 0;
@@ -173,12 +199,12 @@ end
 % Limits of the q component: the maximum current, with priority given to the d
 % component, and the breakdown torque
 i_sq_max_current = sqrt(self.i_s_max*self.i_s_max - i_sd_ref*i_sd_ref);
-i_sq_max_breakdown = max(psi_R/par.L_sgm + i_sd_ref, 0);
+i_sq_max_breakdown = max(psi_R/op_par.L_sgm + i_sd_ref, 0);
 i_sq_max = min(i_sq_max_current, i_sq_max_breakdown);
 i_sq_ref = clip(i_sq_ref, -i_sq_max, i_sq_max);
 i_s_ref = e_R*complex(i_sd_ref, i_sq_ref);
 % Limited torque (for the speed controller)
-tau_M_ref_lim = 1.5*par.n_p*psi_R*i_sq_ref;
+tau_M_ref_lim = 1.5*op_par.n_p*psi_R*i_sq_ref;
 end
 
 function self = im_reference_gen_update(self, T_s, u_s_ref, u_dc)
@@ -190,19 +216,22 @@ end
 
 function self = im_current_ctrl_init(par, alpha_c, alpha_i, discrete, T_s)
 %IM_CURRENT_CTRL_INIT Current controller (current_ctrl of CurrentVectorController):
-%   the currents are mapped to the leakage flux linkages L_sgm*i, which are
-%   controlled by the 2DOF PI controller (ComplexPIController) or, if discrete is
-%   true, by the direct discrete-time controller (DiscreteComplexController).
+%   the currents are mapped at the rotor flux estimate to the stator flux linkages
+%   relative to that at zero current, which are controlled by the 2DOF PI controller
+%   (ComplexPIController) or, if discrete is true, by the direct discrete-time
+%   controller (DiscreteComplexController).
 pi_ctrl = complex_pi_init(alpha_c + alpha_i, alpha_c*alpha_i, alpha_c);
-self = struct('L_sgm', par.L_sgm, 'discrete', logical(discrete), ...
+self = struct('par', par, 'discrete', logical(discrete), ...
     'pi', pi_ctrl, 'dc', discrete_complex_init(alpha_c, T_s));
 end
 
-function [self, u] = im_current_ctrl_compute_output(self, i_ref, i)
+function [self, u] = im_current_ctrl_compute_output(self, i_ref, fbk)
 %IM_CURRENT_CTRL_COMPUTE_OUTPUT Voltage reference.
-% The currents mapped to the leakage flux linkages
-psi_ref = self.L_sgm*i_ref;
-psi = self.L_sgm*i;
+% The currents mapped at the rotor flux estimate to the stator flux linkages relative
+% to that at zero current
+psi_0 = im_psi_s(self.par, complex(0), fbk.psi_r);
+psi_ref = im_psi_s(self.par, i_ref, fbk.psi_r) - psi_0;
+psi = fbk.psi_s - psi_0;
 if self.discrete
     [self.dc, u] = discrete_complex_compute_output(self.dc, psi_ref, psi);
 else

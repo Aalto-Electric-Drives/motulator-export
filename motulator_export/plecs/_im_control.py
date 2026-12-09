@@ -104,22 +104,23 @@ CTRL_OUTPUTS = {
 }
 
 # The machine model (par) as the parameters of the C-Script: the mask
-# initialization takes its fields (InductionMachineInvGammaPars)
-PAR_FIELDS = ["n_p", "R_s", "R_R", "L_sgm", "L_M"]
+# initialization takes its fields (InductionMachinePars)
+PAR_FIELDS = ["n_p", "R_s", "R_r", "L_ell", "L_s"]
 PAR = {"par": [f"par_{f}" for f in PAR_FIELDS]}
 PAR_INIT = (
-    "% Fields of the machine model par (InductionMachineInvGammaPars) for the\n"
-    "% C-Script\n" + "".join(f"par_{f} = par.{f};\n" for f in PAR_FIELDS)
+    "% Fields of the machine model par (InductionMachinePars) for the C-Script\n"
+    + "".join(f"par_{f} = par.{f};\n" for f in PAR_FIELDS)
 )
-PAR_PROMPT = "par: Machine model (InductionMachineInvGammaPars) as a struct"
+PAR_PROMPT = "par: Machine model (InductionMachinePars) as a struct"
 
 # Fields of the configuration of current-vector control (CurrentVectorControllerCfg),
 # in the order of the model initialization and of the native library
 CFG_FIELDS = ["psi_s_nom", "i_s_max", "alpha_c", "alpha_i", "alpha_o", "w_s_nom"]
 CFG_FIELDS += ["k_u", "k_fw", "J", "sensorless", "T_s", "discrete"]
 PAR_DESCRIPTION = (
-    " The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and "
-    "L_M of InductionMachineInvGammaPars."
+    " The machine model par is a struct with the fields n_p, R_s, R_r, L_ell, and "
+    "L_s of the constant Gamma-model parameters (InductionMachinePars, see "
+    "gamma_pars)."
 )
 
 
@@ -127,19 +128,17 @@ def _par_code(params: list[str]) -> str:
     """C code checking the machine model par and reading it from the parameters."""
     i = params.index("par_n_p")
     return (
-        checks(params, PAR["par"])
-        + "/* Machine model (InductionMachineInvGammaPars) */\n"
-        f"InductionMachineInvGammaPars par = {{P({i}, 0), P({i + 1}, 0), "
-        f"P({i + 2}, 0),\n"
-        f"                                    P({i + 3}, 0), P({i + 4}, 0)}};\n"
+        checks(params, PAR["par"]) + "/* Machine model (InductionMachinePars) */\n"
+        f"InductionMachinePars par = {{P({i}, 0), P({i + 1}, 0), P({i + 2}, 0),\n"
+        f"                            P({i + 3}, 0), P({i + 4}, 0)}};\n"
     )
 
 
 # The machine model par in the MATLAB code from the parameters PAR
 M_PAR = (
-    "% Machine model (InductionMachineInvGammaPars)\n"
-    "par = struct('n_p', p.par_n_p, 'R_s', p.par_R_s, 'R_R', p.par_R_R, ...\n"
-    "    'L_sgm', p.par_L_sgm, 'L_M', p.par_L_M);\n"
+    "% Machine model (InductionMachinePars)\n"
+    "par = struct('n_p', p.par_n_p, 'R_s', p.par_R_s, 'R_r', p.par_R_r, ...\n"
+    "    'L_ell', p.par_L_ell, 'L_s', p.par_L_s);\n"
 )
 M_PAR_CHECKS = required(*PAR["par"])
 
@@ -351,9 +350,10 @@ def _current_reference_generator() -> CBlock:
         "The inputs are the torque reference, the unlimited voltage reference ref.u_s "
         "and the DC-bus voltage meas.u_dc for the field weakening, and the feedback "
         "signals fbk (the estimates fbk.psi_s and fbk.i_s give the rotor flux "
-        "psi_s - L_sgm*i_s of the inverse-Gamma model). The outputs are the limited "
-        "torque reference and the current reference in the coordinates of the "
-        "feedback signals." + PAR_DESCRIPTION,
+        "psi_s - L_sgm*i_s of the inverse-Gamma model, with the inverse-Gamma "
+        "parameters at the operating point, inv_gamma_pars). The outputs are the "
+        "limited torque reference and the current reference in the coordinates of "
+        "the feedback signals." + PAR_DESCRIPTION,
         [
             Param("par", PAR_PROMPT, "par"),
             Param(
@@ -370,7 +370,7 @@ def _current_reference_generator() -> CBlock:
             Param("k_u", "k_u: Voltage utilization factor", "cfg.k_u"),
             Param(
                 "k_fw",
-                "k_fw: Field-weakening gain (1/H), [] = 2*R_R/(w_s_nom*L_sgm^2)",
+                "k_fw: Field-weakening gain (1/H), [] = 2*R_r/(w_s_nom*L_ell^2)",
                 "cfg.k_fw",
             ),
             Param("T_s", "T_s: Sampling period (s)", "cfg.T_s"),
@@ -436,13 +436,14 @@ def _current_controller() -> CBlock:
     mask = Mask(
         "CurrentController (motulator)",
         "Current controller (current_ctrl of CurrentVectorController): the currents "
-        "are mapped to the leakage flux linkages L_sgm*i, which are controlled by the "
-        "2DOF PI controller (ComplexPIController) or, if discrete = 1, by the direct "
-        "discrete-time controller (DiscreteComplexController). The inputs are the "
-        "current "
-        "reference, the feedback signals fbk (the current fbk.i_s, and the realized "
-        "voltage fbk.u_s and the angular speed fbk.w_c of the coordinates for the "
-        "update), and for the update of the discrete-time controller, the limited "
+        "are mapped at the rotor flux estimate to the stator flux linkages relative to "
+        "that at zero current, which are controlled by the 2DOF PI controller "
+        "(ComplexPIController) or, if discrete = 1, by the direct discrete-time "
+        "controller (DiscreteComplexController). The inputs are the current "
+        "reference, the feedback signals fbk (the estimates fbk.psi_s and fbk.psi_r, "
+        "and the realized voltage fbk.u_s and the angular speed fbk.w_c of the "
+        "coordinates for the update), and for the update of the discrete-time "
+        "controller, the limited "
         "voltage reference u_c_lim_ab of the PWM in stationary coordinates, used "
         "while the gates are enabled (the input enable nonzero), as in "
         "CurrentVectorController.update. The output is the voltage reference."
@@ -480,7 +481,7 @@ def _current_controller() -> CBlock:
     )
     output = (
         SIGNALS.read(1, "fbk", declare=False) + "double complex u_s_ref =\n"
-        f"    im_current_ctrl_compute_output(&self, {complex_in(0)}, fbk.i_s);\n"
+        f"    im_current_ctrl_compute_output(&self, {complex_in(0)}, &fbk);\n"
         + complex_out(0, "u_s_ref")
     )
     return CBlock(
@@ -507,8 +508,8 @@ def _current_controller() -> CBlock:
             start=M_PAR
             + "self = im_current_ctrl_init(par, p.alpha_c, p.alpha_i, p.discrete, "
             "p.T_s);\n" + M_CURRENT_CTRL_START,
-            output="[self, u_s] = im_current_ctrl_compute_output(self, i_s_ref, "
-            "fbk.i_s);\n" + M_CURRENT_CTRL_OUTPUT,
+            output="[self, u_s] = im_current_ctrl_compute_output(self, i_s_ref, fbk);\n"
+            + M_CURRENT_CTRL_OUTPUT,
             update=M_CURRENT_CTRL_UPDATE
             + "self = im_current_ctrl_update(self, p.T_s, u, self.fbk_w_c);\n",
             inputs={
@@ -709,7 +710,7 @@ def init_script(
     """
     return (
         init_header(variables, comment)
-        + "% Machine model of the control system (InductionMachineInvGammaPars)\n"
+        + "% Machine model of the control system (InductionMachinePars)\n"
         + "".join(assign(f"par.{n}", values[n]) for n in PAR_FIELDS)
         + "% Current-vector control (CurrentVectorControllerCfg)\n"
         + "".join(assign(f"cfg.{n}", values[n]) for n in CFG_FIELDS)

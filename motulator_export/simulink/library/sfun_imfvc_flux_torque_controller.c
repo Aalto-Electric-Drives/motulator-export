@@ -129,20 +129,20 @@ static void mdlStart(SimStruct *S)
         return;
     }
     if (PDIM(6) != 1) {
-        SetErrorMessage("par_R_R must be a scalar.");
+        SetErrorMessage("par_R_r must be a scalar.");
         return;
     }
     if (PDIM(7) != 1) {
-        SetErrorMessage("par_L_sgm must be a scalar.");
+        SetErrorMessage("par_L_ell must be a scalar.");
         return;
     }
     if (PDIM(8) != 1) {
-        SetErrorMessage("par_L_M must be a scalar.");
+        SetErrorMessage("par_L_s must be a scalar.");
         return;
     }
-    /* Machine model (InductionMachineInvGammaPars) */
-    InductionMachineInvGammaPars par = {P(4, 0), P(5, 0), P(6, 0),
-                                        P(7, 0), P(8, 0)};
+    /* Machine model (InductionMachinePars) */
+    InductionMachinePars par = {P(4, 0), P(5, 0), P(6, 0),
+                                P(7, 0), P(8, 0)};
     im_flux_torque_ctrl_init(&self, par, P(0, 0), P(1, 0),
                              P(2, 0));
     T_s = P(3, 0);

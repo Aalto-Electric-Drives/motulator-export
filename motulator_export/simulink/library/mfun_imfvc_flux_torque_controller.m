@@ -9,9 +9,9 @@ function u_s_out = mfun_imfvc_flux_torque_controller(ref, fbk_in, p)
 %   variables, of which each MATLAB Function block has its own copy.
 persistent self
 if isempty(self)
-    % Machine model (InductionMachineInvGammaPars)
-    par = struct('n_p', p.par_n_p, 'R_s', p.par_R_s, 'R_R', p.par_R_R, ...
-        'L_sgm', p.par_L_sgm, 'L_M', p.par_L_M);
+    % Machine model (InductionMachinePars)
+    par = struct('n_p', p.par_n_p, 'R_s', p.par_R_s, 'R_r', p.par_R_r, ...
+        'L_ell', p.par_L_ell, 'L_s', p.par_L_s);
     self = im_flux_torque_ctrl_init(par, p.alpha_psi, p.alpha_tau, p.alpha_i);
 end
 fbk = im_observer_outputs_unpack(fbk_in);
@@ -49,6 +49,8 @@ end
 function self = im_flux_torque_ctrl_init(par, alpha_psi, alpha_tau, alpha_i)
 %IM_FLUX_TORQUE_CTRL_INIT Flux and torque controller (FluxTorqueController) with the
 %   integral action of the bandwidth alpha_i (zero in observer-based V/Hz control).
+%   The control directions are given by the auxiliary current psi_r/L_ell of the
+%   Gamma model.
 self = struct('par', par, 'alpha_psi', alpha_psi, 'alpha_tau', alpha_tau, ...
     'alpha_i', alpha_i, 'x_psi', 0, 'x_tau', 0, 'i_a', complex(0), ...
     'u_ff', complex(0));
@@ -60,8 +62,8 @@ function [self, u_s_ref] = im_flux_torque_ctrl_compute_output(self, psi_s_ref, .
 %   torque references.
 par = self.par;
 psi_s_abs = abs(fbk.psi_s);
-% Auxiliary current, zero at zero rotor flux
-i_a = fbk.psi_r/par.L_sgm;
+% Auxiliary current of the Gamma model
+i_a = fbk.psi_r/par.L_ell;
 % Torque-production factor and directions. If the torque cannot be controlled (e.g.,
 % at zero flux), only the flux magnitude is controlled, along the real axis of the
 % controller coordinates.

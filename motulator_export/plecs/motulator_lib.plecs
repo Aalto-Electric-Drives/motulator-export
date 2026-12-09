@@ -10406,14 +10406,14 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "CurrentVectorController (motulator)"
-      MaskDescription "Current-vector controller (CurrentVectorController). The configuration cfg is a struct with the fields of CurrentVectorControllerCfg ([] = None, i.e., the default; the default observer gain k_o only). The mask initialization resolves the defaults and passes the parameters to the blocks inside it, as CurrentVectorController. The inputs u_c_lim_ab (the limited voltage reference of the PWM) and enable (the gate enable) are used by the direct discrete-time current controller. The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M of InductionMachineInvGammaPars."
+      MaskDescription "Current-vector controller (CurrentVectorController). The configuration cfg is a struct with the fields of CurrentVectorControllerCfg ([] = None, i.e., the default; the default observer gain k_o only). The mask initialization resolves the defaults and passes the parameters to the blocks inside it, as CurrentVectorController. The inputs u_c_lim_ab (the limited voltage reference of the PWM) and enable (the gate enable) are used by the direct discrete-time current controller. The machine model par is a struct with the fields n_p, R_s, R_r, L_ell, and L_s of the constant Gamma-model parameters (InductionMachinePars, see gamma_pars)."
       MaskInit      "% Default of alpha_i (CurrentVectorController.__init__)\nalpha_i = cfg.alpha_i;\nif isempty(alpha_i)\n  alpha_i = cfg.alpha_c;\nend\n"
       MaskIconFrame on
       MaskIconOpaque off
       MaskIconRotates on
       Parameter {
         Variable      "par"
-        Prompt        "par: Machine model (InductionMachineInvGammaPars) as a struct"
+        Prompt        "par: Machine model (InductionMachinePars) as a struct"
         Type          FreeText
         Value         "vector_ctrl.par"
         Show          off
@@ -10649,14 +10649,14 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "SpeedFluxObserver (motulator)"
-      MaskDescription "Flux observer with speed estimation, created by create_speed_flux_observer with the default observer gain k_o. The mask initialization resolves the defaults of create_speed_flux_observer and computes the gains of the SpeedObserver and the FluxObserver inside it, as in SpeedFluxObserver. The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M of InductionMachineInvGammaPars."
+      MaskDescription "Flux observer with speed estimation, created by create_speed_flux_observer with the default observer gain k_o. The mask initialization resolves the defaults of create_speed_flux_observer and computes the gains of the SpeedObserver and the FluxObserver inside it, as in SpeedFluxObserver. The machine model par is a struct with the fields n_p, R_s, R_r, L_ell, and L_s of the constant Gamma-model parameters (InductionMachinePars, see gamma_pars)."
       MaskInit      "% Default speed estimation poles of create_speed_flux_observer. With J, the\n% double pole at alpha_o/2 keeps the speed gain about the same.\nalpha_o_obs = alpha_o;\nif isempty(alpha_o_obs)\n  if sensorless\n    alpha_o_obs = 2*pi*60;\n  else\n    alpha_o_obs = 2*pi*400;\n  end\n  if ~isempty(J)\n    alpha_o_obs = 0.5*alpha_o_obs;\n  end\nend\n% Gains for critically damped dynamics (SpeedFluxObserver.__init__), the\n% pole matched to the sampling period (matched_pole)\nalpha_o_obs = -expm1(-alpha_o_obs*T_s)/T_s;\nif isempty(J)\n  k_w = alpha_o_obs;\n  k_tau = 0;\nelse\n  k_w = 2*alpha_o_obs;\n  k_tau = J*alpha_o_obs^2;\nend\n% Default observer gain of create_speed_flux_observer, and the weight of the\n% measured rotor speed in the FluxObserver\nk_o = sensorless;\nh = 1 - sensorless;\n"
       MaskIconFrame on
       MaskIconOpaque off
       MaskIconRotates on
       Parameter {
         Variable      "par"
-        Prompt        "par: Machine model (InductionMachineInvGammaPars) as a struct"
+        Prompt        "par: Machine model (InductionMachinePars) as a struct"
         Type          FreeText
         Value         "par"
         Show          off
@@ -10823,14 +10823,14 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "FluxObserver (motulator)"
-      MaskDescription "Reduced-order flux observer in synchronous coordinates (FluxObserver). The observer uses the voltage u_s_zoh_ab of the ongoing sampling period, and the output fbk.u_s is the voltage u_s_ab averaged over the previous and ongoing periods (DriveControlSystem.get_feedback). The outputs are the estimates corrected at the sampling instant. While the gates are blocked, the voltages are unknown (NaN), and the flux estimate follows the current model alone, also at the next sampling instant, with the voltage of the current model at a constant stator current as the voltage. In the sensored mode (h = 1), the speed error signal is computed from the measured rotor speed (compute_feedback). The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M of InductionMachineInvGammaPars."
-      MaskInit      "% Fields of the machine model par (InductionMachineInvGammaPars) for the\n% C-Script\npar_n_p = par.n_p;\npar_R_s = par.R_s;\npar_R_R = par.R_R;\npar_L_sgm = par.L_sgm;\npar_L_M = par.L_M;\n"
+      MaskDescription "Reduced-order flux observer in synchronous coordinates (FluxObserver). The observer uses the voltage u_s_zoh_ab of the ongoing sampling period, and the output fbk.u_s is the voltage u_s_ab averaged over the previous and ongoing periods (DriveControlSystem.get_feedback). The outputs are the estimates corrected at the sampling instant. While the gates are blocked, the voltages are unknown (NaN), and the flux estimate follows the current model alone, also at the next sampling instant, with the voltage of the current model at a constant stator current as the voltage. In the sensored mode (h = 1), the speed error signal is computed from the measured rotor speed (compute_feedback). The machine model par is a struct with the fields n_p, R_s, R_r, L_ell, and L_s of the constant Gamma-model parameters (InductionMachinePars, see gamma_pars)."
+      MaskInit      "% Fields of the machine model par (InductionMachinePars) for the C-Script\npar_n_p = par.n_p;\npar_R_s = par.R_s;\npar_R_r = par.R_r;\npar_L_ell = par.L_ell;\npar_L_s = par.L_s;\n"
       MaskIconFrame on
       MaskIconOpaque off
       MaskIconRotates on
       Parameter {
         Variable      "par"
-        Prompt        "par: Machine model (InductionMachineInvGammaPars) as a struct"
+        Prompt        "par: Machine model (InductionMachinePars) as a struct"
         Type          FreeText
         Value         "par"
         Show          off
@@ -11041,7 +11041,7 @@ Plecs {
       }
       Parameter {
         Variable      "Parameters"
-        Value         "k_o, h, T_s, par_n_p, par_R_s, par_R_R, par_L_sgm, par_L_M"
+        Value         "k_o, h, T_s, par_n_p, par_R_s, par_R_r, par_L_ell, par_L_s"
         Show          off
       }
       Parameter {
@@ -11066,7 +11066,7 @@ Plecs {
       }
       Parameter {
         Variable      "StartFcn"
-        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"k_o must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 1) {\n    SetErrorMessage(\"h must be a scalar.\");\n    return;\n}\nif (PDIM(2) != 1) {\n    SetErrorMessage(\"T_s must be a scalar.\");\n    return;\n}\nif (PDIM(3) != 1) {\n    SetErrorMessage(\"par_n_p must be a scalar.\");\n    return;\n}\nif (PDIM(4) != 1) {\n    SetErrorMessage(\"par_R_s must be a scalar.\");\n    return;\n}\nif (PDIM(5) != 1) {\n    SetErrorMessage(\"par_R_R must be a scalar.\");\n    return;\n}\nif (PDIM(6) != 1) {\n    SetErrorMessage(\"par_L_sgm must be a scalar.\");\n    return;\n}\nif (PDIM(7) != 1) {\n    SetErrorMessage(\"par_L_M must be a scalar.\");\n    return;\n}\n/* Machine model (InductionMachineInvGammaPars) */\nInductionMachineInvGammaPars par = {P(3, 0), P(4, 0), P(5, 0),\n                                    P(6, 0), P(7, 0)};\nim_flux_observer_init(&self, par, (int)P(0, 0));\nT_s = P(2, 0);\nh = P(1, 0);\n"
+        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"k_o must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 1) {\n    SetErrorMessage(\"h must be a scalar.\");\n    return;\n}\nif (PDIM(2) != 1) {\n    SetErrorMessage(\"T_s must be a scalar.\");\n    return;\n}\nif (PDIM(3) != 1) {\n    SetErrorMessage(\"par_n_p must be a scalar.\");\n    return;\n}\nif (PDIM(4) != 1) {\n    SetErrorMessage(\"par_R_s must be a scalar.\");\n    return;\n}\nif (PDIM(5) != 1) {\n    SetErrorMessage(\"par_R_r must be a scalar.\");\n    return;\n}\nif (PDIM(6) != 1) {\n    SetErrorMessage(\"par_L_ell must be a scalar.\");\n    return;\n}\nif (PDIM(7) != 1) {\n    SetErrorMessage(\"par_L_s must be a scalar.\");\n    return;\n}\n/* Machine model (InductionMachinePars) */\nInductionMachinePars par = {P(3, 0), P(4, 0), P(5, 0),\n                            P(6, 0), P(7, 0)};\nim_flux_observer_init(&self, par, (int)P(0, 0));\nT_s = P(2, 0);\nh = P(1, 0);\n"
         Show          off
       }
       Parameter {
@@ -11608,14 +11608,14 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "CurrentReferenceGenerator (motulator)"
-      MaskDescription "Current reference generator with field weakening (CurrentReferenceGenerator). The inputs are the torque reference, the unlimited voltage reference ref.u_s and the DC-bus voltage meas.u_dc for the field weakening, and the feedback signals fbk (the estimates fbk.psi_s and fbk.i_s give the rotor flux psi_s - L_sgm*i_s of the inverse-Gamma model). The outputs are the limited torque reference and the current reference in the coordinates of the feedback signals. The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M of InductionMachineInvGammaPars."
-      MaskInit      "% Fields of the machine model par (InductionMachineInvGammaPars) for the\n% C-Script\npar_n_p = par.n_p;\npar_R_s = par.R_s;\npar_R_R = par.R_R;\npar_L_sgm = par.L_sgm;\npar_L_M = par.L_M;\n"
+      MaskDescription "Current reference generator with field weakening (CurrentReferenceGenerator). The inputs are the torque reference, the unlimited voltage reference ref.u_s and the DC-bus voltage meas.u_dc for the field weakening, and the feedback signals fbk (the estimates fbk.psi_s and fbk.i_s give the rotor flux psi_s - L_sgm*i_s of the inverse-Gamma model, with the inverse-Gamma parameters at the operating point, inv_gamma_pars). The outputs are the limited torque reference and the current reference in the coordinates of the feedback signals. The machine model par is a struct with the fields n_p, R_s, R_r, L_ell, and L_s of the constant Gamma-model parameters (InductionMachinePars, see gamma_pars)."
+      MaskInit      "% Fields of the machine model par (InductionMachinePars) for the C-Script\npar_n_p = par.n_p;\npar_R_s = par.R_s;\npar_R_r = par.R_r;\npar_L_ell = par.L_ell;\npar_L_s = par.L_s;\n"
       MaskIconFrame on
       MaskIconOpaque off
       MaskIconRotates on
       Parameter {
         Variable      "par"
-        Prompt        "par: Machine model (InductionMachineInvGammaPars) as a struct"
+        Prompt        "par: Machine model (InductionMachinePars) as a struct"
         Type          FreeText
         Value         "par"
         Show          off
@@ -11660,7 +11660,7 @@ Plecs {
       }
       Parameter {
         Variable      "k_fw"
-        Prompt        "k_fw: Field-weakening gain (1/H), [] = 2*R_R/(w_s_nom*L_sgm^2)"
+        Prompt        "k_fw: Field-weakening gain (1/H), [] = 2*R_r/(w_s_nom*L_ell^2)"
         Type          FreeText
         Value         "cfg.k_fw"
         Show          off
@@ -11877,7 +11877,7 @@ Plecs {
       }
       Parameter {
         Variable      "Parameters"
-        Value         "psi_s_nom, i_s_max, w_s_nom, k_u, k_fw, T_s, par_n_p, par_R_s, par_R_R, par_L_sgm, par_L_M"
+        Value         "psi_s_nom, i_s_max, w_s_nom, k_u, k_fw, T_s, par_n_p, par_R_s, par_R_r, par_L_ell, par_L_s"
         Show          off
       }
       Parameter {
@@ -11902,7 +11902,7 @@ Plecs {
       }
       Parameter {
         Variable      "StartFcn"
-        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"psi_s_nom must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 1) {\n    SetErrorMessage(\"i_s_max must be a scalar.\");\n    return;\n}\nif (PDIM(2) != 1) {\n    SetErrorMessage(\"w_s_nom must be a scalar.\");\n    return;\n}\nif (PDIM(3) != 1) {\n    SetErrorMessage(\"k_u must be a scalar.\");\n    return;\n}\nif (PDIM(5) != 1) {\n    SetErrorMessage(\"T_s must be a scalar.\");\n    return;\n}\nif (PDIM(6) != 1) {\n    SetErrorMessage(\"par_n_p must be a scalar.\");\n    return;\n}\nif (PDIM(7) != 1) {\n    SetErrorMessage(\"par_R_s must be a scalar.\");\n    return;\n}\nif (PDIM(8) != 1) {\n    SetErrorMessage(\"par_R_R must be a scalar.\");\n    return;\n}\nif (PDIM(9) != 1) {\n    SetErrorMessage(\"par_L_sgm must be a scalar.\");\n    return;\n}\nif (PDIM(10) != 1) {\n    SetErrorMessage(\"par_L_M must be a scalar.\");\n    return;\n}\n/* Machine model (InductionMachineInvGammaPars) */\nInductionMachineInvGammaPars par = {P(6, 0), P(7, 0), P(8, 0),\n                                    P(9, 0), P(10, 0)};\nim_reference_gen_init(&self, par, P(0, 0), P(1, 0),\n                      P(2, 0), P(3, 0), PARAM(4));\nT_s = P(5, 0);\n"
+        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"psi_s_nom must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 1) {\n    SetErrorMessage(\"i_s_max must be a scalar.\");\n    return;\n}\nif (PDIM(2) != 1) {\n    SetErrorMessage(\"w_s_nom must be a scalar.\");\n    return;\n}\nif (PDIM(3) != 1) {\n    SetErrorMessage(\"k_u must be a scalar.\");\n    return;\n}\nif (PDIM(5) != 1) {\n    SetErrorMessage(\"T_s must be a scalar.\");\n    return;\n}\nif (PDIM(6) != 1) {\n    SetErrorMessage(\"par_n_p must be a scalar.\");\n    return;\n}\nif (PDIM(7) != 1) {\n    SetErrorMessage(\"par_R_s must be a scalar.\");\n    return;\n}\nif (PDIM(8) != 1) {\n    SetErrorMessage(\"par_R_r must be a scalar.\");\n    return;\n}\nif (PDIM(9) != 1) {\n    SetErrorMessage(\"par_L_ell must be a scalar.\");\n    return;\n}\nif (PDIM(10) != 1) {\n    SetErrorMessage(\"par_L_s must be a scalar.\");\n    return;\n}\n/* Machine model (InductionMachinePars) */\nInductionMachinePars par = {P(6, 0), P(7, 0), P(8, 0),\n                            P(9, 0), P(10, 0)};\nim_reference_gen_init(&self, par, P(0, 0), P(1, 0),\n                      P(2, 0), P(3, 0), PARAM(4));\nT_s = P(5, 0);\n"
         Show          off
       }
       Parameter {
@@ -11998,14 +11998,14 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "CurrentController (motulator)"
-      MaskDescription "Current controller (current_ctrl of CurrentVectorController): the currents are mapped to the leakage flux linkages L_sgm*i, which are controlled by the 2DOF PI controller (ComplexPIController) or, if discrete = 1, by the direct discrete-time controller (DiscreteComplexController). The inputs are the current reference, the feedback signals fbk (the current fbk.i_s, and the realized voltage fbk.u_s and the angular speed fbk.w_c of the coordinates for the update), and for the update of the discrete-time controller, the limited voltage reference u_c_lim_ab of the PWM in stationary coordinates, used while the gates are enabled (the input enable nonzero), as in CurrentVectorController.update. The output is the voltage reference. The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M of InductionMachineInvGammaPars."
-      MaskInit      "% Fields of the machine model par (InductionMachineInvGammaPars) for the\n% C-Script\npar_n_p = par.n_p;\npar_R_s = par.R_s;\npar_R_R = par.R_R;\npar_L_sgm = par.L_sgm;\npar_L_M = par.L_M;\n"
+      MaskDescription "Current controller (current_ctrl of CurrentVectorController): the currents are mapped at the rotor flux estimate to the stator flux linkages relative to that at zero current, which are controlled by the 2DOF PI controller (ComplexPIController) or, if discrete = 1, by the direct discrete-time controller (DiscreteComplexController). The inputs are the current reference, the feedback signals fbk (the estimates fbk.psi_s and fbk.psi_r, and the realized voltage fbk.u_s and the angular speed fbk.w_c of the coordinates for the update), and for the update of the discrete-time controller, the limited voltage reference u_c_lim_ab of the PWM in stationary coordinates, used while the gates are enabled (the input enable nonzero), as in CurrentVectorController.update. The output is the voltage reference. The machine model par is a struct with the fields n_p, R_s, R_r, L_ell, and L_s of the constant Gamma-model parameters (InductionMachinePars, see gamma_pars)."
+      MaskInit      "% Fields of the machine model par (InductionMachinePars) for the C-Script\npar_n_p = par.n_p;\npar_R_s = par.R_s;\npar_R_r = par.R_r;\npar_L_ell = par.L_ell;\npar_L_s = par.L_s;\n"
       MaskIconFrame on
       MaskIconOpaque off
       MaskIconRotates on
       Parameter {
         Variable      "par"
-        Prompt        "par: Machine model (InductionMachineInvGammaPars) as a struct"
+        Prompt        "par: Machine model (InductionMachinePars) as a struct"
         Type          FreeText
         Value         "par"
         Show          off
@@ -12225,7 +12225,7 @@ Plecs {
       }
       Parameter {
         Variable      "Parameters"
-        Value         "alpha_c, alpha_i, discrete, T_s, par_n_p, par_R_s, par_R_R, par_L_sgm, par_L_M"
+        Value         "alpha_c, alpha_i, discrete, T_s, par_n_p, par_R_s, par_R_r, par_L_ell, par_L_s"
         Show          off
       }
       Parameter {
@@ -12250,12 +12250,12 @@ Plecs {
       }
       Parameter {
         Variable      "StartFcn"
-        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"alpha_c must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 1) {\n    SetErrorMessage(\"alpha_i must be a scalar.\");\n    return;\n}\nif (PDIM(2) != 1) {\n    SetErrorMessage(\"discrete must be a scalar.\");\n    return;\n}\nif (PDIM(3) != 1) {\n    SetErrorMessage(\"T_s must be a scalar.\");\n    return;\n}\nif (PDIM(4) != 1) {\n    SetErrorMessage(\"par_n_p must be a scalar.\");\n    return;\n}\nif (PDIM(5) != 1) {\n    SetErrorMessage(\"par_R_s must be a scalar.\");\n    return;\n}\nif (PDIM(6) != 1) {\n    SetErrorMessage(\"par_R_R must be a scalar.\");\n    return;\n}\nif (PDIM(7) != 1) {\n    SetErrorMessage(\"par_L_sgm must be a scalar.\");\n    return;\n}\nif (PDIM(8) != 1) {\n    SetErrorMessage(\"par_L_M must be a scalar.\");\n    return;\n}\n/* Machine model (InductionMachineInvGammaPars) */\nInductionMachineInvGammaPars par = {P(4, 0), P(5, 0), P(6, 0),\n                                    P(7, 0), P(8, 0)};\nim_current_ctrl_init(&self, &par, P(0, 0), P(1, 0),\n                     (int)P(2, 0), P(3, 0));\nT_s = P(3, 0);\n"
+        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"alpha_c must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 1) {\n    SetErrorMessage(\"alpha_i must be a scalar.\");\n    return;\n}\nif (PDIM(2) != 1) {\n    SetErrorMessage(\"discrete must be a scalar.\");\n    return;\n}\nif (PDIM(3) != 1) {\n    SetErrorMessage(\"T_s must be a scalar.\");\n    return;\n}\nif (PDIM(4) != 1) {\n    SetErrorMessage(\"par_n_p must be a scalar.\");\n    return;\n}\nif (PDIM(5) != 1) {\n    SetErrorMessage(\"par_R_s must be a scalar.\");\n    return;\n}\nif (PDIM(6) != 1) {\n    SetErrorMessage(\"par_R_r must be a scalar.\");\n    return;\n}\nif (PDIM(7) != 1) {\n    SetErrorMessage(\"par_L_ell must be a scalar.\");\n    return;\n}\nif (PDIM(8) != 1) {\n    SetErrorMessage(\"par_L_s must be a scalar.\");\n    return;\n}\n/* Machine model (InductionMachinePars) */\nInductionMachinePars par = {P(4, 0), P(5, 0), P(6, 0),\n                            P(7, 0), P(8, 0)};\nim_current_ctrl_init(&self, &par, P(0, 0), P(1, 0),\n                     (int)P(2, 0), P(3, 0));\nT_s = P(3, 0);\n"
         Show          off
       }
       Parameter {
         Variable      "OutputFcn"
-        Value         "double fbk_u[FBK_WIDTH];\nfor (int k = 0; k < FBK_WIDTH; k++) {\n    fbk_u[k] = InputSignal(1, k);\n}\nim_observer_outputs_unpack(fbk_u, &fbk);\ndouble complex u_s_ref =\n    im_current_ctrl_compute_output(&self, complex_from(InputSignal(0, 0), InputSignal(0, 1)), fbk.i_s);\nOutputSignal(0, 0) = creal(u_s_ref);\nOutputSignal(0, 1) = cimag(u_s_ref);\n"
+        Value         "double fbk_u[FBK_WIDTH];\nfor (int k = 0; k < FBK_WIDTH; k++) {\n    fbk_u[k] = InputSignal(1, k);\n}\nim_observer_outputs_unpack(fbk_u, &fbk);\ndouble complex u_s_ref =\n    im_current_ctrl_compute_output(&self, complex_from(InputSignal(0, 0), InputSignal(0, 1)), &fbk);\nOutputSignal(0, 0) = creal(u_s_ref);\nOutputSignal(0, 1) = cimag(u_s_ref);\n"
         Show          off
       }
       Parameter {
@@ -14806,14 +14806,14 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "FluxVectorController (motulator)"
-      MaskDescription "Flux-vector controller (FluxVectorController). The configuration cfg is a struct with the fields of FluxVectorControllerCfg ([] = None, i.e., the default; the default observer gain k_o only). The mask initialization resolves the defaults and passes the parameters to the blocks inside it, as FluxVectorController, and the SpeedFluxObserver resolves the defaults of create_speed_flux_observer. The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M of InductionMachineInvGammaPars."
+      MaskDescription "Flux-vector controller (FluxVectorController). The configuration cfg is a struct with the fields of FluxVectorControllerCfg ([] = None, i.e., the default; the default observer gain k_o only). The mask initialization resolves the defaults and passes the parameters to the blocks inside it, as FluxVectorController, and the SpeedFluxObserver resolves the defaults of create_speed_flux_observer. The machine model par is a struct with the fields n_p, R_s, R_r, L_ell, and L_s of the constant Gamma-model parameters (InductionMachinePars, see gamma_pars)."
       MaskInit      "% Defaults of alpha_psi and alpha_i (FluxVectorController.__init__)\nalpha_psi = cfg.alpha_psi;\nif isempty(alpha_psi)\n  alpha_psi = cfg.alpha_tau;\nend\nalpha_i = cfg.alpha_i;\nif isempty(alpha_i)\n  alpha_i = cfg.alpha_tau;\nend\n"
       MaskIconFrame on
       MaskIconOpaque off
       MaskIconRotates on
       Parameter {
         Variable      "par"
-        Prompt        "par: Machine model (InductionMachineInvGammaPars) as a struct"
+        Prompt        "par: Machine model (InductionMachinePars) as a struct"
         Type          FreeText
         Value         "vector_ctrl.par"
         Show          off
@@ -15001,14 +15001,14 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "SpeedFluxObserver (motulator)"
-      MaskDescription "Flux observer with speed estimation, created by create_speed_flux_observer with the default observer gain k_o. The mask initialization resolves the defaults of create_speed_flux_observer and computes the gains of the SpeedObserver and the FluxObserver inside it, as in SpeedFluxObserver. The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M of InductionMachineInvGammaPars."
+      MaskDescription "Flux observer with speed estimation, created by create_speed_flux_observer with the default observer gain k_o. The mask initialization resolves the defaults of create_speed_flux_observer and computes the gains of the SpeedObserver and the FluxObserver inside it, as in SpeedFluxObserver. The machine model par is a struct with the fields n_p, R_s, R_r, L_ell, and L_s of the constant Gamma-model parameters (InductionMachinePars, see gamma_pars)."
       MaskInit      "% Default speed estimation poles of create_speed_flux_observer. With J, the\n% double pole at alpha_o/2 keeps the speed gain about the same.\nalpha_o_obs = alpha_o;\nif isempty(alpha_o_obs)\n  if sensorless\n    alpha_o_obs = 2*pi*60;\n  else\n    alpha_o_obs = 2*pi*400;\n  end\n  if ~isempty(J)\n    alpha_o_obs = 0.5*alpha_o_obs;\n  end\nend\n% Gains for critically damped dynamics (SpeedFluxObserver.__init__), the\n% pole matched to the sampling period (matched_pole)\nalpha_o_obs = -expm1(-alpha_o_obs*T_s)/T_s;\nif isempty(J)\n  k_w = alpha_o_obs;\n  k_tau = 0;\nelse\n  k_w = 2*alpha_o_obs;\n  k_tau = J*alpha_o_obs^2;\nend\n% Default observer gain of create_speed_flux_observer, and the weight of the\n% measured rotor speed in the FluxObserver\nk_o = sensorless;\nh = 1 - sensorless;\n"
       MaskIconFrame on
       MaskIconOpaque off
       MaskIconRotates on
       Parameter {
         Variable      "par"
-        Prompt        "par: Machine model (InductionMachineInvGammaPars) as a struct"
+        Prompt        "par: Machine model (InductionMachinePars) as a struct"
         Type          FreeText
         Value         "par"
         Show          off
@@ -15175,14 +15175,14 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "FluxObserver (motulator)"
-      MaskDescription "Reduced-order flux observer in synchronous coordinates (FluxObserver). The observer uses the voltage u_s_zoh_ab of the ongoing sampling period, and the output fbk.u_s is the voltage u_s_ab averaged over the previous and ongoing periods (DriveControlSystem.get_feedback). The outputs are the estimates corrected at the sampling instant. While the gates are blocked, the voltages are unknown (NaN), and the flux estimate follows the current model alone, also at the next sampling instant, with the voltage of the current model at a constant stator current as the voltage. In the sensored mode (h = 1), the speed error signal is computed from the measured rotor speed (compute_feedback). The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M of InductionMachineInvGammaPars."
-      MaskInit      "% Fields of the machine model par (InductionMachineInvGammaPars) for the\n% C-Script\npar_n_p = par.n_p;\npar_R_s = par.R_s;\npar_R_R = par.R_R;\npar_L_sgm = par.L_sgm;\npar_L_M = par.L_M;\n"
+      MaskDescription "Reduced-order flux observer in synchronous coordinates (FluxObserver). The observer uses the voltage u_s_zoh_ab of the ongoing sampling period, and the output fbk.u_s is the voltage u_s_ab averaged over the previous and ongoing periods (DriveControlSystem.get_feedback). The outputs are the estimates corrected at the sampling instant. While the gates are blocked, the voltages are unknown (NaN), and the flux estimate follows the current model alone, also at the next sampling instant, with the voltage of the current model at a constant stator current as the voltage. In the sensored mode (h = 1), the speed error signal is computed from the measured rotor speed (compute_feedback). The machine model par is a struct with the fields n_p, R_s, R_r, L_ell, and L_s of the constant Gamma-model parameters (InductionMachinePars, see gamma_pars)."
+      MaskInit      "% Fields of the machine model par (InductionMachinePars) for the C-Script\npar_n_p = par.n_p;\npar_R_s = par.R_s;\npar_R_r = par.R_r;\npar_L_ell = par.L_ell;\npar_L_s = par.L_s;\n"
       MaskIconFrame on
       MaskIconOpaque off
       MaskIconRotates on
       Parameter {
         Variable      "par"
-        Prompt        "par: Machine model (InductionMachineInvGammaPars) as a struct"
+        Prompt        "par: Machine model (InductionMachinePars) as a struct"
         Type          FreeText
         Value         "par"
         Show          off
@@ -15393,7 +15393,7 @@ Plecs {
       }
       Parameter {
         Variable      "Parameters"
-        Value         "k_o, h, T_s, par_n_p, par_R_s, par_R_R, par_L_sgm, par_L_M"
+        Value         "k_o, h, T_s, par_n_p, par_R_s, par_R_r, par_L_ell, par_L_s"
         Show          off
       }
       Parameter {
@@ -15418,7 +15418,7 @@ Plecs {
       }
       Parameter {
         Variable      "StartFcn"
-        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"k_o must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 1) {\n    SetErrorMessage(\"h must be a scalar.\");\n    return;\n}\nif (PDIM(2) != 1) {\n    SetErrorMessage(\"T_s must be a scalar.\");\n    return;\n}\nif (PDIM(3) != 1) {\n    SetErrorMessage(\"par_n_p must be a scalar.\");\n    return;\n}\nif (PDIM(4) != 1) {\n    SetErrorMessage(\"par_R_s must be a scalar.\");\n    return;\n}\nif (PDIM(5) != 1) {\n    SetErrorMessage(\"par_R_R must be a scalar.\");\n    return;\n}\nif (PDIM(6) != 1) {\n    SetErrorMessage(\"par_L_sgm must be a scalar.\");\n    return;\n}\nif (PDIM(7) != 1) {\n    SetErrorMessage(\"par_L_M must be a scalar.\");\n    return;\n}\n/* Machine model (InductionMachineInvGammaPars) */\nInductionMachineInvGammaPars par = {P(3, 0), P(4, 0), P(5, 0),\n                                    P(6, 0), P(7, 0)};\nim_flux_observer_init(&self, par, (int)P(0, 0));\nT_s = P(2, 0);\nh = P(1, 0);\n"
+        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"k_o must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 1) {\n    SetErrorMessage(\"h must be a scalar.\");\n    return;\n}\nif (PDIM(2) != 1) {\n    SetErrorMessage(\"T_s must be a scalar.\");\n    return;\n}\nif (PDIM(3) != 1) {\n    SetErrorMessage(\"par_n_p must be a scalar.\");\n    return;\n}\nif (PDIM(4) != 1) {\n    SetErrorMessage(\"par_R_s must be a scalar.\");\n    return;\n}\nif (PDIM(5) != 1) {\n    SetErrorMessage(\"par_R_r must be a scalar.\");\n    return;\n}\nif (PDIM(6) != 1) {\n    SetErrorMessage(\"par_L_ell must be a scalar.\");\n    return;\n}\nif (PDIM(7) != 1) {\n    SetErrorMessage(\"par_L_s must be a scalar.\");\n    return;\n}\n/* Machine model (InductionMachinePars) */\nInductionMachinePars par = {P(3, 0), P(4, 0), P(5, 0),\n                            P(6, 0), P(7, 0)};\nim_flux_observer_init(&self, par, (int)P(0, 0));\nT_s = P(2, 0);\nh = P(1, 0);\n"
         Show          off
       }
       Parameter {
@@ -15941,14 +15941,14 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "ReferenceGenerator (motulator)"
-      MaskDescription "Reference generator with field weakening and torque limits (ReferenceGenerator). The inputs are the DC-bus voltage, the torque reference, and the feedback signals fbk (the stator angular frequency fbk.w_s, and the estimates fbk.psi_s and fbk.i_s, which give the rotor flux magnitude abs(psi_s - L_sgm*i_s) of the inverse-Gamma model). The output ref is [psi_s tau_M], the flux reference and the limited torque reference. The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M of InductionMachineInvGammaPars."
-      MaskInit      "% Fields of the machine model par (InductionMachineInvGammaPars) for the\n% C-Script\npar_n_p = par.n_p;\npar_R_s = par.R_s;\npar_R_R = par.R_R;\npar_L_sgm = par.L_sgm;\npar_L_M = par.L_M;\n"
+      MaskDescription "Reference generator with field weakening and torque limits (ReferenceGenerator). The inputs are the DC-bus voltage, the torque reference, and the feedback signals fbk (the stator angular frequency fbk.w_s, and the estimates fbk.psi_s and fbk.i_s, which give the rotor flux magnitude abs(psi_s - L_sgm*i_s) of the inverse-Gamma model, with the inverse-Gamma parameters at the operating point, inv_gamma_pars). The output ref is [psi_s tau_M], the flux reference and the limited torque reference. The machine model par is a struct with the fields n_p, R_s, R_r, L_ell, and L_s of the constant Gamma-model parameters (InductionMachinePars, see gamma_pars)."
+      MaskInit      "% Fields of the machine model par (InductionMachinePars) for the C-Script\npar_n_p = par.n_p;\npar_R_s = par.R_s;\npar_R_r = par.R_r;\npar_L_ell = par.L_ell;\npar_L_s = par.L_s;\n"
       MaskIconFrame on
       MaskIconOpaque off
       MaskIconRotates on
       Parameter {
         Variable      "par"
-        Prompt        "par: Machine model (InductionMachineInvGammaPars) as a struct"
+        Prompt        "par: Machine model (InductionMachinePars) as a struct"
         Type          FreeText
         Value         "par"
         Show          off
@@ -16153,7 +16153,7 @@ Plecs {
       }
       Parameter {
         Variable      "Parameters"
-        Value         "psi_s_nom, i_s_max, tau_M_max, k_u, k_b, par_n_p, par_R_s, par_R_R, par_L_sgm, par_L_M"
+        Value         "psi_s_nom, i_s_max, tau_M_max, k_u, k_b, par_n_p, par_R_s, par_R_r, par_L_ell, par_L_s"
         Show          off
       }
       Parameter {
@@ -16178,7 +16178,7 @@ Plecs {
       }
       Parameter {
         Variable      "StartFcn"
-        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"psi_s_nom must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 1) {\n    SetErrorMessage(\"i_s_max must be a scalar.\");\n    return;\n}\nif (PDIM(2) != 1) {\n    SetErrorMessage(\"tau_M_max must be a scalar.\");\n    return;\n}\nif (PDIM(3) != 1) {\n    SetErrorMessage(\"k_u must be a scalar.\");\n    return;\n}\nif (PDIM(4) != 1) {\n    SetErrorMessage(\"k_b must be a scalar.\");\n    return;\n}\nif (PDIM(5) != 1) {\n    SetErrorMessage(\"par_n_p must be a scalar.\");\n    return;\n}\nif (PDIM(6) != 1) {\n    SetErrorMessage(\"par_R_s must be a scalar.\");\n    return;\n}\nif (PDIM(7) != 1) {\n    SetErrorMessage(\"par_R_R must be a scalar.\");\n    return;\n}\nif (PDIM(8) != 1) {\n    SetErrorMessage(\"par_L_sgm must be a scalar.\");\n    return;\n}\nif (PDIM(9) != 1) {\n    SetErrorMessage(\"par_L_M must be a scalar.\");\n    return;\n}\n/* Machine model (InductionMachineInvGammaPars) */\nInductionMachineInvGammaPars par = {P(5, 0), P(6, 0), P(7, 0),\n                                    P(8, 0), P(9, 0)};\nim_flux_reference_gen_init(&self, par, P(0, 0), P(1, 0),\n                           P(2, 0), P(3, 0), P(4, 0));\n"
+        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"psi_s_nom must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 1) {\n    SetErrorMessage(\"i_s_max must be a scalar.\");\n    return;\n}\nif (PDIM(2) != 1) {\n    SetErrorMessage(\"tau_M_max must be a scalar.\");\n    return;\n}\nif (PDIM(3) != 1) {\n    SetErrorMessage(\"k_u must be a scalar.\");\n    return;\n}\nif (PDIM(4) != 1) {\n    SetErrorMessage(\"k_b must be a scalar.\");\n    return;\n}\nif (PDIM(5) != 1) {\n    SetErrorMessage(\"par_n_p must be a scalar.\");\n    return;\n}\nif (PDIM(6) != 1) {\n    SetErrorMessage(\"par_R_s must be a scalar.\");\n    return;\n}\nif (PDIM(7) != 1) {\n    SetErrorMessage(\"par_R_r must be a scalar.\");\n    return;\n}\nif (PDIM(8) != 1) {\n    SetErrorMessage(\"par_L_ell must be a scalar.\");\n    return;\n}\nif (PDIM(9) != 1) {\n    SetErrorMessage(\"par_L_s must be a scalar.\");\n    return;\n}\n/* Machine model (InductionMachinePars) */\nInductionMachinePars par = {P(5, 0), P(6, 0), P(7, 0),\n                            P(8, 0), P(9, 0)};\nim_flux_reference_gen_init(&self, par, P(0, 0), P(1, 0),\n                           P(2, 0), P(3, 0), P(4, 0));\n"
         Show          off
       }
       Parameter {
@@ -16258,14 +16258,14 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "FluxTorqueController (motulator)"
-      MaskDescription "Flux and torque controller (FluxTorqueController) with the integral action, whose states are updated with the realized voltage fbk.u_s. The input ref is [psi_s tau_M], the flux and torque references, and the output is the stator voltage reference. The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M of InductionMachineInvGammaPars."
-      MaskInit      "% Fields of the machine model par (InductionMachineInvGammaPars) for the\n% C-Script\npar_n_p = par.n_p;\npar_R_s = par.R_s;\npar_R_R = par.R_R;\npar_L_sgm = par.L_sgm;\npar_L_M = par.L_M;\n"
+      MaskDescription "Flux and torque controller (FluxTorqueController) with the integral action, whose states are updated with the realized voltage fbk.u_s. The input ref is [psi_s tau_M], the flux and torque references, and the output is the stator voltage reference. The machine model par is a struct with the fields n_p, R_s, R_r, L_ell, and L_s of the constant Gamma-model parameters (InductionMachinePars, see gamma_pars)."
+      MaskInit      "% Fields of the machine model par (InductionMachinePars) for the C-Script\npar_n_p = par.n_p;\npar_R_s = par.R_s;\npar_R_r = par.R_r;\npar_L_ell = par.L_ell;\npar_L_s = par.L_s;\n"
       MaskIconFrame on
       MaskIconOpaque off
       MaskIconRotates on
       Parameter {
         Variable      "par"
-        Prompt        "par: Machine model (InductionMachineInvGammaPars) as a struct"
+        Prompt        "par: Machine model (InductionMachinePars) as a struct"
         Type          FreeText
         Value         "par"
         Show          off
@@ -16437,7 +16437,7 @@ Plecs {
       }
       Parameter {
         Variable      "Parameters"
-        Value         "alpha_psi, alpha_tau, alpha_i, T_s, par_n_p, par_R_s, par_R_R, par_L_sgm, par_L_M"
+        Value         "alpha_psi, alpha_tau, alpha_i, T_s, par_n_p, par_R_s, par_R_r, par_L_ell, par_L_s"
         Show          off
       }
       Parameter {
@@ -16462,7 +16462,7 @@ Plecs {
       }
       Parameter {
         Variable      "StartFcn"
-        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"alpha_psi must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 1) {\n    SetErrorMessage(\"alpha_tau must be a scalar.\");\n    return;\n}\nif (PDIM(2) != 1) {\n    SetErrorMessage(\"alpha_i must be a scalar.\");\n    return;\n}\nif (PDIM(3) != 1) {\n    SetErrorMessage(\"T_s must be a scalar.\");\n    return;\n}\nif (PDIM(4) != 1) {\n    SetErrorMessage(\"par_n_p must be a scalar.\");\n    return;\n}\nif (PDIM(5) != 1) {\n    SetErrorMessage(\"par_R_s must be a scalar.\");\n    return;\n}\nif (PDIM(6) != 1) {\n    SetErrorMessage(\"par_R_R must be a scalar.\");\n    return;\n}\nif (PDIM(7) != 1) {\n    SetErrorMessage(\"par_L_sgm must be a scalar.\");\n    return;\n}\nif (PDIM(8) != 1) {\n    SetErrorMessage(\"par_L_M must be a scalar.\");\n    return;\n}\n/* Machine model (InductionMachineInvGammaPars) */\nInductionMachineInvGammaPars par = {P(4, 0), P(5, 0), P(6, 0),\n                                    P(7, 0), P(8, 0)};\nim_flux_torque_ctrl_init(&self, par, P(0, 0), P(1, 0),\n                         P(2, 0));\nT_s = P(3, 0);\n"
+        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"alpha_psi must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 1) {\n    SetErrorMessage(\"alpha_tau must be a scalar.\");\n    return;\n}\nif (PDIM(2) != 1) {\n    SetErrorMessage(\"alpha_i must be a scalar.\");\n    return;\n}\nif (PDIM(3) != 1) {\n    SetErrorMessage(\"T_s must be a scalar.\");\n    return;\n}\nif (PDIM(4) != 1) {\n    SetErrorMessage(\"par_n_p must be a scalar.\");\n    return;\n}\nif (PDIM(5) != 1) {\n    SetErrorMessage(\"par_R_s must be a scalar.\");\n    return;\n}\nif (PDIM(6) != 1) {\n    SetErrorMessage(\"par_R_r must be a scalar.\");\n    return;\n}\nif (PDIM(7) != 1) {\n    SetErrorMessage(\"par_L_ell must be a scalar.\");\n    return;\n}\nif (PDIM(8) != 1) {\n    SetErrorMessage(\"par_L_s must be a scalar.\");\n    return;\n}\n/* Machine model (InductionMachinePars) */\nInductionMachinePars par = {P(4, 0), P(5, 0), P(6, 0),\n                            P(7, 0), P(8, 0)};\nim_flux_torque_ctrl_init(&self, par, P(0, 0), P(1, 0),\n                         P(2, 0));\nT_s = P(3, 0);\n"
         Show          off
       }
       Parameter {
@@ -18355,13 +18355,13 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "ObserverBasedVHzController (motulator)"
-      MaskDescription "Observer-based V/Hz controller (ObserverBasedVHzController). The configuration cfg is a struct with the fields of ObserverBasedVHzControllerCfg ([] = None, i.e., the default; the default observer gain k_o only). The parameters are passed to the blocks inside it, as ObserverBasedVHzController. The block tau_M_lpf is the low-pass filter of the torque estimate, whose output is the torque reference. The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M of InductionMachineInvGammaPars."
+      MaskDescription "Observer-based V/Hz controller (ObserverBasedVHzController). The configuration cfg is a struct with the fields of ObserverBasedVHzControllerCfg ([] = None, i.e., the default; the default observer gain k_o only). The parameters are passed to the blocks inside it, as ObserverBasedVHzController. The block tau_M_lpf is the low-pass filter of the torque estimate, whose output is the torque reference. The machine model par is a struct with the fields n_p, R_s, R_r, L_ell, and L_s of the constant Gamma-model parameters (InductionMachinePars, see gamma_pars)."
       MaskIconFrame on
       MaskIconOpaque off
       MaskIconRotates on
       Parameter {
         Variable      "par"
-        Prompt        "par: Machine model (InductionMachineInvGammaPars) as a struct"
+        Prompt        "par: Machine model (InductionMachinePars) as a struct"
         Type          FreeText
         Value         "vhz_ctrl.par"
         Show          off
@@ -18564,14 +18564,14 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "FluxObserver (motulator)"
-      MaskDescription "Reduced-order flux observer in synchronous coordinates (FluxObserver) without speed estimation, with the default observer gain: the rotor speed w_M is the rate-limited speed reference, without the external speed error signal. The observer uses the voltage u_s_zoh_ab of the ongoing sampling period, and the output fbk.u_s is the voltage u_s_ab averaged over the previous and ongoing periods (DriveControlSystem.get_feedback). The outputs are the estimates corrected at the sampling instant. The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M of InductionMachineInvGammaPars."
-      MaskInit      "% Fields of the machine model par (InductionMachineInvGammaPars) for the\n% C-Script\npar_n_p = par.n_p;\npar_R_s = par.R_s;\npar_R_R = par.R_R;\npar_L_sgm = par.L_sgm;\npar_L_M = par.L_M;\n"
+      MaskDescription "Reduced-order flux observer in synchronous coordinates (FluxObserver) without speed estimation, with the default observer gain: the rotor speed w_M is the rate-limited speed reference, without the external speed error signal. The observer uses the voltage u_s_zoh_ab of the ongoing sampling period, and the output fbk.u_s is the voltage u_s_ab averaged over the previous and ongoing periods (DriveControlSystem.get_feedback). The outputs are the estimates corrected at the sampling instant. The machine model par is a struct with the fields n_p, R_s, R_r, L_ell, and L_s of the constant Gamma-model parameters (InductionMachinePars, see gamma_pars)."
+      MaskInit      "% Fields of the machine model par (InductionMachinePars) for the C-Script\npar_n_p = par.n_p;\npar_R_s = par.R_s;\npar_R_r = par.R_r;\npar_L_ell = par.L_ell;\npar_L_s = par.L_s;\n"
       MaskIconFrame on
       MaskIconOpaque off
       MaskIconRotates on
       Parameter {
         Variable      "par"
-        Prompt        "par: Machine model (InductionMachineInvGammaPars) as a struct"
+        Prompt        "par: Machine model (InductionMachinePars) as a struct"
         Type          FreeText
         Value         "par"
         Show          off
@@ -18764,7 +18764,7 @@ Plecs {
       }
       Parameter {
         Variable      "Parameters"
-        Value         "T_s, par_n_p, par_R_s, par_R_R, par_L_sgm, par_L_M"
+        Value         "T_s, par_n_p, par_R_s, par_R_r, par_L_ell, par_L_s"
         Show          off
       }
       Parameter {
@@ -18789,7 +18789,7 @@ Plecs {
       }
       Parameter {
         Variable      "StartFcn"
-        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"T_s must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 1) {\n    SetErrorMessage(\"par_n_p must be a scalar.\");\n    return;\n}\nif (PDIM(2) != 1) {\n    SetErrorMessage(\"par_R_s must be a scalar.\");\n    return;\n}\nif (PDIM(3) != 1) {\n    SetErrorMessage(\"par_R_R must be a scalar.\");\n    return;\n}\nif (PDIM(4) != 1) {\n    SetErrorMessage(\"par_L_sgm must be a scalar.\");\n    return;\n}\nif (PDIM(5) != 1) {\n    SetErrorMessage(\"par_L_M must be a scalar.\");\n    return;\n}\n/* Machine model (InductionMachineInvGammaPars) */\nInductionMachineInvGammaPars par = {P(1, 0), P(2, 0), P(3, 0),\n                                    P(4, 0), P(5, 0)};\nim_flux_observer_init(&self, par, 1);\nT_s = P(0, 0);\n"
+        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"T_s must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 1) {\n    SetErrorMessage(\"par_n_p must be a scalar.\");\n    return;\n}\nif (PDIM(2) != 1) {\n    SetErrorMessage(\"par_R_s must be a scalar.\");\n    return;\n}\nif (PDIM(3) != 1) {\n    SetErrorMessage(\"par_R_r must be a scalar.\");\n    return;\n}\nif (PDIM(4) != 1) {\n    SetErrorMessage(\"par_L_ell must be a scalar.\");\n    return;\n}\nif (PDIM(5) != 1) {\n    SetErrorMessage(\"par_L_s must be a scalar.\");\n    return;\n}\n/* Machine model (InductionMachinePars) */\nInductionMachinePars par = {P(1, 0), P(2, 0), P(3, 0),\n                            P(4, 0), P(5, 0)};\nim_flux_observer_init(&self, par, 1);\nT_s = P(0, 0);\n"
         Show          off
       }
       Parameter {
@@ -19025,14 +19025,14 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "ReferenceGenerator (motulator)"
-      MaskDescription "Reference generator with field weakening and torque limits (ReferenceGenerator). The inputs are the DC-bus voltage, the torque reference, and the feedback signals fbk (the stator angular frequency fbk.w_s, and the estimates fbk.psi_s and fbk.i_s, which give the rotor flux magnitude abs(psi_s - L_sgm*i_s) of the inverse-Gamma model). The output ref is [psi_s tau_M], the flux reference and the limited torque reference. The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M of InductionMachineInvGammaPars."
-      MaskInit      "% Fields of the machine model par (InductionMachineInvGammaPars) for the\n% C-Script\npar_n_p = par.n_p;\npar_R_s = par.R_s;\npar_R_R = par.R_R;\npar_L_sgm = par.L_sgm;\npar_L_M = par.L_M;\n"
+      MaskDescription "Reference generator with field weakening and torque limits (ReferenceGenerator). The inputs are the DC-bus voltage, the torque reference, and the feedback signals fbk (the stator angular frequency fbk.w_s, and the estimates fbk.psi_s and fbk.i_s, which give the rotor flux magnitude abs(psi_s - L_sgm*i_s) of the inverse-Gamma model, with the inverse-Gamma parameters at the operating point, inv_gamma_pars). The output ref is [psi_s tau_M], the flux reference and the limited torque reference. The machine model par is a struct with the fields n_p, R_s, R_r, L_ell, and L_s of the constant Gamma-model parameters (InductionMachinePars, see gamma_pars)."
+      MaskInit      "% Fields of the machine model par (InductionMachinePars) for the C-Script\npar_n_p = par.n_p;\npar_R_s = par.R_s;\npar_R_r = par.R_r;\npar_L_ell = par.L_ell;\npar_L_s = par.L_s;\n"
       MaskIconFrame on
       MaskIconOpaque off
       MaskIconRotates on
       Parameter {
         Variable      "par"
-        Prompt        "par: Machine model (InductionMachineInvGammaPars) as a struct"
+        Prompt        "par: Machine model (InductionMachinePars) as a struct"
         Type          FreeText
         Value         "par"
         Show          off
@@ -19237,7 +19237,7 @@ Plecs {
       }
       Parameter {
         Variable      "Parameters"
-        Value         "psi_s_nom, i_s_max, tau_M_max, k_u, k_b, par_n_p, par_R_s, par_R_R, par_L_sgm, par_L_M"
+        Value         "psi_s_nom, i_s_max, tau_M_max, k_u, k_b, par_n_p, par_R_s, par_R_r, par_L_ell, par_L_s"
         Show          off
       }
       Parameter {
@@ -19262,7 +19262,7 @@ Plecs {
       }
       Parameter {
         Variable      "StartFcn"
-        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"psi_s_nom must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 1) {\n    SetErrorMessage(\"i_s_max must be a scalar.\");\n    return;\n}\nif (PDIM(2) != 1) {\n    SetErrorMessage(\"tau_M_max must be a scalar.\");\n    return;\n}\nif (PDIM(3) != 1) {\n    SetErrorMessage(\"k_u must be a scalar.\");\n    return;\n}\nif (PDIM(4) != 1) {\n    SetErrorMessage(\"k_b must be a scalar.\");\n    return;\n}\nif (PDIM(5) != 1) {\n    SetErrorMessage(\"par_n_p must be a scalar.\");\n    return;\n}\nif (PDIM(6) != 1) {\n    SetErrorMessage(\"par_R_s must be a scalar.\");\n    return;\n}\nif (PDIM(7) != 1) {\n    SetErrorMessage(\"par_R_R must be a scalar.\");\n    return;\n}\nif (PDIM(8) != 1) {\n    SetErrorMessage(\"par_L_sgm must be a scalar.\");\n    return;\n}\nif (PDIM(9) != 1) {\n    SetErrorMessage(\"par_L_M must be a scalar.\");\n    return;\n}\n/* Machine model (InductionMachineInvGammaPars) */\nInductionMachineInvGammaPars par = {P(5, 0), P(6, 0), P(7, 0),\n                                    P(8, 0), P(9, 0)};\nim_flux_reference_gen_init(&self, par, P(0, 0), P(1, 0),\n                           P(2, 0), P(3, 0), P(4, 0));\n"
+        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"psi_s_nom must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 1) {\n    SetErrorMessage(\"i_s_max must be a scalar.\");\n    return;\n}\nif (PDIM(2) != 1) {\n    SetErrorMessage(\"tau_M_max must be a scalar.\");\n    return;\n}\nif (PDIM(3) != 1) {\n    SetErrorMessage(\"k_u must be a scalar.\");\n    return;\n}\nif (PDIM(4) != 1) {\n    SetErrorMessage(\"k_b must be a scalar.\");\n    return;\n}\nif (PDIM(5) != 1) {\n    SetErrorMessage(\"par_n_p must be a scalar.\");\n    return;\n}\nif (PDIM(6) != 1) {\n    SetErrorMessage(\"par_R_s must be a scalar.\");\n    return;\n}\nif (PDIM(7) != 1) {\n    SetErrorMessage(\"par_R_r must be a scalar.\");\n    return;\n}\nif (PDIM(8) != 1) {\n    SetErrorMessage(\"par_L_ell must be a scalar.\");\n    return;\n}\nif (PDIM(9) != 1) {\n    SetErrorMessage(\"par_L_s must be a scalar.\");\n    return;\n}\n/* Machine model (InductionMachinePars) */\nInductionMachinePars par = {P(5, 0), P(6, 0), P(7, 0),\n                            P(8, 0), P(9, 0)};\nim_flux_reference_gen_init(&self, par, P(0, 0), P(1, 0),\n                           P(2, 0), P(3, 0), P(4, 0));\n"
         Show          off
       }
       Parameter {
@@ -19452,14 +19452,14 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "FluxTorqueController (motulator)"
-      MaskDescription "Flux and torque controller (FluxTorqueController) without the integral action. The input ref is [psi_s tau_M], the flux and torque references, and the output is the stator voltage reference. The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M of InductionMachineInvGammaPars."
-      MaskInit      "% Fields of the machine model par (InductionMachineInvGammaPars) for the\n% C-Script\npar_n_p = par.n_p;\npar_R_s = par.R_s;\npar_R_R = par.R_R;\npar_L_sgm = par.L_sgm;\npar_L_M = par.L_M;\n"
+      MaskDescription "Flux and torque controller (FluxTorqueController) without the integral action. The input ref is [psi_s tau_M], the flux and torque references, and the output is the stator voltage reference. The machine model par is a struct with the fields n_p, R_s, R_r, L_ell, and L_s of the constant Gamma-model parameters (InductionMachinePars, see gamma_pars)."
+      MaskInit      "% Fields of the machine model par (InductionMachinePars) for the C-Script\npar_n_p = par.n_p;\npar_R_s = par.R_s;\npar_R_r = par.R_r;\npar_L_ell = par.L_ell;\npar_L_s = par.L_s;\n"
       MaskIconFrame on
       MaskIconOpaque off
       MaskIconRotates on
       Parameter {
         Variable      "par"
-        Prompt        "par: Machine model (InductionMachineInvGammaPars) as a struct"
+        Prompt        "par: Machine model (InductionMachinePars) as a struct"
         Type          FreeText
         Value         "par"
         Show          off
@@ -19613,7 +19613,7 @@ Plecs {
       }
       Parameter {
         Variable      "Parameters"
-        Value         "alpha_psi, alpha_tau, par_n_p, par_R_s, par_R_R, par_L_sgm, par_L_M"
+        Value         "alpha_psi, alpha_tau, par_n_p, par_R_s, par_R_r, par_L_ell, par_L_s"
         Show          off
       }
       Parameter {
@@ -19638,7 +19638,7 @@ Plecs {
       }
       Parameter {
         Variable      "StartFcn"
-        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"alpha_psi must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 1) {\n    SetErrorMessage(\"alpha_tau must be a scalar.\");\n    return;\n}\nif (PDIM(2) != 1) {\n    SetErrorMessage(\"par_n_p must be a scalar.\");\n    return;\n}\nif (PDIM(3) != 1) {\n    SetErrorMessage(\"par_R_s must be a scalar.\");\n    return;\n}\nif (PDIM(4) != 1) {\n    SetErrorMessage(\"par_R_R must be a scalar.\");\n    return;\n}\nif (PDIM(5) != 1) {\n    SetErrorMessage(\"par_L_sgm must be a scalar.\");\n    return;\n}\nif (PDIM(6) != 1) {\n    SetErrorMessage(\"par_L_M must be a scalar.\");\n    return;\n}\n/* Machine model (InductionMachineInvGammaPars) */\nInductionMachineInvGammaPars par = {P(2, 0), P(3, 0), P(4, 0),\n                                    P(5, 0), P(6, 0)};\nim_flux_torque_ctrl_init(&self, par, P(0, 0), P(1, 0),\n                         0.0); /* No integral action */\n"
+        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"alpha_psi must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 1) {\n    SetErrorMessage(\"alpha_tau must be a scalar.\");\n    return;\n}\nif (PDIM(2) != 1) {\n    SetErrorMessage(\"par_n_p must be a scalar.\");\n    return;\n}\nif (PDIM(3) != 1) {\n    SetErrorMessage(\"par_R_s must be a scalar.\");\n    return;\n}\nif (PDIM(4) != 1) {\n    SetErrorMessage(\"par_R_r must be a scalar.\");\n    return;\n}\nif (PDIM(5) != 1) {\n    SetErrorMessage(\"par_L_ell must be a scalar.\");\n    return;\n}\nif (PDIM(6) != 1) {\n    SetErrorMessage(\"par_L_s must be a scalar.\");\n    return;\n}\n/* Machine model (InductionMachinePars) */\nInductionMachinePars par = {P(2, 0), P(3, 0), P(4, 0),\n                            P(5, 0), P(6, 0)};\nim_flux_torque_ctrl_init(&self, par, P(0, 0), P(1, 0),\n                         0.0); /* No integral action */\n"
         Show          off
       }
       Parameter {
@@ -41440,14 +41440,14 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "CurrentVectorController (motulator)"
-      MaskDescription "Current-vector controller (CurrentVectorController). The configuration cfg is a struct with the fields of CurrentVectorControllerCfg ([] = None, i.e., the default; the default observer gain k_o only). The mask initialization resolves the defaults and passes the parameters to the blocks inside it, as CurrentVectorController. The inputs u_c_lim_ab (the limited voltage reference of the PWM) and enable (the gate enable) are used by the direct discrete-time current controller. The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M of InductionMachineInvGammaPars."
+      MaskDescription "Current-vector controller (CurrentVectorController). The configuration cfg is a struct with the fields of CurrentVectorControllerCfg ([] = None, i.e., the default; the default observer gain k_o only). The mask initialization resolves the defaults and passes the parameters to the blocks inside it, as CurrentVectorController. The inputs u_c_lim_ab (the limited voltage reference of the PWM) and enable (the gate enable) are used by the direct discrete-time current controller. The machine model par is a struct with the fields n_p, R_s, R_r, L_ell, and L_s of the constant Gamma-model parameters (InductionMachinePars, see gamma_pars)."
       MaskInit      "% Default of alpha_i (CurrentVectorController.__init__)\nalpha_i = cfg.alpha_i;\nif isempty(alpha_i)\n  alpha_i = cfg.alpha_c;\nend\n"
       MaskIconFrame on
       MaskIconOpaque off
       MaskIconRotates on
       Parameter {
         Variable      "par"
-        Prompt        "par: Machine model (InductionMachineInvGammaPars) as a struct"
+        Prompt        "par: Machine model (InductionMachinePars) as a struct"
         Type          FreeText
         Value         "vector_ctrl.par"
         Show          off
@@ -41683,14 +41683,14 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "SpeedFluxObserver (motulator)"
-      MaskDescription "Flux observer with speed estimation, created by create_speed_flux_observer with the default observer gain k_o. The mask initialization resolves the defaults of create_speed_flux_observer and computes the gains of the SpeedObserver and the FluxObserver inside it, as in SpeedFluxObserver. The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M of InductionMachineInvGammaPars."
+      MaskDescription "Flux observer with speed estimation, created by create_speed_flux_observer with the default observer gain k_o. The mask initialization resolves the defaults of create_speed_flux_observer and computes the gains of the SpeedObserver and the FluxObserver inside it, as in SpeedFluxObserver. The machine model par is a struct with the fields n_p, R_s, R_r, L_ell, and L_s of the constant Gamma-model parameters (InductionMachinePars, see gamma_pars)."
       MaskInit      "% Default speed estimation poles of create_speed_flux_observer. With J, the\n% double pole at alpha_o/2 keeps the speed gain about the same.\nalpha_o_obs = alpha_o;\nif isempty(alpha_o_obs)\n  if sensorless\n    alpha_o_obs = 2*pi*60;\n  else\n    alpha_o_obs = 2*pi*400;\n  end\n  if ~isempty(J)\n    alpha_o_obs = 0.5*alpha_o_obs;\n  end\nend\n% Gains for critically damped dynamics (SpeedFluxObserver.__init__), the\n% pole matched to the sampling period (matched_pole)\nalpha_o_obs = -expm1(-alpha_o_obs*T_s)/T_s;\nif isempty(J)\n  k_w = alpha_o_obs;\n  k_tau = 0;\nelse\n  k_w = 2*alpha_o_obs;\n  k_tau = J*alpha_o_obs^2;\nend\n% Default observer gain of create_speed_flux_observer, and the weight of the\n% measured rotor speed in the FluxObserver\nk_o = sensorless;\nh = 1 - sensorless;\n"
       MaskIconFrame on
       MaskIconOpaque off
       MaskIconRotates on
       Parameter {
         Variable      "par"
-        Prompt        "par: Machine model (InductionMachineInvGammaPars) as a struct"
+        Prompt        "par: Machine model (InductionMachinePars) as a struct"
         Type          FreeText
         Value         "par"
         Show          off
@@ -41857,14 +41857,14 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "FluxObserver (motulator)"
-      MaskDescription "Reduced-order flux observer in synchronous coordinates (FluxObserver). The observer uses the voltage u_s_zoh_ab of the ongoing sampling period, and the output fbk.u_s is the voltage u_s_ab averaged over the previous and ongoing periods (DriveControlSystem.get_feedback). The outputs are the estimates corrected at the sampling instant. While the gates are blocked, the voltages are unknown (NaN), and the flux estimate follows the current model alone, also at the next sampling instant, with the voltage of the current model at a constant stator current as the voltage. In the sensored mode (h = 1), the speed error signal is computed from the measured rotor speed (compute_feedback). The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M of InductionMachineInvGammaPars."
-      MaskInit      "% Fields of the machine model par (InductionMachineInvGammaPars) for the\n% C-Script\npar_n_p = par.n_p;\npar_R_s = par.R_s;\npar_R_R = par.R_R;\npar_L_sgm = par.L_sgm;\npar_L_M = par.L_M;\n"
+      MaskDescription "Reduced-order flux observer in synchronous coordinates (FluxObserver). The observer uses the voltage u_s_zoh_ab of the ongoing sampling period, and the output fbk.u_s is the voltage u_s_ab averaged over the previous and ongoing periods (DriveControlSystem.get_feedback). The outputs are the estimates corrected at the sampling instant. While the gates are blocked, the voltages are unknown (NaN), and the flux estimate follows the current model alone, also at the next sampling instant, with the voltage of the current model at a constant stator current as the voltage. In the sensored mode (h = 1), the speed error signal is computed from the measured rotor speed (compute_feedback). The machine model par is a struct with the fields n_p, R_s, R_r, L_ell, and L_s of the constant Gamma-model parameters (InductionMachinePars, see gamma_pars)."
+      MaskInit      "% Fields of the machine model par (InductionMachinePars) for the C-Script\npar_n_p = par.n_p;\npar_R_s = par.R_s;\npar_R_r = par.R_r;\npar_L_ell = par.L_ell;\npar_L_s = par.L_s;\n"
       MaskIconFrame on
       MaskIconOpaque off
       MaskIconRotates on
       Parameter {
         Variable      "par"
-        Prompt        "par: Machine model (InductionMachineInvGammaPars) as a struct"
+        Prompt        "par: Machine model (InductionMachinePars) as a struct"
         Type          FreeText
         Value         "par"
         Show          off
@@ -42075,7 +42075,7 @@ Plecs {
       }
       Parameter {
         Variable      "Parameters"
-        Value         "k_o, h, T_s, par_n_p, par_R_s, par_R_R, par_L_sgm, par_L_M"
+        Value         "k_o, h, T_s, par_n_p, par_R_s, par_R_r, par_L_ell, par_L_s"
         Show          off
       }
       Parameter {
@@ -42100,7 +42100,7 @@ Plecs {
       }
       Parameter {
         Variable      "StartFcn"
-        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"k_o must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 1) {\n    SetErrorMessage(\"h must be a scalar.\");\n    return;\n}\nif (PDIM(2) != 1) {\n    SetErrorMessage(\"T_s must be a scalar.\");\n    return;\n}\nif (PDIM(3) != 1) {\n    SetErrorMessage(\"par_n_p must be a scalar.\");\n    return;\n}\nif (PDIM(4) != 1) {\n    SetErrorMessage(\"par_R_s must be a scalar.\");\n    return;\n}\nif (PDIM(5) != 1) {\n    SetErrorMessage(\"par_R_R must be a scalar.\");\n    return;\n}\nif (PDIM(6) != 1) {\n    SetErrorMessage(\"par_L_sgm must be a scalar.\");\n    return;\n}\nif (PDIM(7) != 1) {\n    SetErrorMessage(\"par_L_M must be a scalar.\");\n    return;\n}\n/* Machine model (InductionMachineInvGammaPars) */\nInductionMachineInvGammaPars par = {P(3, 0), P(4, 0), P(5, 0),\n                                    P(6, 0), P(7, 0)};\nim_flux_observer_init(&self, par, (int)P(0, 0));\nT_s = P(2, 0);\nh = P(1, 0);\n"
+        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"k_o must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 1) {\n    SetErrorMessage(\"h must be a scalar.\");\n    return;\n}\nif (PDIM(2) != 1) {\n    SetErrorMessage(\"T_s must be a scalar.\");\n    return;\n}\nif (PDIM(3) != 1) {\n    SetErrorMessage(\"par_n_p must be a scalar.\");\n    return;\n}\nif (PDIM(4) != 1) {\n    SetErrorMessage(\"par_R_s must be a scalar.\");\n    return;\n}\nif (PDIM(5) != 1) {\n    SetErrorMessage(\"par_R_r must be a scalar.\");\n    return;\n}\nif (PDIM(6) != 1) {\n    SetErrorMessage(\"par_L_ell must be a scalar.\");\n    return;\n}\nif (PDIM(7) != 1) {\n    SetErrorMessage(\"par_L_s must be a scalar.\");\n    return;\n}\n/* Machine model (InductionMachinePars) */\nInductionMachinePars par = {P(3, 0), P(4, 0), P(5, 0),\n                            P(6, 0), P(7, 0)};\nim_flux_observer_init(&self, par, (int)P(0, 0));\nT_s = P(2, 0);\nh = P(1, 0);\n"
         Show          off
       }
       Parameter {
@@ -42642,14 +42642,14 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "CurrentReferenceGenerator (motulator)"
-      MaskDescription "Current reference generator with field weakening (CurrentReferenceGenerator). The inputs are the torque reference, the unlimited voltage reference ref.u_s and the DC-bus voltage meas.u_dc for the field weakening, and the feedback signals fbk (the estimates fbk.psi_s and fbk.i_s give the rotor flux psi_s - L_sgm*i_s of the inverse-Gamma model). The outputs are the limited torque reference and the current reference in the coordinates of the feedback signals. The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M of InductionMachineInvGammaPars."
-      MaskInit      "% Fields of the machine model par (InductionMachineInvGammaPars) for the\n% C-Script\npar_n_p = par.n_p;\npar_R_s = par.R_s;\npar_R_R = par.R_R;\npar_L_sgm = par.L_sgm;\npar_L_M = par.L_M;\n"
+      MaskDescription "Current reference generator with field weakening (CurrentReferenceGenerator). The inputs are the torque reference, the unlimited voltage reference ref.u_s and the DC-bus voltage meas.u_dc for the field weakening, and the feedback signals fbk (the estimates fbk.psi_s and fbk.i_s give the rotor flux psi_s - L_sgm*i_s of the inverse-Gamma model, with the inverse-Gamma parameters at the operating point, inv_gamma_pars). The outputs are the limited torque reference and the current reference in the coordinates of the feedback signals. The machine model par is a struct with the fields n_p, R_s, R_r, L_ell, and L_s of the constant Gamma-model parameters (InductionMachinePars, see gamma_pars)."
+      MaskInit      "% Fields of the machine model par (InductionMachinePars) for the C-Script\npar_n_p = par.n_p;\npar_R_s = par.R_s;\npar_R_r = par.R_r;\npar_L_ell = par.L_ell;\npar_L_s = par.L_s;\n"
       MaskIconFrame on
       MaskIconOpaque off
       MaskIconRotates on
       Parameter {
         Variable      "par"
-        Prompt        "par: Machine model (InductionMachineInvGammaPars) as a struct"
+        Prompt        "par: Machine model (InductionMachinePars) as a struct"
         Type          FreeText
         Value         "par"
         Show          off
@@ -42694,7 +42694,7 @@ Plecs {
       }
       Parameter {
         Variable      "k_fw"
-        Prompt        "k_fw: Field-weakening gain (1/H), [] = 2*R_R/(w_s_nom*L_sgm^2)"
+        Prompt        "k_fw: Field-weakening gain (1/H), [] = 2*R_r/(w_s_nom*L_ell^2)"
         Type          FreeText
         Value         "cfg.k_fw"
         Show          off
@@ -42911,7 +42911,7 @@ Plecs {
       }
       Parameter {
         Variable      "Parameters"
-        Value         "psi_s_nom, i_s_max, w_s_nom, k_u, k_fw, T_s, par_n_p, par_R_s, par_R_R, par_L_sgm, par_L_M"
+        Value         "psi_s_nom, i_s_max, w_s_nom, k_u, k_fw, T_s, par_n_p, par_R_s, par_R_r, par_L_ell, par_L_s"
         Show          off
       }
       Parameter {
@@ -42936,7 +42936,7 @@ Plecs {
       }
       Parameter {
         Variable      "StartFcn"
-        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"psi_s_nom must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 1) {\n    SetErrorMessage(\"i_s_max must be a scalar.\");\n    return;\n}\nif (PDIM(2) != 1) {\n    SetErrorMessage(\"w_s_nom must be a scalar.\");\n    return;\n}\nif (PDIM(3) != 1) {\n    SetErrorMessage(\"k_u must be a scalar.\");\n    return;\n}\nif (PDIM(5) != 1) {\n    SetErrorMessage(\"T_s must be a scalar.\");\n    return;\n}\nif (PDIM(6) != 1) {\n    SetErrorMessage(\"par_n_p must be a scalar.\");\n    return;\n}\nif (PDIM(7) != 1) {\n    SetErrorMessage(\"par_R_s must be a scalar.\");\n    return;\n}\nif (PDIM(8) != 1) {\n    SetErrorMessage(\"par_R_R must be a scalar.\");\n    return;\n}\nif (PDIM(9) != 1) {\n    SetErrorMessage(\"par_L_sgm must be a scalar.\");\n    return;\n}\nif (PDIM(10) != 1) {\n    SetErrorMessage(\"par_L_M must be a scalar.\");\n    return;\n}\n/* Machine model (InductionMachineInvGammaPars) */\nInductionMachineInvGammaPars par = {P(6, 0), P(7, 0), P(8, 0),\n                                    P(9, 0), P(10, 0)};\nim_reference_gen_init(&self, par, P(0, 0), P(1, 0),\n                      P(2, 0), P(3, 0), PARAM(4));\nT_s = P(5, 0);\n"
+        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"psi_s_nom must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 1) {\n    SetErrorMessage(\"i_s_max must be a scalar.\");\n    return;\n}\nif (PDIM(2) != 1) {\n    SetErrorMessage(\"w_s_nom must be a scalar.\");\n    return;\n}\nif (PDIM(3) != 1) {\n    SetErrorMessage(\"k_u must be a scalar.\");\n    return;\n}\nif (PDIM(5) != 1) {\n    SetErrorMessage(\"T_s must be a scalar.\");\n    return;\n}\nif (PDIM(6) != 1) {\n    SetErrorMessage(\"par_n_p must be a scalar.\");\n    return;\n}\nif (PDIM(7) != 1) {\n    SetErrorMessage(\"par_R_s must be a scalar.\");\n    return;\n}\nif (PDIM(8) != 1) {\n    SetErrorMessage(\"par_R_r must be a scalar.\");\n    return;\n}\nif (PDIM(9) != 1) {\n    SetErrorMessage(\"par_L_ell must be a scalar.\");\n    return;\n}\nif (PDIM(10) != 1) {\n    SetErrorMessage(\"par_L_s must be a scalar.\");\n    return;\n}\n/* Machine model (InductionMachinePars) */\nInductionMachinePars par = {P(6, 0), P(7, 0), P(8, 0),\n                            P(9, 0), P(10, 0)};\nim_reference_gen_init(&self, par, P(0, 0), P(1, 0),\n                      P(2, 0), P(3, 0), PARAM(4));\nT_s = P(5, 0);\n"
         Show          off
       }
       Parameter {
@@ -43032,14 +43032,14 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "CurrentController (motulator)"
-      MaskDescription "Current controller (current_ctrl of CurrentVectorController): the currents are mapped to the leakage flux linkages L_sgm*i, which are controlled by the 2DOF PI controller (ComplexPIController) or, if discrete = 1, by the direct discrete-time controller (DiscreteComplexController). The inputs are the current reference, the feedback signals fbk (the current fbk.i_s, and the realized voltage fbk.u_s and the angular speed fbk.w_c of the coordinates for the update), and for the update of the discrete-time controller, the limited voltage reference u_c_lim_ab of the PWM in stationary coordinates, used while the gates are enabled (the input enable nonzero), as in CurrentVectorController.update. The output is the voltage reference. The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M of InductionMachineInvGammaPars."
-      MaskInit      "% Fields of the machine model par (InductionMachineInvGammaPars) for the\n% C-Script\npar_n_p = par.n_p;\npar_R_s = par.R_s;\npar_R_R = par.R_R;\npar_L_sgm = par.L_sgm;\npar_L_M = par.L_M;\n"
+      MaskDescription "Current controller (current_ctrl of CurrentVectorController): the currents are mapped at the rotor flux estimate to the stator flux linkages relative to that at zero current, which are controlled by the 2DOF PI controller (ComplexPIController) or, if discrete = 1, by the direct discrete-time controller (DiscreteComplexController). The inputs are the current reference, the feedback signals fbk (the estimates fbk.psi_s and fbk.psi_r, and the realized voltage fbk.u_s and the angular speed fbk.w_c of the coordinates for the update), and for the update of the discrete-time controller, the limited voltage reference u_c_lim_ab of the PWM in stationary coordinates, used while the gates are enabled (the input enable nonzero), as in CurrentVectorController.update. The output is the voltage reference. The machine model par is a struct with the fields n_p, R_s, R_r, L_ell, and L_s of the constant Gamma-model parameters (InductionMachinePars, see gamma_pars)."
+      MaskInit      "% Fields of the machine model par (InductionMachinePars) for the C-Script\npar_n_p = par.n_p;\npar_R_s = par.R_s;\npar_R_r = par.R_r;\npar_L_ell = par.L_ell;\npar_L_s = par.L_s;\n"
       MaskIconFrame on
       MaskIconOpaque off
       MaskIconRotates on
       Parameter {
         Variable      "par"
-        Prompt        "par: Machine model (InductionMachineInvGammaPars) as a struct"
+        Prompt        "par: Machine model (InductionMachinePars) as a struct"
         Type          FreeText
         Value         "par"
         Show          off
@@ -43259,7 +43259,7 @@ Plecs {
       }
       Parameter {
         Variable      "Parameters"
-        Value         "alpha_c, alpha_i, discrete, T_s, par_n_p, par_R_s, par_R_R, par_L_sgm, par_L_M"
+        Value         "alpha_c, alpha_i, discrete, T_s, par_n_p, par_R_s, par_R_r, par_L_ell, par_L_s"
         Show          off
       }
       Parameter {
@@ -43284,12 +43284,12 @@ Plecs {
       }
       Parameter {
         Variable      "StartFcn"
-        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"alpha_c must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 1) {\n    SetErrorMessage(\"alpha_i must be a scalar.\");\n    return;\n}\nif (PDIM(2) != 1) {\n    SetErrorMessage(\"discrete must be a scalar.\");\n    return;\n}\nif (PDIM(3) != 1) {\n    SetErrorMessage(\"T_s must be a scalar.\");\n    return;\n}\nif (PDIM(4) != 1) {\n    SetErrorMessage(\"par_n_p must be a scalar.\");\n    return;\n}\nif (PDIM(5) != 1) {\n    SetErrorMessage(\"par_R_s must be a scalar.\");\n    return;\n}\nif (PDIM(6) != 1) {\n    SetErrorMessage(\"par_R_R must be a scalar.\");\n    return;\n}\nif (PDIM(7) != 1) {\n    SetErrorMessage(\"par_L_sgm must be a scalar.\");\n    return;\n}\nif (PDIM(8) != 1) {\n    SetErrorMessage(\"par_L_M must be a scalar.\");\n    return;\n}\n/* Machine model (InductionMachineInvGammaPars) */\nInductionMachineInvGammaPars par = {P(4, 0), P(5, 0), P(6, 0),\n                                    P(7, 0), P(8, 0)};\nim_current_ctrl_init(&self, &par, P(0, 0), P(1, 0),\n                     (int)P(2, 0), P(3, 0));\nT_s = P(3, 0);\n"
+        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"alpha_c must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 1) {\n    SetErrorMessage(\"alpha_i must be a scalar.\");\n    return;\n}\nif (PDIM(2) != 1) {\n    SetErrorMessage(\"discrete must be a scalar.\");\n    return;\n}\nif (PDIM(3) != 1) {\n    SetErrorMessage(\"T_s must be a scalar.\");\n    return;\n}\nif (PDIM(4) != 1) {\n    SetErrorMessage(\"par_n_p must be a scalar.\");\n    return;\n}\nif (PDIM(5) != 1) {\n    SetErrorMessage(\"par_R_s must be a scalar.\");\n    return;\n}\nif (PDIM(6) != 1) {\n    SetErrorMessage(\"par_R_r must be a scalar.\");\n    return;\n}\nif (PDIM(7) != 1) {\n    SetErrorMessage(\"par_L_ell must be a scalar.\");\n    return;\n}\nif (PDIM(8) != 1) {\n    SetErrorMessage(\"par_L_s must be a scalar.\");\n    return;\n}\n/* Machine model (InductionMachinePars) */\nInductionMachinePars par = {P(4, 0), P(5, 0), P(6, 0),\n                            P(7, 0), P(8, 0)};\nim_current_ctrl_init(&self, &par, P(0, 0), P(1, 0),\n                     (int)P(2, 0), P(3, 0));\nT_s = P(3, 0);\n"
         Show          off
       }
       Parameter {
         Variable      "OutputFcn"
-        Value         "double fbk_u[FBK_WIDTH];\nfor (int k = 0; k < FBK_WIDTH; k++) {\n    fbk_u[k] = InputSignal(1, k);\n}\nim_observer_outputs_unpack(fbk_u, &fbk);\ndouble complex u_s_ref =\n    im_current_ctrl_compute_output(&self, complex_from(InputSignal(0, 0), InputSignal(0, 1)), fbk.i_s);\nOutputSignal(0, 0) = creal(u_s_ref);\nOutputSignal(0, 1) = cimag(u_s_ref);\n"
+        Value         "double fbk_u[FBK_WIDTH];\nfor (int k = 0; k < FBK_WIDTH; k++) {\n    fbk_u[k] = InputSignal(1, k);\n}\nim_observer_outputs_unpack(fbk_u, &fbk);\ndouble complex u_s_ref =\n    im_current_ctrl_compute_output(&self, complex_from(InputSignal(0, 0), InputSignal(0, 1)), &fbk);\nOutputSignal(0, 0) = creal(u_s_ref);\nOutputSignal(0, 1) = cimag(u_s_ref);\n"
         Show          off
       }
       Parameter {
@@ -45425,14 +45425,14 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "FluxVectorController (motulator)"
-      MaskDescription "Flux-vector controller (FluxVectorController). The configuration cfg is a struct with the fields of FluxVectorControllerCfg ([] = None, i.e., the default; the default observer gain k_o only). The mask initialization resolves the defaults and passes the parameters to the blocks inside it, as FluxVectorController, and the SpeedFluxObserver resolves the defaults of create_speed_flux_observer. The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M of InductionMachineInvGammaPars."
+      MaskDescription "Flux-vector controller (FluxVectorController). The configuration cfg is a struct with the fields of FluxVectorControllerCfg ([] = None, i.e., the default; the default observer gain k_o only). The mask initialization resolves the defaults and passes the parameters to the blocks inside it, as FluxVectorController, and the SpeedFluxObserver resolves the defaults of create_speed_flux_observer. The machine model par is a struct with the fields n_p, R_s, R_r, L_ell, and L_s of the constant Gamma-model parameters (InductionMachinePars, see gamma_pars)."
       MaskInit      "% Defaults of alpha_psi and alpha_i (FluxVectorController.__init__)\nalpha_psi = cfg.alpha_psi;\nif isempty(alpha_psi)\n  alpha_psi = cfg.alpha_tau;\nend\nalpha_i = cfg.alpha_i;\nif isempty(alpha_i)\n  alpha_i = cfg.alpha_tau;\nend\n"
       MaskIconFrame on
       MaskIconOpaque off
       MaskIconRotates on
       Parameter {
         Variable      "par"
-        Prompt        "par: Machine model (InductionMachineInvGammaPars) as a struct"
+        Prompt        "par: Machine model (InductionMachinePars) as a struct"
         Type          FreeText
         Value         "vector_ctrl.par"
         Show          off
@@ -45620,14 +45620,14 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "SpeedFluxObserver (motulator)"
-      MaskDescription "Flux observer with speed estimation, created by create_speed_flux_observer with the default observer gain k_o. The mask initialization resolves the defaults of create_speed_flux_observer and computes the gains of the SpeedObserver and the FluxObserver inside it, as in SpeedFluxObserver. The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M of InductionMachineInvGammaPars."
+      MaskDescription "Flux observer with speed estimation, created by create_speed_flux_observer with the default observer gain k_o. The mask initialization resolves the defaults of create_speed_flux_observer and computes the gains of the SpeedObserver and the FluxObserver inside it, as in SpeedFluxObserver. The machine model par is a struct with the fields n_p, R_s, R_r, L_ell, and L_s of the constant Gamma-model parameters (InductionMachinePars, see gamma_pars)."
       MaskInit      "% Default speed estimation poles of create_speed_flux_observer. With J, the\n% double pole at alpha_o/2 keeps the speed gain about the same.\nalpha_o_obs = alpha_o;\nif isempty(alpha_o_obs)\n  if sensorless\n    alpha_o_obs = 2*pi*60;\n  else\n    alpha_o_obs = 2*pi*400;\n  end\n  if ~isempty(J)\n    alpha_o_obs = 0.5*alpha_o_obs;\n  end\nend\n% Gains for critically damped dynamics (SpeedFluxObserver.__init__), the\n% pole matched to the sampling period (matched_pole)\nalpha_o_obs = -expm1(-alpha_o_obs*T_s)/T_s;\nif isempty(J)\n  k_w = alpha_o_obs;\n  k_tau = 0;\nelse\n  k_w = 2*alpha_o_obs;\n  k_tau = J*alpha_o_obs^2;\nend\n% Default observer gain of create_speed_flux_observer, and the weight of the\n% measured rotor speed in the FluxObserver\nk_o = sensorless;\nh = 1 - sensorless;\n"
       MaskIconFrame on
       MaskIconOpaque off
       MaskIconRotates on
       Parameter {
         Variable      "par"
-        Prompt        "par: Machine model (InductionMachineInvGammaPars) as a struct"
+        Prompt        "par: Machine model (InductionMachinePars) as a struct"
         Type          FreeText
         Value         "par"
         Show          off
@@ -45794,14 +45794,14 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "FluxObserver (motulator)"
-      MaskDescription "Reduced-order flux observer in synchronous coordinates (FluxObserver). The observer uses the voltage u_s_zoh_ab of the ongoing sampling period, and the output fbk.u_s is the voltage u_s_ab averaged over the previous and ongoing periods (DriveControlSystem.get_feedback). The outputs are the estimates corrected at the sampling instant. While the gates are blocked, the voltages are unknown (NaN), and the flux estimate follows the current model alone, also at the next sampling instant, with the voltage of the current model at a constant stator current as the voltage. In the sensored mode (h = 1), the speed error signal is computed from the measured rotor speed (compute_feedback). The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M of InductionMachineInvGammaPars."
-      MaskInit      "% Fields of the machine model par (InductionMachineInvGammaPars) for the\n% C-Script\npar_n_p = par.n_p;\npar_R_s = par.R_s;\npar_R_R = par.R_R;\npar_L_sgm = par.L_sgm;\npar_L_M = par.L_M;\n"
+      MaskDescription "Reduced-order flux observer in synchronous coordinates (FluxObserver). The observer uses the voltage u_s_zoh_ab of the ongoing sampling period, and the output fbk.u_s is the voltage u_s_ab averaged over the previous and ongoing periods (DriveControlSystem.get_feedback). The outputs are the estimates corrected at the sampling instant. While the gates are blocked, the voltages are unknown (NaN), and the flux estimate follows the current model alone, also at the next sampling instant, with the voltage of the current model at a constant stator current as the voltage. In the sensored mode (h = 1), the speed error signal is computed from the measured rotor speed (compute_feedback). The machine model par is a struct with the fields n_p, R_s, R_r, L_ell, and L_s of the constant Gamma-model parameters (InductionMachinePars, see gamma_pars)."
+      MaskInit      "% Fields of the machine model par (InductionMachinePars) for the C-Script\npar_n_p = par.n_p;\npar_R_s = par.R_s;\npar_R_r = par.R_r;\npar_L_ell = par.L_ell;\npar_L_s = par.L_s;\n"
       MaskIconFrame on
       MaskIconOpaque off
       MaskIconRotates on
       Parameter {
         Variable      "par"
-        Prompt        "par: Machine model (InductionMachineInvGammaPars) as a struct"
+        Prompt        "par: Machine model (InductionMachinePars) as a struct"
         Type          FreeText
         Value         "par"
         Show          off
@@ -46012,7 +46012,7 @@ Plecs {
       }
       Parameter {
         Variable      "Parameters"
-        Value         "k_o, h, T_s, par_n_p, par_R_s, par_R_R, par_L_sgm, par_L_M"
+        Value         "k_o, h, T_s, par_n_p, par_R_s, par_R_r, par_L_ell, par_L_s"
         Show          off
       }
       Parameter {
@@ -46037,7 +46037,7 @@ Plecs {
       }
       Parameter {
         Variable      "StartFcn"
-        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"k_o must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 1) {\n    SetErrorMessage(\"h must be a scalar.\");\n    return;\n}\nif (PDIM(2) != 1) {\n    SetErrorMessage(\"T_s must be a scalar.\");\n    return;\n}\nif (PDIM(3) != 1) {\n    SetErrorMessage(\"par_n_p must be a scalar.\");\n    return;\n}\nif (PDIM(4) != 1) {\n    SetErrorMessage(\"par_R_s must be a scalar.\");\n    return;\n}\nif (PDIM(5) != 1) {\n    SetErrorMessage(\"par_R_R must be a scalar.\");\n    return;\n}\nif (PDIM(6) != 1) {\n    SetErrorMessage(\"par_L_sgm must be a scalar.\");\n    return;\n}\nif (PDIM(7) != 1) {\n    SetErrorMessage(\"par_L_M must be a scalar.\");\n    return;\n}\n/* Machine model (InductionMachineInvGammaPars) */\nInductionMachineInvGammaPars par = {P(3, 0), P(4, 0), P(5, 0),\n                                    P(6, 0), P(7, 0)};\nim_flux_observer_init(&self, par, (int)P(0, 0));\nT_s = P(2, 0);\nh = P(1, 0);\n"
+        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"k_o must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 1) {\n    SetErrorMessage(\"h must be a scalar.\");\n    return;\n}\nif (PDIM(2) != 1) {\n    SetErrorMessage(\"T_s must be a scalar.\");\n    return;\n}\nif (PDIM(3) != 1) {\n    SetErrorMessage(\"par_n_p must be a scalar.\");\n    return;\n}\nif (PDIM(4) != 1) {\n    SetErrorMessage(\"par_R_s must be a scalar.\");\n    return;\n}\nif (PDIM(5) != 1) {\n    SetErrorMessage(\"par_R_r must be a scalar.\");\n    return;\n}\nif (PDIM(6) != 1) {\n    SetErrorMessage(\"par_L_ell must be a scalar.\");\n    return;\n}\nif (PDIM(7) != 1) {\n    SetErrorMessage(\"par_L_s must be a scalar.\");\n    return;\n}\n/* Machine model (InductionMachinePars) */\nInductionMachinePars par = {P(3, 0), P(4, 0), P(5, 0),\n                            P(6, 0), P(7, 0)};\nim_flux_observer_init(&self, par, (int)P(0, 0));\nT_s = P(2, 0);\nh = P(1, 0);\n"
         Show          off
       }
       Parameter {
@@ -46560,14 +46560,14 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "ReferenceGenerator (motulator)"
-      MaskDescription "Reference generator with field weakening and torque limits (ReferenceGenerator). The inputs are the DC-bus voltage, the torque reference, and the feedback signals fbk (the stator angular frequency fbk.w_s, and the estimates fbk.psi_s and fbk.i_s, which give the rotor flux magnitude abs(psi_s - L_sgm*i_s) of the inverse-Gamma model). The output ref is [psi_s tau_M], the flux reference and the limited torque reference. The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M of InductionMachineInvGammaPars."
-      MaskInit      "% Fields of the machine model par (InductionMachineInvGammaPars) for the\n% C-Script\npar_n_p = par.n_p;\npar_R_s = par.R_s;\npar_R_R = par.R_R;\npar_L_sgm = par.L_sgm;\npar_L_M = par.L_M;\n"
+      MaskDescription "Reference generator with field weakening and torque limits (ReferenceGenerator). The inputs are the DC-bus voltage, the torque reference, and the feedback signals fbk (the stator angular frequency fbk.w_s, and the estimates fbk.psi_s and fbk.i_s, which give the rotor flux magnitude abs(psi_s - L_sgm*i_s) of the inverse-Gamma model, with the inverse-Gamma parameters at the operating point, inv_gamma_pars). The output ref is [psi_s tau_M], the flux reference and the limited torque reference. The machine model par is a struct with the fields n_p, R_s, R_r, L_ell, and L_s of the constant Gamma-model parameters (InductionMachinePars, see gamma_pars)."
+      MaskInit      "% Fields of the machine model par (InductionMachinePars) for the C-Script\npar_n_p = par.n_p;\npar_R_s = par.R_s;\npar_R_r = par.R_r;\npar_L_ell = par.L_ell;\npar_L_s = par.L_s;\n"
       MaskIconFrame on
       MaskIconOpaque off
       MaskIconRotates on
       Parameter {
         Variable      "par"
-        Prompt        "par: Machine model (InductionMachineInvGammaPars) as a struct"
+        Prompt        "par: Machine model (InductionMachinePars) as a struct"
         Type          FreeText
         Value         "par"
         Show          off
@@ -46772,7 +46772,7 @@ Plecs {
       }
       Parameter {
         Variable      "Parameters"
-        Value         "psi_s_nom, i_s_max, tau_M_max, k_u, k_b, par_n_p, par_R_s, par_R_R, par_L_sgm, par_L_M"
+        Value         "psi_s_nom, i_s_max, tau_M_max, k_u, k_b, par_n_p, par_R_s, par_R_r, par_L_ell, par_L_s"
         Show          off
       }
       Parameter {
@@ -46797,7 +46797,7 @@ Plecs {
       }
       Parameter {
         Variable      "StartFcn"
-        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"psi_s_nom must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 1) {\n    SetErrorMessage(\"i_s_max must be a scalar.\");\n    return;\n}\nif (PDIM(2) != 1) {\n    SetErrorMessage(\"tau_M_max must be a scalar.\");\n    return;\n}\nif (PDIM(3) != 1) {\n    SetErrorMessage(\"k_u must be a scalar.\");\n    return;\n}\nif (PDIM(4) != 1) {\n    SetErrorMessage(\"k_b must be a scalar.\");\n    return;\n}\nif (PDIM(5) != 1) {\n    SetErrorMessage(\"par_n_p must be a scalar.\");\n    return;\n}\nif (PDIM(6) != 1) {\n    SetErrorMessage(\"par_R_s must be a scalar.\");\n    return;\n}\nif (PDIM(7) != 1) {\n    SetErrorMessage(\"par_R_R must be a scalar.\");\n    return;\n}\nif (PDIM(8) != 1) {\n    SetErrorMessage(\"par_L_sgm must be a scalar.\");\n    return;\n}\nif (PDIM(9) != 1) {\n    SetErrorMessage(\"par_L_M must be a scalar.\");\n    return;\n}\n/* Machine model (InductionMachineInvGammaPars) */\nInductionMachineInvGammaPars par = {P(5, 0), P(6, 0), P(7, 0),\n                                    P(8, 0), P(9, 0)};\nim_flux_reference_gen_init(&self, par, P(0, 0), P(1, 0),\n                           P(2, 0), P(3, 0), P(4, 0));\n"
+        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"psi_s_nom must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 1) {\n    SetErrorMessage(\"i_s_max must be a scalar.\");\n    return;\n}\nif (PDIM(2) != 1) {\n    SetErrorMessage(\"tau_M_max must be a scalar.\");\n    return;\n}\nif (PDIM(3) != 1) {\n    SetErrorMessage(\"k_u must be a scalar.\");\n    return;\n}\nif (PDIM(4) != 1) {\n    SetErrorMessage(\"k_b must be a scalar.\");\n    return;\n}\nif (PDIM(5) != 1) {\n    SetErrorMessage(\"par_n_p must be a scalar.\");\n    return;\n}\nif (PDIM(6) != 1) {\n    SetErrorMessage(\"par_R_s must be a scalar.\");\n    return;\n}\nif (PDIM(7) != 1) {\n    SetErrorMessage(\"par_R_r must be a scalar.\");\n    return;\n}\nif (PDIM(8) != 1) {\n    SetErrorMessage(\"par_L_ell must be a scalar.\");\n    return;\n}\nif (PDIM(9) != 1) {\n    SetErrorMessage(\"par_L_s must be a scalar.\");\n    return;\n}\n/* Machine model (InductionMachinePars) */\nInductionMachinePars par = {P(5, 0), P(6, 0), P(7, 0),\n                            P(8, 0), P(9, 0)};\nim_flux_reference_gen_init(&self, par, P(0, 0), P(1, 0),\n                           P(2, 0), P(3, 0), P(4, 0));\n"
         Show          off
       }
       Parameter {
@@ -46877,14 +46877,14 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "FluxTorqueController (motulator)"
-      MaskDescription "Flux and torque controller (FluxTorqueController) with the integral action, whose states are updated with the realized voltage fbk.u_s. The input ref is [psi_s tau_M], the flux and torque references, and the output is the stator voltage reference. The machine model par is a struct with the fields n_p, R_s, R_R, L_sgm, and L_M of InductionMachineInvGammaPars."
-      MaskInit      "% Fields of the machine model par (InductionMachineInvGammaPars) for the\n% C-Script\npar_n_p = par.n_p;\npar_R_s = par.R_s;\npar_R_R = par.R_R;\npar_L_sgm = par.L_sgm;\npar_L_M = par.L_M;\n"
+      MaskDescription "Flux and torque controller (FluxTorqueController) with the integral action, whose states are updated with the realized voltage fbk.u_s. The input ref is [psi_s tau_M], the flux and torque references, and the output is the stator voltage reference. The machine model par is a struct with the fields n_p, R_s, R_r, L_ell, and L_s of the constant Gamma-model parameters (InductionMachinePars, see gamma_pars)."
+      MaskInit      "% Fields of the machine model par (InductionMachinePars) for the C-Script\npar_n_p = par.n_p;\npar_R_s = par.R_s;\npar_R_r = par.R_r;\npar_L_ell = par.L_ell;\npar_L_s = par.L_s;\n"
       MaskIconFrame on
       MaskIconOpaque off
       MaskIconRotates on
       Parameter {
         Variable      "par"
-        Prompt        "par: Machine model (InductionMachineInvGammaPars) as a struct"
+        Prompt        "par: Machine model (InductionMachinePars) as a struct"
         Type          FreeText
         Value         "par"
         Show          off
@@ -47056,7 +47056,7 @@ Plecs {
       }
       Parameter {
         Variable      "Parameters"
-        Value         "alpha_psi, alpha_tau, alpha_i, T_s, par_n_p, par_R_s, par_R_R, par_L_sgm, par_L_M"
+        Value         "alpha_psi, alpha_tau, alpha_i, T_s, par_n_p, par_R_s, par_R_r, par_L_ell, par_L_s"
         Show          off
       }
       Parameter {
@@ -47081,7 +47081,7 @@ Plecs {
       }
       Parameter {
         Variable      "StartFcn"
-        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"alpha_psi must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 1) {\n    SetErrorMessage(\"alpha_tau must be a scalar.\");\n    return;\n}\nif (PDIM(2) != 1) {\n    SetErrorMessage(\"alpha_i must be a scalar.\");\n    return;\n}\nif (PDIM(3) != 1) {\n    SetErrorMessage(\"T_s must be a scalar.\");\n    return;\n}\nif (PDIM(4) != 1) {\n    SetErrorMessage(\"par_n_p must be a scalar.\");\n    return;\n}\nif (PDIM(5) != 1) {\n    SetErrorMessage(\"par_R_s must be a scalar.\");\n    return;\n}\nif (PDIM(6) != 1) {\n    SetErrorMessage(\"par_R_R must be a scalar.\");\n    return;\n}\nif (PDIM(7) != 1) {\n    SetErrorMessage(\"par_L_sgm must be a scalar.\");\n    return;\n}\nif (PDIM(8) != 1) {\n    SetErrorMessage(\"par_L_M must be a scalar.\");\n    return;\n}\n/* Machine model (InductionMachineInvGammaPars) */\nInductionMachineInvGammaPars par = {P(4, 0), P(5, 0), P(6, 0),\n                                    P(7, 0), P(8, 0)};\nim_flux_torque_ctrl_init(&self, par, P(0, 0), P(1, 0),\n                         P(2, 0));\nT_s = P(3, 0);\n"
+        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"alpha_psi must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 1) {\n    SetErrorMessage(\"alpha_tau must be a scalar.\");\n    return;\n}\nif (PDIM(2) != 1) {\n    SetErrorMessage(\"alpha_i must be a scalar.\");\n    return;\n}\nif (PDIM(3) != 1) {\n    SetErrorMessage(\"T_s must be a scalar.\");\n    return;\n}\nif (PDIM(4) != 1) {\n    SetErrorMessage(\"par_n_p must be a scalar.\");\n    return;\n}\nif (PDIM(5) != 1) {\n    SetErrorMessage(\"par_R_s must be a scalar.\");\n    return;\n}\nif (PDIM(6) != 1) {\n    SetErrorMessage(\"par_R_r must be a scalar.\");\n    return;\n}\nif (PDIM(7) != 1) {\n    SetErrorMessage(\"par_L_ell must be a scalar.\");\n    return;\n}\nif (PDIM(8) != 1) {\n    SetErrorMessage(\"par_L_s must be a scalar.\");\n    return;\n}\n/* Machine model (InductionMachinePars) */\nInductionMachinePars par = {P(4, 0), P(5, 0), P(6, 0),\n                            P(7, 0), P(8, 0)};\nim_flux_torque_ctrl_init(&self, par, P(0, 0), P(1, 0),\n                         P(2, 0));\nT_s = P(3, 0);\n"
         Show          off
       }
       Parameter {

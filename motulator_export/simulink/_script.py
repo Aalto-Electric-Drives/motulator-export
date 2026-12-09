@@ -33,6 +33,7 @@ from motulator.drive.model import (
     MechanicalSystem,
 )
 from motulator.drive.utils._parameters import (
+    InductionMachineInvGammaPars,
     InductionMachinePars,
     SpatialSaturatedSynchronousMachinePars,
     SynchronousMachinePars,
@@ -346,16 +347,18 @@ def _im_script(
     """The system model and the control system of an induction machine drive."""
     im = cast(InductionMachine, mdl.machine)
     if isinstance(im.par, InductionMachinePars):
-        gamma = {f: getattr(im.par, f) for f in ("n_p", "R_s", "R_r", "L_ell", "L_s")}
+        gamma = {f: getattr(im.par, f) for f in IM_PAR_FIELDS}
         # The rotor resistance of the cage of the model, as in plant_pars
         gamma["R_r"] = float(im.cage.R[0])
         machine = f"par = {_call('InductionMachinePars', [], list(gamma.items()))};"
-        plant_values = None
     else:
         plant = _im.plant_pars(im)
         call = _call("InductionMachineInvGammaPars", [], list(plant.items()))
         machine = f"par = {call};"
-        plant_values = list(plant.values())
+        g = InductionMachineInvGammaPars(**plant).gamma_pars()
+        gamma = {f: getattr(g, f) for f in IM_PAR_FIELDS}
+    # The Γ-model parameters of the model, which the controllers take from par
+    plant_values = [gamma[f] for f in IM_PAR_FIELDS]
     model = _drive_model(mdl, [machine, "machine = InductionMachine(par);"])
     if isinstance(ctrl, VHzControlSystem) and isinstance(
         ctrl.inner_ctrl, im_control.OpenLoopVHzController
@@ -375,7 +378,7 @@ def _im_script(
         est = "par"
     else:
         est_call = _call(
-            "InductionMachineInvGammaPars", [], [(f, values[f]) for f in IM_PAR_FIELDS]
+            "InductionMachinePars", [], [(f, values[f]) for f in IM_PAR_FIELDS]
         )
         control.append(f"est_par = {est_call};")
         est = "est_par"

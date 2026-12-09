@@ -9,7 +9,7 @@ block with a mask of its arguments (see `_im_control`, `_im_fvc_control`,
 `_im_vhz_control`, and `_im_open_loop_vhz_control`), with the C port in
 `c/im_current_vector.c`, `c/im_flux_vector.c`, and `c/im_open_loop_vhz.c`. The
 parameters are defined in the initialization commands of the PLECS model as the
-structs par (`InductionMachineInvGammaPars`), cfg (`CurrentVectorControllerCfg`,
+structs par (`InductionMachinePars`), cfg (`CurrentVectorControllerCfg`,
 `FluxVectorControllerCfg`, or `ObserverBasedVHzControllerCfg`) or vhz_ctrl (the
 arguments of `OpenLoopVHzController`), speed_ctrl (`SpeedController`) or slew_rate
 (of `VHzControlSystem`), and pwm (`PWM`).
@@ -26,7 +26,9 @@ Currently supported:
 - Current-vector control (`CurrentVectorController`, also with the direct
   discrete-time current controller) or flux-vector control (`FluxVectorController`)
   in the sensorless or sensored mode with the default observer gain `k_o`, and a
-  speed controller (`SpeedController`) in `VectorControlSystem`
+  speed controller (`SpeedController`) in `VectorControlSystem`, with control
+  parameters whose Γ-model parameters (`gamma_pars`) are constant and have a
+  resistive cage
 - Observer-based V/Hz control (`ObserverBasedVHzController`) with the default
   observer gain `k_o`, or open-loop V/Hz control (`OpenLoopVHzController` with an
   affine V/Hz curve, see `vhz_curve`), in `VHzControlSystem`
@@ -193,8 +195,7 @@ def check_supported_fvc(fvc: Any) -> None:
         raise NotImplementedError("Only the default observer gain k_o supported")
     if fvc.cfg.R_s_adaptation is not None:
         raise NotImplementedError("Stator resistance adaptation not supported")
-    if not isinstance(fvc.par, InductionMachineInvGammaPars):
-        raise NotImplementedError("Only InductionMachineInvGammaPars supported")
+    check_supported_control_pars(fvc.par)
 
 
 def check_supported_cvc(cvc: Any) -> None:
@@ -205,8 +206,23 @@ def check_supported_cvc(cvc: Any) -> None:
         raise NotImplementedError("Only the default observer gain k_o supported")
     if cvc.cfg.R_s_adaptation is not None:
         raise NotImplementedError("Stator resistance adaptation not supported")
-    if not isinstance(cvc.par, InductionMachineInvGammaPars):
-        raise NotImplementedError("Only InductionMachineInvGammaPars supported")
+    check_supported_control_pars(cvc.par)
+
+
+def check_supported_control_pars(par: Any) -> None:
+    """
+    Raise an error if the Γ-model parameters of a controller (`par.gamma_pars()`,
+    which the controllers store as `par`) are not constant (a callable `L_s`) or do
+    not have a resistive cage (a `CageImpedance` as `R_r`).
+    """
+    if callable(par.L_s):
+        raise NotImplementedError(
+            "Only a constant stator inductance L_s supported in the control system"
+        )
+    if not isinstance(par.R_r, float | int):
+        raise NotImplementedError(
+            "Only a constant rotor resistance R_r supported in the control system"
+        )
 
 
 def check_supported_vhz_ctrl(vhz: Any) -> None:
@@ -220,8 +236,7 @@ def check_supported_vhz_ctrl(vhz: Any) -> None:
         )
     if vhz.cfg.k_o is not None:
         raise NotImplementedError("Only the default observer gain k_o supported")
-    if not isinstance(vhz.par, InductionMachineInvGammaPars):
-        raise NotImplementedError("Only InductionMachineInvGammaPars supported")
+    check_supported_control_pars(vhz.par)
 
 
 def control_block(ctrl: VectorControlSystem | VHzControlSystem) -> ControlBlock:

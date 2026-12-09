@@ -33,9 +33,10 @@
 #include "im_current_vector.h"
 
 /* Flux and torque controller (FluxTorqueController), with the integral action of the
- * bandwidth alpha_i (zero in observer-based V/Hz control) */
+ * bandwidth alpha_i (zero in observer-based V/Hz control). The control directions
+ * are given by the auxiliary current psi_r/L_ell of the Γ model. */
 typedef struct {
-    InductionMachineInvGammaPars par;
+    InductionMachinePars par;
     double alpha_psi;
     double alpha_tau;
     double alpha_i;
@@ -48,9 +49,8 @@ typedef struct {
 } IMFluxTorqueController;
 
 static void im_flux_torque_ctrl_init(IMFluxTorqueController *self,
-                                     InductionMachineInvGammaPars par,
-                                     double alpha_psi, double alpha_tau,
-                                     double alpha_i);
+                                     InductionMachinePars par, double alpha_psi,
+                                     double alpha_tau, double alpha_i);
 /* Stator voltage reference from the flux and torque references */
 static double complex im_flux_torque_ctrl_compute_output(IMFluxTorqueController *self,
                                                          double psi_s_ref,
@@ -60,9 +60,10 @@ static double complex im_flux_torque_ctrl_compute_output(IMFluxTorqueController 
 static void im_flux_torque_ctrl_update(IMFluxTorqueController *self, double T_s,
                                        const IMObserverOutputs *fbk);
 
-/* Reference generator with field weakening and torque limits (ReferenceGenerator) */
+/* Reference generator with field weakening and torque limits (ReferenceGenerator),
+ * with the inverse-Γ parameters at the operating point */
 typedef struct {
-    InductionMachineInvGammaPars par;
+    InductionMachineInvGammaPars op_par;
     double psi_s_nom;
     double i_s_max;
     double tau_M_max;
@@ -71,9 +72,9 @@ typedef struct {
 } IMReferenceGenerator;
 
 static void im_flux_reference_gen_init(IMReferenceGenerator *self,
-                                       InductionMachineInvGammaPars par,
-                                       double psi_s_nom, double i_s_max,
-                                       double tau_M_max, double k_u, double k_b);
+                                       InductionMachinePars par, double psi_s_nom,
+                                       double i_s_max, double tau_M_max, double k_u,
+                                       double k_b);
 /* Stator flux reference and limited torque reference, with the rotor flux magnitude
  * psi_R = |psi_s - L_sgm*i_s| of the estimates */
 static void im_reference_gen_flux_and_torque(const IMReferenceGenerator *self,
@@ -183,7 +184,7 @@ static IMFluxVectorControllerCfg im_flux_vector_controller_cfg(double psi_s_nom,
                                                                double i_s_max);
 
 static void im_fvc_control_system_init(IMFVCControlSystem *self,
-                                       InductionMachineInvGammaPars par,
+                                       InductionMachinePars par,
                                        const IMFluxVectorControllerCfg *cfg,
                                        PIController speed_ctrl);
 /* Output of the control loop with the external reference (the speed reference,
@@ -197,7 +198,7 @@ static void im_fvc_control_system_update(IMFVCControlSystem *self);
 static IMVHzControllerCfg im_vhz_controller_cfg(double psi_s_nom, double i_s_max);
 
 static void im_vhz_control_system_init(IMVHzControlSystem *self,
-                                       InductionMachineInvGammaPars par,
+                                       InductionMachinePars par,
                                        const IMVHzControllerCfg *cfg, double slew_rate);
 /* Output of the control loop, with the gate enable at the sampling instant */
 static void im_vhz_control_system_compute_output(IMVHzControlSystem *self,

@@ -215,22 +215,21 @@ function p = FluxVectorController_SpeedFluxObserver_FluxObserver(par, k_o, h, ..
     T_s)
 %FLUXVECTORCONTROLLER_SPEEDFLUXOBSERVER_FLUXOBSERVER Parameters of the block
 %   FluxObserver (FluxObserver of motulator) from the arguments of its class.
-% Fields of the machine model par (InductionMachineInvGammaPars) for the
-% C-Script
+% Fields of the machine model par (InductionMachinePars) for the C-Script
 par_n_p = par.n_p;
 par_R_s = par.R_s;
-par_R_R = par.R_R;
-par_L_sgm = par.L_sgm;
-par_L_M = par.L_M;
+par_R_r = par.R_r;
+par_L_ell = par.L_ell;
+par_L_s = par.L_s;
 p = struct();
 p.k_o = k_o;
 p.h = h;
 p.T_s = T_s;
 p.par_n_p = par_n_p;
 p.par_R_s = par_R_s;
-p.par_R_R = par_R_R;
-p.par_L_sgm = par_L_sgm;
-p.par_L_M = par_L_M;
+p.par_R_r = par_R_r;
+p.par_L_ell = par_L_ell;
+p.par_L_s = par_L_s;
 p = numeric_fields(p);
 if ~isscalar(p.k_o) || isnan(p.k_o)
     error('FluxObserver: k_o must be a scalar.');
@@ -247,14 +246,14 @@ end
 if ~isscalar(p.par_R_s) || isnan(p.par_R_s)
     error('FluxObserver: par_R_s must be a scalar.');
 end
-if ~isscalar(p.par_R_R) || isnan(p.par_R_R)
-    error('FluxObserver: par_R_R must be a scalar.');
+if ~isscalar(p.par_R_r) || isnan(p.par_R_r)
+    error('FluxObserver: par_R_r must be a scalar.');
 end
-if ~isscalar(p.par_L_sgm) || isnan(p.par_L_sgm)
-    error('FluxObserver: par_L_sgm must be a scalar.');
+if ~isscalar(p.par_L_ell) || isnan(p.par_L_ell)
+    error('FluxObserver: par_L_ell must be a scalar.');
 end
-if ~isscalar(p.par_L_M) || isnan(p.par_L_M)
-    error('FluxObserver: par_L_M must be a scalar.');
+if ~isscalar(p.par_L_s) || isnan(p.par_L_s)
+    error('FluxObserver: par_L_s must be a scalar.');
 end
 end
 
@@ -287,13 +286,12 @@ function p = FluxVectorController_ReferenceGenerator(par, psi_s_nom, i_s_max, ..
     tau_M_max, k_u, k_b)
 %FLUXVECTORCONTROLLER_REFERENCEGENERATOR Parameters of the block ReferenceGenerator
 %   (ReferenceGenerator of motulator) from the arguments of its class.
-% Fields of the machine model par (InductionMachineInvGammaPars) for the
-% C-Script
+% Fields of the machine model par (InductionMachinePars) for the C-Script
 par_n_p = par.n_p;
 par_R_s = par.R_s;
-par_R_R = par.R_R;
-par_L_sgm = par.L_sgm;
-par_L_M = par.L_M;
+par_R_r = par.R_r;
+par_L_ell = par.L_ell;
+par_L_s = par.L_s;
 p = struct();
 p.psi_s_nom = psi_s_nom;
 p.i_s_max = i_s_max;
@@ -302,9 +300,9 @@ p.k_u = k_u;
 p.k_b = k_b;
 p.par_n_p = par_n_p;
 p.par_R_s = par_R_s;
-p.par_R_R = par_R_R;
-p.par_L_sgm = par_L_sgm;
-p.par_L_M = par_L_M;
+p.par_R_r = par_R_r;
+p.par_L_ell = par_L_ell;
+p.par_L_s = par_L_s;
 p = numeric_fields(p);
 if ~isscalar(p.psi_s_nom) || isnan(p.psi_s_nom)
     error('ReferenceGenerator: psi_s_nom must be a scalar.');
@@ -327,14 +325,14 @@ end
 if ~isscalar(p.par_R_s) || isnan(p.par_R_s)
     error('ReferenceGenerator: par_R_s must be a scalar.');
 end
-if ~isscalar(p.par_R_R) || isnan(p.par_R_R)
-    error('ReferenceGenerator: par_R_R must be a scalar.');
+if ~isscalar(p.par_R_r) || isnan(p.par_R_r)
+    error('ReferenceGenerator: par_R_r must be a scalar.');
 end
-if ~isscalar(p.par_L_sgm) || isnan(p.par_L_sgm)
-    error('ReferenceGenerator: par_L_sgm must be a scalar.');
+if ~isscalar(p.par_L_ell) || isnan(p.par_L_ell)
+    error('ReferenceGenerator: par_L_ell must be a scalar.');
 end
-if ~isscalar(p.par_L_M) || isnan(p.par_L_M)
-    error('ReferenceGenerator: par_L_M must be a scalar.');
+if ~isscalar(p.par_L_s) || isnan(p.par_L_s)
+    error('ReferenceGenerator: par_L_s must be a scalar.');
 end
 end
 
@@ -343,13 +341,12 @@ function p = FluxVectorController_FluxTorqueController(par, alpha_psi, ...
 %FLUXVECTORCONTROLLER_FLUXTORQUECONTROLLER Parameters of the block
 %   FluxTorqueController (FluxTorqueController of motulator) from the arguments of
 %   its class.
-% Fields of the machine model par (InductionMachineInvGammaPars) for the
-% C-Script
+% Fields of the machine model par (InductionMachinePars) for the C-Script
 par_n_p = par.n_p;
 par_R_s = par.R_s;
-par_R_R = par.R_R;
-par_L_sgm = par.L_sgm;
-par_L_M = par.L_M;
+par_R_r = par.R_r;
+par_L_ell = par.L_ell;
+par_L_s = par.L_s;
 p = struct();
 p.alpha_psi = alpha_psi;
 p.alpha_tau = alpha_tau;
@@ -357,9 +354,9 @@ p.alpha_i = alpha_i;
 p.T_s = T_s;
 p.par_n_p = par_n_p;
 p.par_R_s = par_R_s;
-p.par_R_R = par_R_R;
-p.par_L_sgm = par_L_sgm;
-p.par_L_M = par_L_M;
+p.par_R_r = par_R_r;
+p.par_L_ell = par_L_ell;
+p.par_L_s = par_L_s;
 p = numeric_fields(p);
 if ~isscalar(p.alpha_psi) || isnan(p.alpha_psi)
     error('FluxTorqueController: alpha_psi must be a scalar.');
@@ -379,14 +376,14 @@ end
 if ~isscalar(p.par_R_s) || isnan(p.par_R_s)
     error('FluxTorqueController: par_R_s must be a scalar.');
 end
-if ~isscalar(p.par_R_R) || isnan(p.par_R_R)
-    error('FluxTorqueController: par_R_R must be a scalar.');
+if ~isscalar(p.par_R_r) || isnan(p.par_R_r)
+    error('FluxTorqueController: par_R_r must be a scalar.');
 end
-if ~isscalar(p.par_L_sgm) || isnan(p.par_L_sgm)
-    error('FluxTorqueController: par_L_sgm must be a scalar.');
+if ~isscalar(p.par_L_ell) || isnan(p.par_L_ell)
+    error('FluxTorqueController: par_L_ell must be a scalar.');
 end
-if ~isscalar(p.par_L_M) || isnan(p.par_L_M)
-    error('FluxTorqueController: par_L_M must be a scalar.');
+if ~isscalar(p.par_L_s) || isnan(p.par_L_s)
+    error('FluxTorqueController: par_L_s must be a scalar.');
 end
 end
 

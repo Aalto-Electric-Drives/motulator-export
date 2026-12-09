@@ -186,8 +186,9 @@ def _reference_generator(sig: Signals = SIGNALS, fvc: bool = False) -> CBlock:
         "(ReferenceGenerator). The inputs are the DC-bus voltage, the torque "
         "reference, and the feedback signals fbk (the stator angular frequency "
         "fbk.w_s, and the estimates fbk.psi_s and fbk.i_s, which give the rotor flux "
-        "magnitude abs(psi_s - L_sgm*i_s) of the inverse-Gamma model). The output ref "
-        "is [psi_s tau_M], the flux reference and the limited torque reference."
+        "magnitude abs(psi_s - L_sgm*i_s) of the inverse-Gamma model, with the "
+        "inverse-Gamma parameters at the operating point, inv_gamma_pars). The output "
+        "ref is [psi_s tau_M], the flux reference and the limited torque reference."
         + PAR_DESCRIPTION,
         [
             Param("par", PAR_PROMPT, "par"),
@@ -522,7 +523,7 @@ def init_script(
     """
     return (
         init_header(variables, comment)
-        + "% Machine model of the control system (InductionMachineInvGammaPars)\n"
+        + "% Machine model of the control system (InductionMachinePars)\n"
         + "".join(assign(f"par.{n}", values[n]) for n in PAR_FIELDS)
         + "% Observer-based V/Hz control (ObserverBasedVHzControllerCfg)\n"
         + "".join(assign(f"cfg.{n}", values[n]) for n in CFG_FIELDS)

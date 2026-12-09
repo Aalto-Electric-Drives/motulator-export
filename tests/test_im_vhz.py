@@ -52,7 +52,7 @@ static void set_pwm(PWM *pwm, const double *p)
 
 void init(const double *p, const double *c, double slew_rate, const double *pwm)
 {
-    InductionMachineInvGammaPars par = {p[0], p[1], p[2], p[3], p[4]};
+    InductionMachinePars par = {p[0], p[1], p[2], p[3], p[4]};
     IMVHzControllerCfg cfg = im_vhz_controller_cfg(c[0], c[1]);
     cfg.alpha_psi = c[2];
     cfg.alpha_tau = c[3];
@@ -199,9 +199,9 @@ class CControlSystem(control.VHzControlSystem):
             self.dll.init_open_loop(n_p, *curve, T_s, slew_rate, arr(pwm_values))
         else:
             self.names = NAMES
-            par = PAR
-            cfg = cast(control.ObserverBasedVHzController, ctrl.inner_ctrl).cfg
-            p = [par.n_p, par.R_s, par.R_R, par.L_sgm, par.L_M]
+            vhz_ctrl = cast(control.ObserverBasedVHzController, ctrl.inner_ctrl)
+            par, cfg = vhz_ctrl.par, vhz_ctrl.cfg  # Γ-model parameters
+            p = [par.n_p, par.R_s, par.R_r, par.L_ell, par.L_s]
             c = [cfg.psi_s_nom, cfg.i_s_max, cfg.alpha_psi, cfg.alpha_tau]
             c += [cfg.alpha_f, cfg.k_u, cfg.k_b, cfg.T_s]
             self.dll.init(arr(p), arr(c), slew_rate, arr(pwm_values))

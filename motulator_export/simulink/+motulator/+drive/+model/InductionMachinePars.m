@@ -19,5 +19,10 @@ classdef InductionMachinePars < motulator.internal.Object
             obj.set_args(varargin, [args, {'G_c'}], args);
             motulator.internal.check_zero(obj, 'G_c', 'Core losses');
         end
+
+        function par = gamma_pars(obj)
+            %GAMMA_PARS Gamma-model parameters, i.e., these parameters.
+            par = obj;
+        end
     end
 end
