@@ -282,35 +282,6 @@ static double complex current_limiter(double i_max, double complex i)
     return i;
 }
 
-/* PowerReferenceLimiter ---------------------------------------------------- */
-
-static void power_reference_limiter_init(PowerReferenceLimiter *self, double i_d_max,
-                                         double alpha_l, double u_nom)
-{
-    self->i_d_max = i_d_max;
-    self->alpha_l = alpha_l;
-    self->p_max = 1.5 * u_nom * i_d_max;
-}
-
-static double power_reference_limiter_compute_output(const PowerReferenceLimiter *self,
-                                                     double p_g_ref)
-{
-    return copysign(fmin(fabs(p_g_ref), self->p_max), p_g_ref);
-}
-
-static void power_reference_limiter_update(PowerReferenceLimiter *self, double T_s,
-                                           double complex u_c, double complex i_c,
-                                           double complex i_cn)
-{
-    /* Of the current left by the negative sequence, the reactive current q/|u_c| is
-     * prioritized, and the rest gives the active-power limit */
-    double i_max = fmax(self->i_d_max - cabs(i_cn), 0.0);
-    double u_i_max = cabs(u_c) * i_max;
-    double q = cimag(u_c * conj(i_c));
-    double p_max = 1.5 * sqrt(fmax(u_i_max * u_i_max - q * q, 0.0));
-    self->p_max += T_s * self->alpha_l * (p_max - self->p_max);
-}
-
 /* SpeedController ---------------------------------------------------------- */
 
 static PIController speed_controller(double J, double alpha_s, double alpha_i,

@@ -3,9 +3,8 @@ Test the C port of disturbance-observer-based grid-forming control against motul
 
 The control system of the 12.5-kVA converter (see gfm_13kva_do.py, based on the
 example examples/grid/grid_forming/plot_13kva_do_gfm.py) is driven with the same
-sequence of measurements in motulator and in the C port, with and without the
-active-power reference limitation, and the outputs are compared step by step. PLECS
-is not needed.
+sequence of measurements in motulator and in the C port, and the outputs are compared
+step by step. PLECS is not needed.
 
 Run from the repository root (requires gcc):
 
@@ -43,8 +42,6 @@ void init(const double *c)
     cfg.u_nom = c[7];
     cfg.w_nom = c[8];
     cfg.T_s = c[9];
-    cfg.i_d_max = c[10];
-    cfg.alpha_l = c[11];
     gfm_control_system_init(&ctrl, &cfg);
 }
 
@@ -70,21 +67,21 @@ def dll(tmp_path_factory: pytest.TempPathFactory) -> ctypes.CDLL:
     return compile_library(CAPI, tmp_path_factory.mktemp("gfm"))
 
 
-@pytest.mark.parametrize("power_limitation", [False, True])
-def test_control_system(dll: ctypes.CDLL, power_limitation: bool) -> None:
+@pytest.mark.parametrize("i_max", [1.3, 0.4], ids=["normal", "current_limit"])
+def test_control_system(dll: ctypes.CDLL, i_max: float) -> None:
     """Grid-forming control of the example for a sequence of measurements, also
     while the gates are blocked (the standby output with the measured converter
-    voltage)."""
+    voltage). With the lower maximum current `i_max` (p.u.), the current reference is
+    limited."""
     nom = utils.NominalValues(U=400, I=18, f=50, P=12.5e3)
     base = utils.BaseValues.from_nominal(nom)
     cfg = control.ObserverBasedGridFormingControllerCfg(
-        i_max=1.3 * base.i,
+        i_max=i_max * base.i,
         L=0.35 * base.L,
         R=0.05 * base.Z,
         R_a=0.2 * base.Z,
         u_nom=base.u,
         w_nom=base.w,
-        i_d_max=0.85 * 1.3 * base.i if power_limitation else None,
     )
     ctrl = control.GridConverterControlSystem(
         control.ObserverBasedGridFormingController(cfg)
@@ -98,7 +95,6 @@ def test_control_system(dll: ctypes.CDLL, power_limitation: bool) -> None:
     # The default k_v (None in motulator) is resolved in C from NaN
     c = [cfg.i_max, cfg.L, cfg.R, cast(float, cfg.R_a), np.nan]
     c += [cfg.alpha_o, cfg.alpha_c, cfg.u_nom, cfg.w_nom, cfg.T_s]
-    c += [np.nan if cfg.i_d_max is None else cfg.i_d_max, cfg.alpha_l]
     dll.init(arr(c))
 
     # Measurements: a current with a frequency offset and harmonics, and a ripple in
@@ -133,6 +129,9 @@ def test_control_system(dll: ctypes.CDLL, power_limitation: bool) -> None:
         u = arr(u_g_line)
         dll.step(arr(i_abc), d(u_dc[k]), d(p_ref), d(base.u), d(enabled[k]), u, out)
         res_c[k] = np.array(out)
+    # The current reference is limited only with the lower maximum current
+    i_c_ref = np.abs(res_py[enabled, 8] + 1j * res_py[enabled, 9])
+    assert (np.max(i_c_ref) == pytest.approx(cfg.i_max)) == (i_max < 1)
     names = ["d_a", "d_b", "d_c", "theta_c", "p_g", "q_g", "v_c", "p_g_ref"]
     names += ["i_c_d_ref", "i_c_q_ref"]
     err = np.max(np.abs(res_c - res_py), axis=0)

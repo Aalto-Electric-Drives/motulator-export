@@ -358,9 +358,7 @@ def case(name: str) -> Case:  # noqa: PLR0911
         values = _grid.export_values(build()[1])
         run = grid_run(build, signals, _grid_control.GFL_BLOCK, 0.06)
         return "gfl", values, None, run, GFL_INPUTS
-    build, signals = gfm_system(
-        name.startswith("gfm_power_limitation"), name.endswith("blocked")
-    )
+    build, signals = gfm_system(name.startswith("gfm_sag"), name.endswith("blocked"))
     values = _grid.export_values(build()[1])
     run = grid_run(build, signals, _grid_control.GFM_BLOCK, 0.25)
     return "gfm", values, None, run, GFM_INPUTS
@@ -393,8 +391,8 @@ CASES = [
     "gfl",
     "gfl_blocked",
     "gfm",
-    "gfm_power_limitation",
-    "gfm_power_limitation_blocked",
+    "gfm_sag",
+    "gfm_sag_blocked",
     "fvc_torque",
     "smcvc_torque",
     "cvc_torque",

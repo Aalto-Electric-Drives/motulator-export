@@ -876,8 +876,6 @@ GFM_MASK_PARAMS = [
     MaskParam("u_nom", "u_nom", TAB, "cfg.u_nom"),
     MaskParam("w_nom", "w_nom", TAB, "cfg.w_nom"),
     MaskParam("T_s", "T_s", TAB, "cfg.T_s", True),
-    MaskParam("i_d_max", "i_d_max", TAB, "cfg.i_d_max"),
-    MaskParam("alpha_l", "alpha_l", TAB, "cfg.alpha_l"),
 ]
 
 

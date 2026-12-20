@@ -15,8 +15,6 @@ classdef ObserverBasedGridFormingControllerCfg < motulator.internal.Object
         u_nom = sqrt(2/3)*400  % Nominal grid voltage (V, peak, line-neutral)
         w_nom = 2*pi*50        % Nominal grid angular frequency (rad/s)
         T_s = 125e-6           % Sampling period (s)
-        i_d_max = []           % Maximum d-axis current of the power limitation (A)
-        alpha_l = 2*pi*50      % Bandwidth of the power limitation (rad/s)
     end
 
     methods

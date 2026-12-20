@@ -39,10 +39,10 @@
 static GFMController self;
 
 /* Ports and parameters of the C-Script */
-static const int INPUT_WIDTHS[] = {1, 1, 14};
-static const int FEEDTHROUGH[] = {1, 1, 1};
+static const int INPUT_WIDTHS[] = {1, 1, 2, 14};
+static const int FEEDTHROUGH[] = {1, 1, 1, 1};
 static const int OUTPUT_WIDTHS[] = {1, 1, 2};
-#define NUM_INPUTS 3
+#define NUM_INPUTS 4
 #define NUM_OUTPUTS 3
 #define NUM_PARAMS 3
 
@@ -93,19 +93,19 @@ static void mdlInitializeSampleTimes(SimStruct *S)
 static void mdlStart(SimStruct *S)
 {
     if (PDIM(0) != 1) {
-        SetErrorMessage("R_a must be a scalar.");
+        SetErrorMessage("i_max must be a scalar.");
         return;
     }
     if (PDIM(1) != 1) {
-        SetErrorMessage("k_v must be a scalar.");
+        SetErrorMessage("R_a must be a scalar.");
         return;
     }
     if (PDIM(2) != 1) {
         SetErrorMessage("k_c must be a scalar.");
         return;
     }
-    self.R_a = P(0, 0);
-    self.k_v = P(1, 0);
+    self.i_max = P(0, 0);
+    self.R_a = P(1, 0);
     self.k_c = P(2, 0);
 }
 
@@ -114,13 +114,13 @@ static void mdlOutputs(SimStruct *S, int_T tid)
     UNUSED_ARG(tid);
     double fbk_u[FBK_WIDTH];
     for (int k = 0; k < FBK_WIDTH; k++) {
-        fbk_u[k] = InputSignal(2, k);
+        fbk_u[k] = InputSignal(3, k);
     }
     GFMFeedbacks fbk;
     gfm_feedbacks_unpack(fbk_u, &fbk);
     GFMReferences ref = {0};
-    gfm_current_reference(&self, InputSignal(0, 0), InputSignal(1, 0), &fbk,
-                          &ref);
+    gfm_current_reference(&self, InputSignal(0, 0), InputSignal(1, 0),
+                          complex_from(InputSignal(2, 0), InputSignal(2, 1)), &fbk, &ref);
     OutputSignal(0, 0) = ref.p_g;
     OutputSignal(1, 0) = ref.v_c;
     OutputSignal(2, 0) = creal(ref.i_c);

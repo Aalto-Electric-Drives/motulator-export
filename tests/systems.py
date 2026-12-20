@@ -474,8 +474,14 @@ def gfl_system(blocked: bool = False) -> tuple[Build, Signals]:
     return build, signals
 
 
-def gfm_system(power_limitation: bool, blocked: bool = False) -> tuple[Build, Signals]:
-    """Grid converter system with grid-forming control, see `sm_system`."""
+def gfm_system(sag: bool, blocked: bool = False) -> tuple[Build, Signals]:
+    """
+    Grid converter system with grid-forming control, see `sm_system`. During the
+    grid-voltage sag, the current and the active-power reference are limited.
+    """
+
+    def e_g(t: float) -> float:
+        return BASE.u * (0.5 if 0.07 < t < 0.13 else 1.0)
 
     def build() -> tuple[Any, grid_control.GridConverterControlSystem]:
         ac_filter = grid_model.LFilter(
@@ -484,7 +490,7 @@ def gfm_system(power_limitation: bool, blocked: bool = False) -> tuple[Build, Si
         mdl = grid_model.GridConverterSystem(
             grid_model.VoltageSourceConverter(u_dc=650),
             ac_filter,
-            grid_model.ThreePhaseSource(w_g=BASE.w, e_g=BASE.u),
+            grid_model.ThreePhaseSource(w_g=BASE.w, e_g=e_g if sag else BASE.u),
         )
         cfg = grid_control.ObserverBasedGridFormingControllerCfg(
             i_max=1.3 * BASE.i,
@@ -493,7 +499,6 @@ def gfm_system(power_limitation: bool, blocked: bool = False) -> tuple[Build, Si
             R_a=0.2 * BASE.Z,
             u_nom=BASE.u,
             w_nom=BASE.w,
-            i_d_max=0.85 * 1.3 * BASE.i if power_limitation else None,
         )
         ctrl = grid_control.GridConverterControlSystem(
             grid_control.ObserverBasedGridFormingController(cfg)

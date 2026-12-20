@@ -34,7 +34,7 @@ converter = model.VoltageSourceConverter(u_dc=650)
 mdl = model.GridConverterSystem(converter, ac_filter, ac_source)
 
 # %%
-# Configure the control system, with the limitation of the active current.
+# Configure the control system.
 
 cfg = control.ObserverBasedGridFormingControllerCfg(
     i_max=1.3 * base.i,
@@ -43,7 +43,6 @@ cfg = control.ObserverBasedGridFormingControllerCfg(
     R_a=0.2 * base.Z,
     u_nom=base.u,
     w_nom=base.w,
-    i_d_max=1.1 * base.i,
 )
 inner_ctrl = control.ObserverBasedGridFormingController(cfg)
 ctrl = control.GridConverterControlSystem(inner_ctrl)

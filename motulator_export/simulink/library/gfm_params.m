@@ -129,26 +129,15 @@ end
 % Current-control gain (ObserverBasedGridFormingController.__init__)
 k_c = cfg.alpha_c*cfg.L;
 % Other parameters of compute_output
+i_max = cfg.i_max;
 R = cfg.R;
-% PowerReferenceLimiter (none without i_d_max)
-i_d_max = cfg.i_d_max;
-alpha_l = cfg.alpha_l;
-u_nom = cfg.u_nom;
-T_s = cfg.T_s;
 s = struct();
 s.Observer = ObserverBasedGridFormingController_Observer(cfg.u_nom, cfg.w_nom, ...
     cfg.L, cfg.alpha_o, cfg.T_s, cfg.R);
-s.PowerReferenceLimiter = ...
-    ObserverBasedGridFormingController_PowerReferenceLimiter(i_d_max, alpha_l, ...
-    u_nom, T_s);
 p = struct();
-p.R_a = R_a;
 p.k_v = k_v;
 p.k_c = k_c;
 p = numeric_fields(p);
-if ~isscalar(p.R_a) || isnan(p.R_a)
-    error('compute_output: R_a must be a scalar.');
-end
 if ~isscalar(p.k_v) || isnan(p.k_v)
     error('compute_output: k_v must be a scalar.');
 end
@@ -157,6 +146,21 @@ if ~isscalar(p.k_c) || isnan(p.k_c)
 end
 s.compute_output = p;
 s.CurrentLimiter = ObserverBasedGridFormingController_CurrentLimiter(cfg.i_max);
+p = struct();
+p.i_max = i_max;
+p.R_a = R_a;
+p.k_c = k_c;
+p = numeric_fields(p);
+if ~isscalar(p.i_max) || isnan(p.i_max)
+    error('current_reference: i_max must be a scalar.');
+end
+if ~isscalar(p.R_a) || isnan(p.R_a)
+    error('current_reference: R_a must be a scalar.');
+end
+if ~isscalar(p.k_c) || isnan(p.k_c)
+    error('current_reference: k_c must be a scalar.');
+end
+s.current_reference = p;
 p = struct();
 p = numeric_fields(p);
 s.compute_standby_output = p;
@@ -202,28 +206,6 @@ if ~isscalar(p.T_s) || isnan(p.T_s)
 end
 if ~isscalar(p.R) || isnan(p.R)
     error('Observer: R must be a scalar.');
-end
-end
-
-function p = ObserverBasedGridFormingController_PowerReferenceLimiter(i_d_max, ...
-    alpha_l, u_nom, T_s)
-%OBSERVERBASEDGRIDFORMINGCONTROLLER_POWERREFERENCELIMITER Parameters of the block
-%   PowerReferenceLimiter (PowerReferenceLimiter of motulator) from the arguments of
-%   its class.
-p = struct();
-p.i_d_max = i_d_max;
-p.alpha_l = alpha_l;
-p.u_nom = u_nom;
-p.T_s = T_s;
-p = numeric_fields(p);
-if ~isscalar(p.alpha_l) || isnan(p.alpha_l)
-    error('PowerReferenceLimiter: alpha_l must be a scalar.');
-end
-if ~isscalar(p.u_nom) || isnan(p.u_nom)
-    error('PowerReferenceLimiter: u_nom must be a scalar.');
-end
-if ~isscalar(p.T_s) || isnan(p.T_s)
-    error('PowerReferenceLimiter: T_s must be a scalar.');
 end
 end
 

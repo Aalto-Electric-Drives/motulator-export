@@ -361,16 +361,14 @@ def test_grid_following_control(gfl: ctypes.CDLL, blocked: bool) -> None:
 
 
 @pytest.mark.parametrize(
-    ("power_limitation", "blocked"),
+    ("sag", "blocked"),
     [(False, False), (True, False), (True, True)],
-    ids=["no_limitation", "power_limitation", "power_limitation_blocked"],
+    ids=["normal", "sag", "sag_blocked"],
 )
-def test_grid_forming_control(
-    gfm: ctypes.CDLL, power_limitation: bool, blocked: bool
-) -> None:
+def test_grid_forming_control(gfm: ctypes.CDLL, sag: bool, blocked: bool) -> None:
     """The S-function of grid-forming control should agree with motulator, also
     with the gates blocked."""
-    build, signals = gfm_system(power_limitation, blocked)
+    build, signals = gfm_system(sag, blocked)
     values = _grid.export_values(build()[1])
     params = sfunction_params(monolithic.GFM, values)
     assert start(gfm, params) is None
