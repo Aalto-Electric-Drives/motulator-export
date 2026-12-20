@@ -11,7 +11,7 @@
  *                                            InverterNonlinearity (with numpy.sign
  *                                            or tanh)
  *   motulator/common/utils/_dead_time.py     averaged_gate_signals
- *   motulator/grid/control/_common.py        CurrentLimiter, PowerReferenceLimiter
+ *   motulator/grid/control/_common.py        CurrentLimiter
  *   motulator/drive/control/_common.py       SpeedController, SpeedObserver,
  *                                            hold_equivalent, matched_pole
  *
@@ -41,7 +41,7 @@ static double clip(double value, double min_value, double max_value);
 static double sign(double x);
 
 /* Lookup table with linear interpolation, equivalent to numpy.interp */
-#define LUT_MAX_SIZE 64
+#define LUT_MAX_SIZE 128
 
 typedef struct {
     int n;
@@ -127,29 +127,6 @@ static void discrete_complex_preset(DiscreteComplexController *self, double comp
 /* Limit the magnitude of a current vector to i_max (CurrentLimiter of the grid
  * converter control) */
 static double complex current_limiter(double i_max, double complex i);
-
-/* Limiter of the active-power reference of the grid converter control
- * (PowerReferenceLimiter): the maximum active power is computed from the voltage
- * reference and the currents, prioritizing the reactive and the negative-sequence
- * currents, and low-pass filtered */
-typedef struct {
-    double i_d_max; /* Maximum active current (A), peak value */
-    double alpha_l; /* Bandwidth of the low-pass filter (rad/s) */
-    double p_max;   /* State: the maximum active power */
-} PowerReferenceLimiter;
-
-/* The initial maximum active power is that at the nominal grid voltage u_nom */
-static void power_reference_limiter_init(PowerReferenceLimiter *self, double i_d_max,
-                                         double alpha_l, double u_nom);
-/* Limited active-power reference (__call__) */
-static double power_reference_limiter_compute_output(const PowerReferenceLimiter *self,
-                                                     double p_g_ref);
-/* Update the maximum active power from the converter voltage reference u_c, the
- * converter current i_c (their positive-sequence components in unbalanced
- * conditions), and the negative-sequence converter current i_cn */
-static void power_reference_limiter_update(PowerReferenceLimiter *self, double T_s,
-                                           double complex u_c, double complex i_c,
-                                           double complex i_cn);
 
 /* 2DOF PI speed controller (SpeedController); alpha_i = NAN means alpha_s */
 static PIController speed_controller(double J, double alpha_s, double alpha_i,

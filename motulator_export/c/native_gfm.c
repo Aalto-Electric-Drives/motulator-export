@@ -156,7 +156,7 @@ void system_free(System *self)
 /* Configuration (see GFMControllerCfg of gfm_observer.h), NAN for the defaults */
 void set_controller(System *self, double i_max, double L, double R, double R_a,
                     double k_v, double alpha_o, double alpha_c, double u_nom,
-                    double w_nom, double i_d_max, double alpha_l, double T_s)
+                    double w_nom, double T_s)
 {
     GFMControllerCfg *cfg = &self->cfg;
     *cfg = gfm_controller_cfg(i_max, L);
@@ -168,8 +168,6 @@ void set_controller(System *self, double i_max, double L, double R, double R_a,
     cfg->u_nom = u_nom;
     cfg->w_nom = w_nom;
     cfg->T_s = T_s;
-    cfg->i_d_max = i_d_max;
-    cfg->alpha_l = alpha_l;
 }
 
 /* PWM of the control system, see native_pwm_settings */

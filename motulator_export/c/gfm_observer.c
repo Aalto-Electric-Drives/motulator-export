@@ -18,8 +18,6 @@ static GFMControllerCfg gfm_controller_cfg(double i_max, double L)
     cfg.u_nom = sqrt(2.0 / 3.0) * 400.0;
     cfg.w_nom = 2.0 * M_PI * 50.0;
     cfg.T_s = 125e-6;
-    cfg.i_d_max = NAN;
-    cfg.alpha_l = 2.0 * M_PI * 50.0;
     return cfg;
 }
 
@@ -82,29 +80,35 @@ static void gfm_controller_init(GFMController *self, const GFMControllerCfg *cfg
     self->R_a = isnan(cfg->R_a) ? 0.25 * cfg->u_nom / cfg->i_max : cfg->R_a;
     self->k_v = isnan(cfg->k_v) ? cfg->alpha_o / cfg->w_nom : cfg->k_v;
     self->k_c = cfg->alpha_c * cfg->L;
-    self->power_limitation = !isnan(cfg->i_d_max);
-    if (self->power_limitation) {
-        power_reference_limiter_init(&self->power_limiter, cfg->i_d_max,
-                                     cfg->alpha_l, cfg->u_nom);
-    }
+}
+
+static double complex gfm_reactive_current_correction(const GFMController *self,
+                                                      double v_c_ref,
+                                                      const GFMFeedbacks *fbk)
+{
+    /* Transform the current to the coordinates aligned with v_c */
+    double complex i_c = cexp(-I * carg(fbk->v_c)) * fbk->i_c;
+    double e_v = v_c_ref - cabs(fbk->v_c);
+    return i_c - I * self->k_v * e_v / self->k_c;
 }
 
 static void gfm_current_reference(const GFMController *self, double p_g_ref,
-                                  double v_c_ref, const GFMFeedbacks *fbk,
-                                  GFMReferences *ref)
+                                  double v_c_ref, double complex i_c,
+                                  const GFMFeedbacks *fbk, GFMReferences *ref)
 {
-    ref->p_g = p_g_ref;
     ref->v_c = v_c_ref;
 
-    /* Complex gains and the feedback correction for the grid-forming mode */
-    double complex exp_j_theta = cexp(I * carg(fbk->v_c));
-    double complex k_p = exp_j_theta * self->R_a / (1.5 * ref->v_c);
-    double complex k_v = exp_j_theta * (1.0 - I * self->k_v);
-    double complex e_c =
-        k_p * (ref->p_g - fbk->p_g) + k_v * (ref->v_c - cabs(fbk->v_c));
+    /* Limit the active-power reference to the rest of the current limit */
+    double i_q = cimag(i_c);
+    double i_d_lim = sqrt(fmax(self->i_max * self->i_max - i_q * i_q, 0.0));
+    double p_max = 1.5 * cabs(fbk->v_c) * i_d_lim;
+    ref->p_g = clip(p_g_ref, -p_max, p_max);
 
-    /* Current reference of the transparent current limitation */
-    ref->i_c = fbk->i_c + e_c / self->k_c;
+    /* Active-current correction */
+    double e_v = ref->v_c - cabs(fbk->v_c);
+    double e_d = self->R_a / (1.5 * ref->v_c) * (ref->p_g - fbk->p_g) + e_v;
+    double i_d = clip(creal(i_c) + e_d / self->k_c, -i_d_lim, i_d_lim);
+    ref->i_c = cexp(I * carg(fbk->v_c)) * complex_from(i_d, i_q);
 }
 
 static void gfm_voltage_reference(const GFMController *self, const GFMFeedbacks *fbk,
@@ -149,15 +153,11 @@ static void gfm_control_system_compute_output(GFMControlSystem *self,
 
     ref->T_s = self->cfg.T_s;
     if (enabled) {
-        /* References, with the limited active-power reference
-         * (PowerReferenceLimiter) and the transparent current limitation
-         * (CurrentLimiter) */
-        if (self->ctrl.power_limitation) {
-            p_g_ref = power_reference_limiter_compute_output(
-                &self->ctrl.power_limiter, p_g_ref);
-        }
-        gfm_current_reference(&self->ctrl, p_g_ref, v_c_ref, fbk, ref);
-        ref->i_c = current_limiter(self->ctrl.i_max, ref->i_c);
+        /* References with the transparent current limitation (CurrentLimiter), the
+         * reactive-current correction first */
+        double complex i_c = gfm_reactive_current_correction(&self->ctrl, v_c_ref, fbk);
+        i_c = current_limiter(self->ctrl.i_max, i_c);
+        gfm_current_reference(&self->ctrl, p_g_ref, v_c_ref, i_c, fbk, ref);
         gfm_voltage_reference(&self->ctrl, fbk, ref);
     } else {
         /* Standby output: the voltage reference equals the estimated quasi-static
@@ -181,10 +181,6 @@ static void gfm_control_system_update(GFMControlSystem *self)
     double T_s = self->ref.T_s;
     pwm_update(&self->pwm, T_s, self->ref.d_abc);
     gfm_observer_update(&self->ctrl.observer, T_s, &self->fbk);
-    if (self->ctrl.power_limitation) {
-        power_reference_limiter_update(&self->ctrl.power_limiter, T_s, self->ref.u_c,
-                                       self->fbk.i_c, 0.0);
-    }
 }
 
 /* Signal vectors of the modular control system ---------------------------- */

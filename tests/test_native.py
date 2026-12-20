@@ -779,8 +779,8 @@ def gfm_variant() -> Build:
         gfl_variant(lcl=False),
         gfl_variant(lcl=True),
         gfl_variant(lcl=True, dc_bus=True),
-        gfm_system(power_limitation=False)[0],
-        gfm_system(power_limitation=True)[0],
+        gfm_system(sag=False)[0],
+        gfm_system(sag=True)[0],
         gfm_variant(),
     ],
     ids=[
@@ -789,7 +789,7 @@ def gfm_variant() -> Build:
         "gfl_lcl_filter",
         "gfl_dc_bus",
         "gfm",
-        "gfm_power_limitation",
+        "gfm_sag",
         "gfm_lcl_filter",
     ],
 )
@@ -806,7 +806,7 @@ def test_grid_after_simulation() -> None:
     """
 
     def build() -> tuple[grid_model.GridConverterSystem, Any]:
-        mdl, ctrl = gfm_system(power_limitation=False)[0]()
+        mdl, ctrl = gfm_system(sag=False)[0]()
         ctrl.set_power_ref(0.5 * GRID_NOM.P)  # Constant, independent of ctrl.t
         return mdl, ctrl
 
@@ -839,7 +839,7 @@ def test_grid_pwm() -> None:
         (vhz_system(open_loop=True, t_d=0.0, d_min=0.0, blocked=True)[0], 0.3),
         (sm_vhz_system(t_d=0.0, d_min=0.0, blocked=True)[0], 0.8),
         (gfl_system(blocked=True)[0], 0.06),
-        (gfm_system(power_limitation=False, blocked=True)[0], 0.15),
+        (gfm_system(sag=False, blocked=True)[0], 0.15),
     ],
     ids=[
         "fvc",

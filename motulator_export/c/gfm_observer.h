@@ -5,7 +5,7 @@
  * Python counterparts:
  *   motulator/grid/control/_gfm_observer.py  Observer,
  *                                            ObserverBasedGridFormingController
- *   motulator/grid/control/_common.py        CurrentLimiter, PowerReferenceLimiter
+ *   motulator/grid/control/_common.py        CurrentLimiter
  *   motulator/grid/control/_base.py          GridConverterControlSystem
  *
  * Only the power-control mode (active-power and converter-voltage references) is
@@ -32,8 +32,6 @@ typedef struct {
     double u_nom;   /* Nominal grid voltage (V), line-to-neutral peak value */
     double w_nom;   /* Nominal grid angular frequency (rad/s) */
     double T_s;     /* Sampling period (s) */
-    double i_d_max; /* Maximum active current (A), NAN = no power limitation */
-    double alpha_l; /* Power-limitation bandwidth (rad/s) */
 } GFMControllerCfg;
 
 /* Configuration with the defaults of motulator for a given maximum current and
@@ -99,25 +97,30 @@ static void gfm_observer_compute_output(const GFMObserver *self,
 static void gfm_observer_update(GFMObserver *self, double T_s, const GFMFeedbacks *out);
 
 /* Controller (ObserverBasedGridFormingController) with the resolved gains. Its
- * compute_output is split around the PowerReferenceLimiter and the CurrentLimiter:
- * the current reference from the limited active-power reference
- * (gfm_current_reference) and the voltage reference from the limited current
- * reference (gfm_voltage_reference). */
+ * compute_output is split around the CurrentLimiter: the correction of the reactive
+ * current (gfm_reactive_current_correction) before it, and the current reference with
+ * the active-current correction (gfm_current_reference) and the voltage reference
+ * (gfm_voltage_reference) after it. */
 typedef struct {
     GFMObserver observer;
     double i_max, R_a, k_v, k_c;
-    int power_limitation; /* Limit the active-power reference (i_d_max given) */
-    PowerReferenceLimiter power_limiter;
 } GFMController;
 
 /* Initialize from the configuration, resolving the defaults as
  * ObserverBasedGridFormingController.__init__ */
 static void gfm_controller_init(GFMController *self, const GFMControllerCfg *cfg);
-/* The references ref.p_g and ref.v_c, and the current reference before the
- * CurrentLimiter, p_g_ref being the limited active-power reference */
+/* The converter current with the reactive-current correction, in the coordinates
+ * aligned with v_c */
+static double complex gfm_reactive_current_correction(const GFMController *self,
+                                                      double v_c_ref,
+                                                      const GFMFeedbacks *fbk);
+/* The limited active-power reference ref->p_g, ref->v_c, and the limited current
+ * reference ref->i_c, i_c being the output of gfm_reactive_current_correction limited
+ * by the CurrentLimiter. The rest of the current limit is available for the active
+ * current and the active power. */
 static void gfm_current_reference(const GFMController *self, double p_g_ref,
-                                  double v_c_ref, const GFMFeedbacks *fbk,
-                                  GFMReferences *ref);
+                                  double v_c_ref, double complex i_c,
+                                  const GFMFeedbacks *fbk, GFMReferences *ref);
 /* The voltage reference from the limited current reference ref->i_c */
 static void gfm_voltage_reference(const GFMController *self, const GFMFeedbacks *fbk,
                                   GFMReferences *ref);

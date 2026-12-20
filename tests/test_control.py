@@ -499,16 +499,14 @@ def test_grid_following_control(compiled: Compiled, blocked: bool) -> None:
 
 
 @pytest.mark.parametrize(
-    ("power_limitation", "blocked"),
+    ("sag", "blocked"),
     [(False, False), (True, False), (True, True)],
-    ids=["no_limitation", "power_limitation", "power_limitation_blocked"],
+    ids=["normal", "sag", "sag_blocked"],
 )
-def test_grid_forming_control(
-    compiled: Compiled, power_limitation: bool, blocked: bool
-) -> None:
+def test_grid_forming_control(compiled: Compiled, sag: bool, blocked: bool) -> None:
     """Grid-forming control should agree with motulator, and exactly with the
     monolithic control system, also with the gates blocked."""
-    build, signals = gfm_system(power_limitation, blocked)
+    build, signals = gfm_system(sag, blocked)
     values = _grid.export_values(build()[1])
 
     def run(net: Netlist) -> list[list[float]]:
@@ -544,8 +542,9 @@ def test_parameter_errors(compiled: Compiled) -> None:
             {"L_d": SM_PAR["L_q"], "L_q": SM_PAR["L_d"]},
             "No MTPA solution found. Check the alignment of the d axis",
         ),
+        ({"L_d": -0.01}, "Characteristic current not found from the flux map."),
     ],
-    ids=["psi_s_min", "mtpa"],
+    ids=["psi_s_min", "mtpa", "characteristic_current"],
 )
 def test_reference_generator_errors(
     compiled: Compiled, changed: dict[str, float], message: str
@@ -553,8 +552,9 @@ def test_reference_generator_errors(
     """
     The block ReferenceGenerator should report the errors that ReferenceGenerator of
     motulator raises: a machine without PMs needs a positive psi_s_min (the default
-    psi_f being zero), and the MTPA locus needs a solution (here, the inductances of
-    a PM machine swapped).
+    psi_f being zero), the MTPA locus needs a solution (here, the inductances of a PM
+    machine swapped), and the MTPV locus needs the characteristic current (here, the
+    d-axis inductance is negative).
     """
     net, _ = compiled("fvc")
     build, _ = sm_system(True, 0.0)
@@ -618,12 +618,11 @@ def test_observer_gains(sensorless: bool, J: float | None) -> None:
 
 def test_init_script() -> None:
     """The model initialization should define the parameters as in motulator."""
-    build, _ = gfm_system(True)
+    build, _ = gfm_system(False)
     values = _grid.export_values(build()[1])
     init = init_script("gfm", values)
     assert "cfg.R_a = " in init
-    assert "cfg.i_d_max = " in init
-    assert np.isfinite(values["i_d_max"])
+    assert np.isfinite(values["R_a"])
 
 
 @pytest.mark.parametrize("k_v", [None, 0.7], ids=["default_k_v", "k_v"])

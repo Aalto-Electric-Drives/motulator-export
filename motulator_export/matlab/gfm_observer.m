@@ -45,18 +45,34 @@ self.u_g = out.u_g;
 self.theta_c = wrap(self.theta_c + T_s*self.w_g);
 end
 
-function ref = gfm_current_reference(R_a, k_v, k_c, p_g_ref, v_c_ref, fbk)
-%GFM_CURRENT_REFERENCE References p_g and v_c and the current reference i_c of the
-%   transparent current limitation (ObserverBasedGridFormingController.
-%   compute_output before the CurrentLimiter), R_a being the active resistance, k_v
-%   the voltage control gain, and k_c the current control gain.
-% Complex gains and the feedback correction for the grid-forming mode
-exp_j_theta = exp(1i*angle(fbk.v_c));
-k_p = exp_j_theta*R_a/(1.5*v_c_ref);
-k_vc = exp_j_theta*(1 - 1i*k_v);
-e_c = k_p*(p_g_ref - fbk.p_g) + k_vc*(v_c_ref - abs(fbk.v_c));
-% Current reference of the transparent current limitation
-ref = struct('p_g', p_g_ref, 'v_c', v_c_ref, 'i_c', fbk.i_c + e_c/k_c);
+function i_c = gfm_reactive_current_correction(k_v, k_c, v_c_ref, fbk)
+%GFM_REACTIVE_CURRENT_CORRECTION Converter current with the reactive-current
+%   correction, in the coordinates aligned with v_c
+%   (ObserverBasedGridFormingController.compute_output before the CurrentLimiter),
+%   k_v being the voltage control gain and k_c the current control gain.
+% Transform the current to the coordinates aligned with v_c
+i_c = exp(-1i*angle(fbk.v_c))*fbk.i_c;
+e_v = v_c_ref - abs(fbk.v_c);
+i_c = i_c - 1i*k_v*e_v/k_c;
+end
+
+function ref = gfm_current_reference(i_max, R_a, k_c, p_g_ref, v_c_ref, i_c, fbk)
+%GFM_CURRENT_REFERENCE References p_g and v_c and the limited current reference i_c
+%   (ObserverBasedGridFormingController.compute_output after the CurrentLimiter),
+%   the input i_c being the output of gfm_reactive_current_correction limited by the
+%   CurrentLimiter, i_max the maximum current, R_a the active resistance, and k_c the
+%   current control gain.
+% Limit the active-power reference to the rest of the current limit
+i_q = imag(i_c);
+i_d_lim = sqrt(max(i_max^2 - i_q^2, 0));
+p_max = 1.5*abs(fbk.v_c)*i_d_lim;
+p_g = clip(p_g_ref, -p_max, p_max);
+% Active-current correction
+e_v = v_c_ref - abs(fbk.v_c);
+e_d = R_a/(1.5*v_c_ref)*(p_g - fbk.p_g) + e_v;
+i_d = clip(real(i_c) + e_d/k_c, -i_d_lim, i_d_lim);
+ref = struct('p_g', p_g, 'v_c', v_c_ref, ...
+    'i_c', exp(1i*angle(fbk.v_c))*complex(i_d, i_q));
 end
 
 function u_c_ref = gfm_voltage_reference(k_c, R, i_c_ref, fbk)

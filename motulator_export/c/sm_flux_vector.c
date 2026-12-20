@@ -315,7 +315,8 @@ static void reference_gen_init(ReferenceGenerator *self,
 }
 
 /* Error of the initialization, as raised by ReferenceGenerator of motulator (the
- * MTPA locus is NaN without a solution, see compute_mtpa_current_angle), or NULL */
+ * MTPA locus is NaN without a solution, see compute_mtpa_current_angle, and the first
+ * point of the MTPV table without the characteristic current), or NULL */
 static const char *reference_gen_error(const ReferenceGenerator *self,
                                        const SynchronousMachinePars *par)
 {
@@ -326,6 +327,9 @@ static const char *reference_gen_error(const ReferenceGenerator *self,
         if (isnan(self->psi_s_mtpa.x[k]) || isnan(self->psi_s_mtpa.y[k])) {
             return "No MTPA solution found. Check the alignment of the d axis.";
         }
+    }
+    if (isnan(self->tau_M_mtpv.x[0])) {
+        return "Characteristic current not found from the flux map.";
     }
     return NULL;
 }
@@ -353,11 +357,8 @@ static void reference_gen_compute_flux_and_torque_refs(const ReferenceGenerator 
     double tau_M_cl = lut_interp(&self->tau_M_cl, psi_s_abs_ref);
     tau_M_ref = fmin(tau_M_cl, fabs(tau_M_ref)) * sign(tau_M_ref);
 
-    /* MTPV limit, none above the flux magnitudes of the table */
-    const LUT *mtpv = &self->tau_M_mtpv;
-    double tau_M_mtpv = (psi_s_abs_ref > mtpv->x[mtpv->n - 1])
-                            ? INFINITY
-                            : lut_interp(mtpv, psi_s_abs_ref);
+    /* MTPV limit */
+    double tau_M_mtpv = lut_interp(&self->tau_M_mtpv, psi_s_abs_ref);
     if (tau_M_mtpv > 0.0) {
         tau_M_ref = fmin(self->k_mtpv * tau_M_mtpv, fabs(tau_M_ref)) * sign(tau_M_ref);
     }

@@ -31,7 +31,7 @@ from motulator.drive.control._base import Measurements
 
 from motulator_export.plecs._sm import export_gradnet
 from tests.c_port import arr, compile_library, d
-from tests.systems import CURRENT_MAP, FLUX_MAP
+from tests.systems import CURRENT_MAP, FLUX_MAP, check_reference_luts, reference_gen
 
 CAPI = r"""
 #include "common.c"
@@ -96,8 +96,6 @@ void set_par(double n_p, double R_s, double *out)
 {
     par = saturated_synchronous_machine_pars(n_p, R_s, &net);
     out[0] = par.psi_f;
-    out[1] = par.L_d0;
-    out[2] = par.L_q0;
 }
 
 void eval(double i_d, double i_q, double *out)
@@ -105,14 +103,11 @@ void eval(double i_d, double i_q, double *out)
     double complex i_s = i_d + I * i_q;
     double complex psi_s = psi_s_dq(&par, i_s);
     IncrIndMat L = incr_ind_mat(&par, i_s);
-    double complex i_s_it = iterate_i_s_dq(&par, psi_s);
     out[0] = creal(psi_s);
     out[1] = cimag(psi_s);
     out[2] = L.L_dd;
     out[3] = L.L_dq;
     out[4] = L.L_qq;
-    out[5] = creal(i_s_it);
-    out[6] = cimag(i_s_it);
 }
 
 void luts(double i_s_max, double *out)
@@ -121,9 +116,10 @@ void luts(double i_s_max, double *out)
     compute_reference_luts(&par, i_s_max, &luts);
     const LUT *all[3] = {&luts.psi_s_mtpa, &luts.tau_M_cl, &luts.tau_M_mtpv};
     for (int i = 0; i < 3; i++) {
-        for (int k = 0; k < NUM_LOCUS; k++) {
-            out[2 * NUM_LOCUS * i + k] = all[i]->x[k];
-            out[2 * NUM_LOCUS * i + NUM_LOCUS + k] = all[i]->y[k];
+        for (int k = 0; k < NUM_LUT; k++) {
+            int j = (k < all[i]->n) ? k : all[i]->n - 1;
+            out[2 * NUM_LUT * i + k] = all[i]->x[j];
+            out[2 * NUM_LUT * i + NUM_LUT + k] = all[i]->y[j];
         }
     }
 }
@@ -194,19 +190,17 @@ def setup(dll: ctypes.CDLL) -> Any:
         n_p=2, R_s=0.63, psi_s_dq_fcn=flux_map
     )
     set_net(dll, export_gradnet(flux_map))
-    out = (ctypes.c_double * 3)()
+    out = (ctypes.c_double * 1)()
     dll.set_par(d(2), d(0.63), out)
-    print("  psi_f, L_d0, L_q0: C", np.array(out), "Python", end=" ")
-    L_0 = est_par.incr_ind_mat(0j)
-    print(np.array([est_par.psi_f, L_0[0, 0], L_0[1, 1]]))
+    print(f"  psi_f: C {out[0]}, Python {est_par.psi_f}")
     return est_par
 
 
 def test_machine_model(dll: ctypes.CDLL) -> None:
-    """Flux linkage, incremental inductances, and iterated current."""
+    """Flux linkage and incremental inductances."""
     est_par = setup(dll)
-    out = (ctypes.c_double * 7)()
-    err_psi, err_L, err_i = 0.0, 0.0, 0.0
+    out = (ctypes.c_double * 5)()
+    err_psi, err_L = 0.0, 0.0
     for i_d in np.linspace(-20, 20, 9):
         for i_q in np.linspace(-25, 25, 11):
             dll.eval(d(i_d), d(i_q), out)
@@ -216,29 +210,19 @@ def test_machine_model(dll: ctypes.CDLL) -> None:
             err_psi = max(err_psi, abs(out[0] + 1j * out[1] - psi_py) / abs(psi_py))
             L_c = np.array([[out[2], out[3]], [out[3], out[4]]])
             err_L = max(err_L, np.max(np.abs(L_c - L_py)) / np.max(np.abs(L_py)))
-            err_i = max(err_i, abs(out[5] + 1j * out[6] - i_s))
     print(f"  psi_s_dq: max relative error {err_psi:.3g}")
     print(f"  incr_ind_mat: max relative error {err_L:.3g}")
-    print(f"  iterate_i_s_dq: max error {err_i:.3g} A")
     assert err_psi < RTOL
     assert err_L < RTOL
-    assert err_i < 1e-9  # Consistency of the C port
 
 
 def test_luts(dll: ctypes.CDLL) -> None:
     """Lookup tables of the reference generator."""
     est_par = setup(dll)
-    cfg = control.FluxVectorControllerCfg(i_s_max=2 * base.i, sensorless=False)
-    rg = cast(Any, control.FluxVectorController(est_par, cfg).reference_gen)
-    out = (ctypes.c_double * (6 * 16))()
+    out = (ctypes.c_double * (6 * 111))()
     dll.luts(d(2 * base.i), out)
-    luts = np.array(out).reshape(3, 2, 16)
-    for i, (f, name) in enumerate(
-        [(rg.psi_s_mtpa, "psi_s_mtpa"), (rg.tau_M_cl, "tau_M_cl"), (rg.tau_M_mtpv, "")]
-    ):
-        err = np.max(np.abs(f(luts[i, 0]) - luts[i, 1])) / np.max(np.abs(luts[i, 1]))
-        print(f"  {name or 'tau_M_mtpv'}: max relative error {err:.3g}")
-        assert err < RTOL
+    rg = reference_gen(est_par, 2 * base.i)
+    check_reference_luts(np.array(out).reshape(6, 111).T, rg, RTOL)
 
 
 def test_control_system(dll: ctypes.CDLL) -> None:

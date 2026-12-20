@@ -169,17 +169,17 @@ static void mdlStart(SimStruct *S)
     ReferenceLUTs luts_given;
     const ReferenceLUTs *luts = NULL;
     if (PDIM(21) > 0) {
-        if (PDIM(21) != 6 * NUM_LOCUS) {
-            SetErrorMessage("luts must be a 16-by-6 matrix (sm_reference_luts.m) or empty.");
+        if (PDIM(21) != 6 * NUM_LUT) {
+            SetErrorMessage("luts must be a 111-by-6 matrix (sm_reference_luts.m) or empty.");
             return;
         }
         LUT *tables[3] = {&luts_given.psi_s_mtpa, &luts_given.tau_M_cl,
                           &luts_given.tau_M_mtpv};
         for (int t = 0; t < 3; t++) {
-            tables[t]->n = NUM_LOCUS;
-            for (int k = 0; k < NUM_LOCUS; k++) {
-                tables[t]->x[k] = P(21, 2 * t * NUM_LOCUS + k);
-                tables[t]->y[k] = P(21, (2 * t + 1) * NUM_LOCUS + k);
+            tables[t]->n = NUM_LUT;
+            for (int k = 0; k < NUM_LUT; k++) {
+                tables[t]->x[k] = P(21, 2 * t * NUM_LUT + k);
+                tables[t]->y[k] = P(21, (2 * t + 1) * NUM_LUT + k);
             }
         }
         luts = &luts_given;

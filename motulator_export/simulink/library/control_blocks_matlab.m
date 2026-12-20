@@ -5,7 +5,7 @@ function [blocks, version, plant] = control_blocks_matlab()
 %   version of the data, and the parameters of the S-function of the GradNet
 %   machine. Written by motulator_export.simulink._library from the
 %   netlists of the control systems; do not edit.
-version = '1950c58d76e14742';
+version = '8615af0029ca2522';
 plant.gradnet_params = {'double(machine.n_p)', 'double(machine.R_s)', 'double(machine.k)', 'double(machine.current_map.in_dim)', 'double(machine.current_map.mu_dim)', 'double(machine.current_map.W)', 'double(machine.current_map.b)', 'double(machine.current_map.mu_log)', 'double(machine.current_map.bias)', 'double(machine.current_map.activation)', 'double(machine.current_map.beta_log)', 'double(machine.current_map.p)', 'double(machine.current_map.in_base)', 'double(machine.current_map.out_base)'};
 blocks = cell(1, 13);
 
@@ -1859,7 +1859,7 @@ c.netlist.blocks = { ...
     'signals', 'Outport', [1530.0 298.0 1560.0 312.0], {'Port', '2'}
     'get_measurement', 'MATLAB Function', [250.0 180.0 390.0 270.0], {'mfun_gfm_get_measurement', 'ctrl_par.get_measurement.T_s', [5.0], 'ctrl_par.get_measurement'}
     'PWM', 'Subsystem', [570.0 255.0 710.0 415.0], {'ContentPreviewEnabled', 'off', 'Description', 'Space-vector PWM with the minimum-phase-error (MPE) or the minimum-magnitude-error (MME) overmodulation (PWM), with the duty-ratio error model d_err = InverterNonlinearity(t_d, u_th, sign) and its compensation, the minimum pulses, and the single update. The blocks inside are its methods compute_output and get_realized_voltage. While the gates are blocked (the input enable is zero), the realized voltage is the measured PCC voltage, as in get_feedback of the control system.'}
-    'ObserverBasedGridFormingController', 'Subsystem', [905.0 40.0 1045.0 280.0], {'ContentPreviewEnabled', 'off', 'Description', 'Disturbance-observer-based grid-forming controller (ObserverBasedGridFormingController) in the power-control mode, with the transparent current limitation. The configuration cfg is a struct with the fields of ObserverBasedGridFormingControllerCfg ([] = None, i.e., the default). The mask initialization resolves the defaults and passes the parameters to the blocks inside it, as ObserverBasedGridFormingController. The blocks compute_output and voltage_reference are its compute_output before and after the current limiter.'}
+    'ObserverBasedGridFormingController', 'Subsystem', [905.0 40.0 1045.0 280.0], {'ContentPreviewEnabled', 'off', 'Description', 'Disturbance-observer-based grid-forming controller (ObserverBasedGridFormingController) in the power-control mode, with the transparent current limitation. The configuration cfg is a struct with the fields of ObserverBasedGridFormingControllerCfg ([] = None, i.e., the default). The mask initialization resolves the defaults and passes the parameters to the blocks inside it, as ObserverBasedGridFormingController. The block compute_output is its compute_output before the current limiter (the correction of the reactive current), and the blocks current_reference and voltage_reference are that after it.'}
     'Goto fbk', 'Goto', [1120.0 48.0 1190.0 62.0], {'GotoTag', 'fbk', 'ShowName', 'off', 'TagVisibility', 'local'}
     'Goto ref', 'Goto', [1120.0 213.0 1190.0 227.0], {'GotoTag', 'ref', 'ShowName', 'off', 'TagVisibility', 'local'}
     'From fbk', 'From', [1120.0 268.0 1190.0 282.0], {'GotoTag', 'fbk', 'ShowName', 'off'}
@@ -1889,35 +1889,23 @@ c.netlist.blocks = { ...
     'PWM/get_realized_voltage/u_c_zoh_ab', 'Outport', [410.0 101.0 440.0 115.0], {'Port', '2'}
     'PWM/get_realized_voltage/mfun_gfm_pwm_realized_voltage', 'MATLAB Function', [225.0 40.0 365.0 130.0], {'mfun_gfm_pwm_realized_voltage', 'ctrl_par.PWM.get_realized_voltage.T_s', [2.0 2.0], 'ctrl_par.PWM.get_realized_voltage'}
     'PWM/get_realized_voltage/Delay d_abc', 'UnitDelay', [133.0 100.0 168.0 130.0], {'SampleTime', 'ctrl_par.PWM.get_realized_voltage.T_s'}
-    'ObserverBasedGridFormingController/enable', 'Inport', [40.0 508.0 70.0 522.0], {'Port', '1'}
-    'ObserverBasedGridFormingController/p_g_ref', 'Inport', [40.0 103.0 70.0 117.0], {'Port', '2'}
-    'ObserverBasedGridFormingController/v_c_ref', 'Inport', [40.0 253.0 70.0 267.0], {'Port', '3'}
-    'ObserverBasedGridFormingController/meas', 'Inport', [40.0 343.0 70.0 357.0], {'Port', '4'}
-    'ObserverBasedGridFormingController/u_c_ab', 'Inport', [40.0 398.0 70.0 412.0], {'Port', '5'}
-    'ObserverBasedGridFormingController/u_c_zoh_ab', 'Inport', [40.0 453.0 70.0 467.0], {'Port', '6'}
-    'ObserverBasedGridFormingController/fbk', 'Outport', [1920.0 373.0 1950.0 387.0], {'Port', '1'}
-    'ObserverBasedGridFormingController/ref', 'Outport', [1920.0 273.0 1950.0 287.0], {'Port', '2'}
-    'ObserverBasedGridFormingController/Observer', 'MATLAB Function', [250.0 335.0 390.0 425.0], {'mfun_gfm_observer', 'ctrl_par.ObserverBasedGridFormingController.Observer.T_s', [14.0], 'ctrl_par.ObserverBasedGridFormingController.Observer'}
-    'ObserverBasedGridFormingController/fbk.i_c', 'Selector', [565.0 410.0 615.0 440.0], {'NumberOfDimensions', '1', 'IndexOptions', 'Index vector (dialog)', 'Indices', '[1 2]', 'InputPortWidth', '14'}
-    'ObserverBasedGridFormingController/Goto i_c', 'Goto', [780.0 418.0 850.0 432.0], {'GotoTag', 'i_c', 'ShowName', 'off', 'TagVisibility', 'local'}
-    'ObserverBasedGridFormingController/From u_c', 'From', [435.0 133.0 505.0 147.0], {'GotoTag', 'u_c', 'ShowName', 'off'}
-    'ObserverBasedGridFormingController/From i_c', 'From', [250.0 163.0 320.0 177.0], {'GotoTag', 'i_c', 'ShowName', 'off'}
-    'ObserverBasedGridFormingController/PowerReferenceLimiter', 'Subsystem', [565.0 95.0 705.0 185.0], {'ContentPreviewEnabled', 'off', 'Description', 'Limiter of the active-power reference (PowerReferenceLimiter): the maximum active power is computed from the voltage reference u_c and the current i_c, prioritizing the reactive current, and low-pass filtered (update, with ref.u_c and fbk.i_c). Without i_d_max, the active-power reference is not limited, as ObserverBasedGridFormingController has no limiter then.'}
-    'ObserverBasedGridFormingController/compute_output', 'MATLAB Function', [780.0 215.0 920.0 305.0], {'mfun_gfm_current_reference', '', [1.0 1.0 2.0], 'ctrl_par.ObserverBasedGridFormingController.compute_output'}
-    'ObserverBasedGridFormingController/CurrentLimiter', 'MATLAB Function', [995.0 260.0 1135.0 320.0], {'mfun_gfm_current_limiter', '', [2.0], 'ctrl_par.ObserverBasedGridFormingController.CurrentLimiter'}
-    'ObserverBasedGridFormingController/compute_standby_output', 'MATLAB Function', [1315.0 185.0 1455.0 335.0], {'mfun_gfm_standby_output', '', [1.0 1.0 2.0], ''}
-    'ObserverBasedGridFormingController/voltage_reference', 'MATLAB Function', [1560.0 295.0 1700.0 355.0], {'mfun_gfm_voltage_reference', '', [2.0], 'ctrl_par.ObserverBasedGridFormingController.voltage_reference'}
-    'ObserverBasedGridFormingController/Mux ref', 'Mux', [1808.0 220.0 1813.0 340.0], {'Inputs', '[1 1 2 2]', 'ShowName', 'off'}
-    'ObserverBasedGridFormingController/Goto u_c', 'Goto', [1805.0 363.0 1875.0 377.0], {'GotoTag', 'u_c', 'ShowName', 'off', 'TagVisibility', 'local'}
-    'ObserverBasedGridFormingController/From compute_standby_output.enable', 'From', [1220.0 193.0 1290.0 207.0], {'GotoTag', 'enable', 'ShowName', 'off'}
-    'ObserverBasedGridFormingController/Goto enable', 'Goto', [110.0 508.0 180.0 522.0], {'GotoTag', 'enable', 'ShowName', 'off', 'TagVisibility', 'local'}
-    'ObserverBasedGridFormingController/PowerReferenceLimiter/p_g_ref', 'Inport', [40.0 48.0 70.0 62.0], {'Port', '1'}
-    'ObserverBasedGridFormingController/PowerReferenceLimiter/u_c', 'Inport', [40.0 83.0 70.0 97.0], {'Port', '2'}
-    'ObserverBasedGridFormingController/PowerReferenceLimiter/i_c', 'Inport', [40.0 118.0 70.0 132.0], {'Port', '3'}
-    'ObserverBasedGridFormingController/PowerReferenceLimiter/p_g_ref_lim', 'Outport', [490.0 78.0 520.0 92.0], {'Port', '1'}
-    'ObserverBasedGridFormingController/PowerReferenceLimiter/mfun_gfm_power_reference_limiter', 'MATLAB Function', [305.0 40.0 445.0 130.0], {'mfun_gfm_power_reference_limiter', 'ctrl_par.ObserverBasedGridFormingController.PowerReferenceLimiter.T_s', [1.0], 'ctrl_par.ObserverBasedGridFormingController.PowerReferenceLimiter'}
-    'ObserverBasedGridFormingController/PowerReferenceLimiter/Delay u_c', 'UnitDelay', [133.0 70.0 168.0 100.0], {'SampleTime', 'ctrl_par.ObserverBasedGridFormingController.PowerReferenceLimiter.T_s'}
-    'ObserverBasedGridFormingController/PowerReferenceLimiter/Delay i_c', 'UnitDelay', [223.0 100.0 258.0 130.0], {'SampleTime', 'ctrl_par.ObserverBasedGridFormingController.PowerReferenceLimiter.T_s'}
+    'ObserverBasedGridFormingController/enable', 'Inport', [40.0 438.0 70.0 452.0], {'Port', '1'}
+    'ObserverBasedGridFormingController/p_g_ref', 'Inport', [40.0 93.0 70.0 107.0], {'Port', '2'}
+    'ObserverBasedGridFormingController/v_c_ref', 'Inport', [40.0 183.0 70.0 197.0], {'Port', '3'}
+    'ObserverBasedGridFormingController/meas', 'Inport', [40.0 273.0 70.0 287.0], {'Port', '4'}
+    'ObserverBasedGridFormingController/u_c_ab', 'Inport', [40.0 328.0 70.0 342.0], {'Port', '5'}
+    'ObserverBasedGridFormingController/u_c_zoh_ab', 'Inport', [40.0 383.0 70.0 397.0], {'Port', '6'}
+    'ObserverBasedGridFormingController/fbk', 'Outport', [1740.0 303.0 1770.0 317.0], {'Port', '1'}
+    'ObserverBasedGridFormingController/ref', 'Outport', [1740.0 213.0 1770.0 227.0], {'Port', '2'}
+    'ObserverBasedGridFormingController/Observer', 'MATLAB Function', [280.0 265.0 420.0 355.0], {'mfun_gfm_observer', 'ctrl_par.ObserverBasedGridFormingController.Observer.T_s', [14.0], 'ctrl_par.ObserverBasedGridFormingController.Observer'}
+    'ObserverBasedGridFormingController/compute_output', 'MATLAB Function', [480.0 175.0 620.0 235.0], {'mfun_gfm_reactive_current_correction', '', [2.0], 'ctrl_par.ObserverBasedGridFormingController.compute_output'}
+    'ObserverBasedGridFormingController/CurrentLimiter', 'MATLAB Function', [665.0 175.0 805.0 235.0], {'mfun_gfm_current_limiter', '', [2.0], 'ctrl_par.ObserverBasedGridFormingController.CurrentLimiter'}
+    'ObserverBasedGridFormingController/current_reference', 'MATLAB Function', [895.0 130.0 1035.0 250.0], {'mfun_gfm_current_reference', '', [1.0 1.0 2.0], 'ctrl_par.ObserverBasedGridFormingController.current_reference'}
+    'ObserverBasedGridFormingController/compute_standby_output', 'MATLAB Function', [1215.0 125.0 1355.0 275.0], {'mfun_gfm_standby_output', '', [1.0 1.0 2.0], ''}
+    'ObserverBasedGridFormingController/voltage_reference', 'MATLAB Function', [1460.0 235.0 1600.0 295.0], {'mfun_gfm_voltage_reference', '', [2.0], 'ctrl_par.ObserverBasedGridFormingController.voltage_reference'}
+    'ObserverBasedGridFormingController/Mux ref', 'Mux', [1688.0 160.0 1693.0 280.0], {'Inputs', '[1 1 2 2]', 'ShowName', 'off'}
+    'ObserverBasedGridFormingController/From compute_standby_output.enable', 'From', [1120.0 133.0 1190.0 147.0], {'GotoTag', 'enable', 'ShowName', 'off'}
+    'ObserverBasedGridFormingController/Goto enable', 'Goto', [110.0 438.0 180.0 452.0], {'GotoTag', 'enable', 'ShowName', 'off', 'TagVisibility', 'local'}
     };
 c.netlist.aligns = { ...
     '', 'Goto fbk', 'Inport', 1.0, 'ObserverBasedGridFormingController', 'Outport', 1.0, -45.0
@@ -1944,27 +1932,19 @@ c.netlist.aligns = { ...
     'PWM/get_realized_voltage', 'u_c_zoh_ab', 'Inport', 1.0, 'mfun_gfm_pwm_realized_voltage', 'Outport', 2.0, 0.0
     'PWM/get_realized_voltage', 'enable', 'Outport', 1.0, 'mfun_gfm_pwm_realized_voltage', 'Inport', 1.0, 0.0
     'PWM/get_realized_voltage', 'Delay d_abc', 'Outport', 1.0, 'mfun_gfm_pwm_realized_voltage', 'Inport', 3.0, 0.0
-    'ObserverBasedGridFormingController', 'compute_output', 'Inport', 2.0, 'PowerReferenceLimiter', 'Inport', 3.0, 90.0
-    'ObserverBasedGridFormingController', 'CurrentLimiter', 'Inport', 1.0, 'compute_output', 'Outport', 3.0, 0.0
-    'ObserverBasedGridFormingController', 'compute_standby_output', 'Inport', 4.0, 'CurrentLimiter', 'Outport', 1.0, 0.0
+    'ObserverBasedGridFormingController', 'CurrentLimiter', 'Inport', 1.0, 'compute_output', 'Outport', 1.0, 0.0
+    'ObserverBasedGridFormingController', 'current_reference', 'Inport', 3.0, 'CurrentLimiter', 'Outport', 1.0, 0.0
+    'ObserverBasedGridFormingController', 'compute_standby_output', 'Inport', 4.0, 'current_reference', 'Outport', 3.0, 0.0
     'ObserverBasedGridFormingController', 'voltage_reference', 'Inport', 1.0, 'compute_standby_output', 'Outport', 3.0, 0.0
     'ObserverBasedGridFormingController', 'Mux ref', 'Inport', 4.0, 'voltage_reference', 'Outport', 1.0, 0.0
     'ObserverBasedGridFormingController', 'ref', 'Inport', 1.0, 'Mux ref', 'Outport', 1.0, 0.0
-    'ObserverBasedGridFormingController', 'p_g_ref', 'Outport', 1.0, 'PowerReferenceLimiter', 'Inport', 1.0, 0.0
-    'ObserverBasedGridFormingController', 'v_c_ref', 'Outport', 1.0, 'compute_output', 'Inport', 2.0, 0.0
-    'ObserverBasedGridFormingController', 'From i_c', 'Outport', 1.0, 'PowerReferenceLimiter', 'Inport', 3.0, 0.0
-    'ObserverBasedGridFormingController', 'Observer', 'Outport', 1.0, 'compute_output', 'Inport', 3.0, 90.0
-    'ObserverBasedGridFormingController', 'From u_c', 'Outport', 1.0, 'PowerReferenceLimiter', 'Inport', 2.0, 0.0
-    'ObserverBasedGridFormingController', 'fbk.i_c', 'Inport', 1.0, 'Observer', 'Outport', 1.0, 45.0
-    'ObserverBasedGridFormingController', 'Goto i_c', 'Inport', 1.0, 'fbk.i_c', 'Outport', 1.0, 0.0
+    'ObserverBasedGridFormingController', 'p_g_ref', 'Outport', 1.0, 'compute_output', 'Inport', 1.0, -90.0
+    'ObserverBasedGridFormingController', 'v_c_ref', 'Outport', 1.0, 'compute_output', 'Inport', 1.0, 0.0
+    'ObserverBasedGridFormingController', 'Observer', 'Outport', 1.0, 'compute_output', 'Inport', 2.0, 90.0
     'ObserverBasedGridFormingController', 'fbk', 'Inport', 1.0, 'Observer', 'Outport', 1.0, 0.0
     'ObserverBasedGridFormingController', 'meas', 'Outport', 1.0, 'Observer', 'Inport', 1.0, 0.0
     'ObserverBasedGridFormingController', 'From compute_standby_output.enable', 'Outport', 1.0, 'compute_standby_output', 'Inport', 1.0, 0.0
     'ObserverBasedGridFormingController', 'Goto enable', 'Inport', 1.0, 'enable', 'Outport', 1.0, 0.0
-    'ObserverBasedGridFormingController/PowerReferenceLimiter', 'p_g_ref_lim', 'Inport', 1.0, 'mfun_gfm_power_reference_limiter', 'Outport', 1.0, 0.0
-    'ObserverBasedGridFormingController/PowerReferenceLimiter', 'p_g_ref', 'Outport', 1.0, 'mfun_gfm_power_reference_limiter', 'Inport', 1.0, 0.0
-    'ObserverBasedGridFormingController/PowerReferenceLimiter', 'Delay u_c', 'Outport', 1.0, 'mfun_gfm_power_reference_limiter', 'Inport', 2.0, 0.0
-    'ObserverBasedGridFormingController/PowerReferenceLimiter', 'Delay i_c', 'Outport', 1.0, 'mfun_gfm_power_reference_limiter', 'Inport', 3.0, 0.0
     };
 c.netlist.lines = { ...
     '', 'From PWM.enable/1', 'PWM/1', []
@@ -2012,37 +1992,28 @@ c.netlist.lines = { ...
     'PWM/get_realized_voltage', 'mfun_gfm_pwm_realized_voltage/2', 'u_c_zoh_ab/1', []
     'ObserverBasedGridFormingController', 'From compute_standby_output.enable/1', 'compute_standby_output/1', []
     'ObserverBasedGridFormingController', 'meas/1', 'Observer/1', []
-    'ObserverBasedGridFormingController', 'u_c_ab/1', 'Observer/2', {'x', 200.0}
-    'ObserverBasedGridFormingController', 'u_c_zoh_ab/1', 'Observer/3', {'x', 215.0}
-    'ObserverBasedGridFormingController', 'Observer/1', 'fbk.i_c/1', {'x', 530.0}
-    'ObserverBasedGridFormingController', 'Observer/1', 'compute_output/3', {'x', 730.0}
-    'ObserverBasedGridFormingController', 'Observer/1', 'compute_standby_output/5', {'x', 1190.0}
-    'ObserverBasedGridFormingController', 'Observer/1', 'voltage_reference/2', {'x', 1480.0}
+    'ObserverBasedGridFormingController', 'u_c_ab/1', 'Observer/2', {'x', 215.0}
+    'ObserverBasedGridFormingController', 'u_c_zoh_ab/1', 'Observer/3', {'x', 230.0}
+    'ObserverBasedGridFormingController', 'Observer/1', 'compute_output/2', {'x', 445.0}
+    'ObserverBasedGridFormingController', 'Observer/1', 'current_reference/4', {'x', 860.0}
+    'ObserverBasedGridFormingController', 'Observer/1', 'compute_standby_output/5', {'x', 1090.0}
+    'ObserverBasedGridFormingController', 'Observer/1', 'voltage_reference/2', {'x', 1380.0}
     'ObserverBasedGridFormingController', 'Observer/1', 'fbk/1', []
-    'ObserverBasedGridFormingController', 'fbk.i_c/1', 'Goto i_c/1', []
-    'ObserverBasedGridFormingController', 'p_g_ref/1', 'PowerReferenceLimiter/1', []
-    'ObserverBasedGridFormingController', 'From u_c/1', 'PowerReferenceLimiter/2', []
-    'ObserverBasedGridFormingController', 'From i_c/1', 'PowerReferenceLimiter/3', []
-    'ObserverBasedGridFormingController', 'PowerReferenceLimiter/1', 'compute_output/1', {'x', 745.0}
-    'ObserverBasedGridFormingController', 'v_c_ref/1', 'compute_output/2', []
-    'ObserverBasedGridFormingController', 'compute_output/3', 'CurrentLimiter/1', []
-    'ObserverBasedGridFormingController', 'compute_output/1', 'compute_standby_output/2', {'x', 945.0, 'y', 205.0, 'x', 1175.0}
-    'ObserverBasedGridFormingController', 'compute_output/2', 'compute_standby_output/3', {'x', 960.0, 'y', 220.0, 'x', 1160.0}
-    'ObserverBasedGridFormingController', 'CurrentLimiter/1', 'compute_standby_output/4', []
+    'ObserverBasedGridFormingController', 'v_c_ref/1', 'compute_output/1', []
+    'ObserverBasedGridFormingController', 'v_c_ref/1', 'current_reference/2', {'x', 245.0, 'y', 135.0, 'x', 830.0}
+    'ObserverBasedGridFormingController', 'p_g_ref/1', 'current_reference/1', {'x', 200.0, 'y', 120.0, 'x', 845.0}
+    'ObserverBasedGridFormingController', 'compute_output/1', 'CurrentLimiter/1', []
+    'ObserverBasedGridFormingController', 'CurrentLimiter/1', 'current_reference/3', []
+    'ObserverBasedGridFormingController', 'current_reference/1', 'compute_standby_output/2', {'x', 1075.0}
+    'ObserverBasedGridFormingController', 'current_reference/2', 'compute_standby_output/3', {'x', 1060.0}
+    'ObserverBasedGridFormingController', 'current_reference/3', 'compute_standby_output/4', []
     'ObserverBasedGridFormingController', 'compute_standby_output/3', 'voltage_reference/1', []
-    'ObserverBasedGridFormingController', 'compute_standby_output/3', 'Mux ref/3', {'x', 1525.0, 'y', 255.0, 'x', 1725.0}
-    'ObserverBasedGridFormingController', 'compute_standby_output/1', 'Mux ref/1', {'x', 1495.0, 'y', 40.0, 'x', 1770.0}
-    'ObserverBasedGridFormingController', 'compute_standby_output/2', 'Mux ref/2', {'x', 1510.0, 'y', 55.0, 'x', 1755.0}
+    'ObserverBasedGridFormingController', 'compute_standby_output/3', 'Mux ref/3', {'x', 1425.0, 'y', 195.0, 'x', 1625.0}
+    'ObserverBasedGridFormingController', 'compute_standby_output/1', 'Mux ref/1', {'x', 1395.0, 'y', 40.0, 'x', 1655.0}
+    'ObserverBasedGridFormingController', 'compute_standby_output/2', 'Mux ref/2', {'x', 1410.0, 'y', 55.0, 'x', 1640.0}
     'ObserverBasedGridFormingController', 'voltage_reference/1', 'Mux ref/4', []
-    'ObserverBasedGridFormingController', 'voltage_reference/1', 'Goto u_c/1', {'x', 1740.0}
     'ObserverBasedGridFormingController', 'Mux ref/1', 'ref/1', []
     'ObserverBasedGridFormingController', 'enable/1', 'Goto enable/1', []
-    'ObserverBasedGridFormingController/PowerReferenceLimiter', 'p_g_ref/1', 'mfun_gfm_power_reference_limiter/1', []
-    'ObserverBasedGridFormingController/PowerReferenceLimiter', 'u_c/1', 'Delay u_c/1', {'x', 95.0}
-    'ObserverBasedGridFormingController/PowerReferenceLimiter', 'Delay u_c/1', 'mfun_gfm_power_reference_limiter/2', []
-    'ObserverBasedGridFormingController/PowerReferenceLimiter', 'i_c/1', 'Delay i_c/1', {'x', 190.0}
-    'ObserverBasedGridFormingController/PowerReferenceLimiter', 'Delay i_c/1', 'mfun_gfm_power_reference_limiter/3', []
-    'ObserverBasedGridFormingController/PowerReferenceLimiter', 'mfun_gfm_power_reference_limiter/1', 'p_g_ref_lim/1', []
     };
 c.netlist.masks = [];
 c.sfunctions = [];

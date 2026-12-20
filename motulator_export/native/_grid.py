@@ -65,7 +65,7 @@ GFL_API: Signatures = {
     **PWM_API,
 }
 GFM_API: Signatures = {
-    "set_controller": (None, [c_void_p] + [c_double] * 12),
+    "set_controller": (None, [c_void_p] + [c_double] * 10),
     "power_reference": (c_void_p, [c_void_p]),
     "ac_voltage_reference": (c_void_p, [c_void_p]),
     **PWM_API,

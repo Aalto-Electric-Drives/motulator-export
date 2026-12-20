@@ -12,9 +12,9 @@ with a mask of the arguments of its class (see `_control`):
   before and after the current limiter: the current reference from the power
   references and the power references corresponding to the limited current
 - Grid-forming control: ObserverBasedGridFormingController(cfg), containing the
-  `Observer`, the `PowerReferenceLimiter`, the `CurrentLimiter`, and the blocks of
-  its `compute_output` before and after the current limiter: the current reference
-  from the limited active-power reference and the voltage reference
+  `Observer`, the `CurrentLimiter`, and the blocks of its `compute_output` before and
+  after the current limiter: the correction of the reactive current, and the current
+  reference from the limited active-power reference and the voltage reference
 
 The mask initializations of the inner controllers resolve the defaults of their
 configurations. The mask of the GridConverterControlSystem has its arguments,
@@ -29,7 +29,6 @@ from typing import Any
 from motulator_export.plecs._common import ENABLE
 from motulator_export.plecs._control import (
     SAMPLING,
-    T_S,
     Signals,
     abc_input,
     assign,
@@ -57,7 +56,6 @@ from motulator_export.plecs._netlist import (
     Param,
     Port,
     Subsystem,
-    Tag,
     required,
 )
 
@@ -537,122 +535,74 @@ def _observer() -> CBlock:
     )
 
 
-def _power_reference_limiter() -> CBlock:
-    """Limiter of the active-power reference (PowerReferenceLimiter)."""
-    mask = Mask(
-        "PowerReferenceLimiter (motulator)",
-        "Limiter of the active-power reference (PowerReferenceLimiter): the maximum "
-        "active power is computed from the voltage reference u_c and the current "
-        "i_c, prioritizing the reactive current, and low-pass filtered (update, with "
-        "ref.u_c and fbk.i_c). Without i_d_max, the active-power reference is not "
-        "limited, as ObserverBasedGridFormingController has no limiter then.",
-        [
-            Param(
-                "i_d_max",
-                "i_d_max: Maximum active current (A), peak value, [] = no limiter",
-                "i_d_max",
-            ),
-            Param(
-                "alpha_l",
-                "alpha_l: Bandwidth of the low-pass filter (rad/s)",
-                "alpha_l",
-            ),
-            Param(
-                "u_nom",
-                "u_nom: Nominal grid voltage (V), line-to-neutral peak value",
-                "u_nom",
-            ),
-            T_S,
-        ],
-    )
-    params = mask_params(mask)
-    start = (
-        checks(params, ["alpha_l", "u_nom", "T_s"])
-        + "/* No limiter without i_d_max */\n"
-        "limit = PDIM(0) > 0;\n"
-        "if (limit) {\n"
-        "    power_reference_limiter_init(&self, P(0, 0), P(1, 0), P(2, 0));\n"
-        "}\n"
-        "T_s = P(3, 0);\n"
-    )
+def _gfm_reactive_current_correction() -> CBlock:
+    """
+    Converter current with the reactive-current correction in the coordinates aligned
+    with v_c (compute_output before the current limiter).
+    """
+    params = ["k_v", "k_c"]
+    start = checks(params, params) + "self.k_v = P(0, 0);\nself.k_c = P(1, 0);\n"
     output = (
-        "double p_g_ref = InputSignal(0, 0);\n"
-        "if (limit) {\n"
-        "    p_g_ref = power_reference_limiter_compute_output(&self, p_g_ref);\n"
-        "}\n"
-        "OutputSignal(0, 0) = p_g_ref;\n"
-    )
-    update = (
-        "if (limit) {\n"
-        f"    power_reference_limiter_update(&self, T_s, {complex_in(1)},\n"
-        f"                                   {complex_in(2)}, 0.0);\n"
-        "}\n"
+        GFM_SIGNALS.read(1, "fbk") + "double complex i_c =\n"
+        "    gfm_reactive_current_correction(&self, InputSignal(0, 0), &fbk);\n"
+        + complex_out(0, "i_c")
     )
     return CBlock(
-        "PowerReferenceLimiter",
-        [Port("p_g_ref", 1), Port("u_c", 2), Port("i_c", 2)],
-        [Port("p_g_ref_lim", 1)],
-        GFM_SIGNALS.class_code(
-            "PowerReferenceLimiter",
-            start,
-            output,
-            update,
-            SAMPLING + "static int limit; /* Limiter used (i_d_max given) */\n",
-        ),
+        "compute_output",
+        [Port("v_c_ref", 1), GFM_SIGNALS.port("fbk")],
+        [Port("i_c", 2)],
+        GFM_SIGNALS.class_code("GFMController", start, output),
         params,
-        GFM_SIGNALS.sfunction("power_reference_limiter"),
-        feedthrough=[1, 0, 0],
-        mask=mask,
+        GFM_SIGNALS.sfunction("reactive_current_correction"),
+        sample_time=None,
         mcode=MCode(
-            start="% No limiter without i_d_max (the state is then not used)\n"
-            "self = power_reference_limiter_init(p.i_d_max, p.alpha_l, p.u_nom);\n",
-            output="if isnan(p.i_d_max)\n"
-            "    p_g_ref_lim = p_g_ref;\n"
-            "else\n"
-            "    p_g_ref_lim = power_reference_limiter_compute_output(self, p_g_ref);\n"
-            "end\n",
-            update="if ~isnan(p.i_d_max)\n"
-            "    self = power_reference_limiter_update(self, p.T_s, u_c, i_c, 0);\n"
-            "end\n",
-            inputs={"u_c": COMPLEX, "i_c": COMPLEX},
-            checks=required("alpha_l", "u_nom", "T_s"),
+            output="i_c = gfm_reactive_current_correction(p.k_v, p.k_c, v_c_ref, "
+            "fbk);\n",
+            inputs={"fbk": GFM_SIGNALS.vector("fbk")},
+            outputs={"i_c": COMPLEX},
+            checks=required(*params),
         ),
     )
 
 
 def _gfm_current_reference() -> CBlock:
     """
-    References ref.p_g and ref.v_c, and the current reference before the current
-    limiter (compute_output), from the limited active-power reference.
+    References ref.p_g, ref.v_c, and ref.i_c (in compute_output), the active power and
+    the active current being limited to the rest of the current limit.
     """
-    params = ["R_a", "k_v", "k_c"]
+    params = ["i_max", "R_a", "k_c"]
     start = (
-        checks(params, params) + "self.R_a = P(0, 0);\n"
-        "self.k_v = P(1, 0);\n"
+        checks(params, params) + "self.i_max = P(0, 0);\n"
+        "self.R_a = P(1, 0);\n"
         "self.k_c = P(2, 0);\n"
     )
     output = (
-        GFM_SIGNALS.read(2, "fbk") + "GFMReferences ref = {0};\n"
-        "gfm_current_reference(&self, InputSignal(0, 0), InputSignal(1, 0), &fbk,\n"
-        "                      &ref);\n"
+        GFM_SIGNALS.read(3, "fbk") + "GFMReferences ref = {0};\n"
+        "gfm_current_reference(&self, InputSignal(0, 0), InputSignal(1, 0),\n"
+        f"                      {complex_in(2)}, &fbk, &ref);\n"
         "OutputSignal(0, 0) = ref.p_g;\n"
         "OutputSignal(1, 0) = ref.v_c;\n" + complex_out(2, "ref.i_c")
     )
     return CBlock(
-        "compute_output",
-        [Port("p_g_ref", 1), Port("v_c_ref", 1), GFM_SIGNALS.port("fbk")],
+        "current_reference",
+        [
+            Port("p_g_ref", 1),
+            Port("v_c_ref", 1),
+            Port("i_lim", 2),
+            GFM_SIGNALS.port("fbk"),
+        ],
         [Port("p_g", 1), Port("v_c", 1), Port("i_c", 2)],
         GFM_SIGNALS.class_code("GFMController", start, output),
         params,
         GFM_SIGNALS.sfunction("current_reference"),
         sample_time=None,
         mcode=MCode(
-            output="ref = gfm_current_reference(p.R_a, p.k_v, p.k_c, p_g_ref, "
-            "v_c_ref, fbk);\n"
+            output="ref = gfm_current_reference(p.i_max, p.R_a, p.k_c, p_g_ref, "
+            "v_c_ref, i_lim, fbk);\n"
             "p_g = ref.p_g;\n"
             "v_c = ref.v_c;\n"
             "i_c = ref.i_c;\n",
-            inputs={"fbk": GFM_SIGNALS.vector("fbk")},
+            inputs={"i_lim": COMPLEX, "fbk": GFM_SIGNALS.vector("fbk")},
             outputs={"i_c": COMPLEX},
             checks=required(*params),
         ),
@@ -702,12 +652,8 @@ GFM_INIT = (
     "% Current-control gain (ObserverBasedGridFormingController.__init__)\n"
     "k_c = cfg.alpha_c*cfg.L;\n"
     "% Other parameters of compute_output\n"
+    "i_max = cfg.i_max;\n"
     "R = cfg.R;\n"
-    "% PowerReferenceLimiter (none without i_d_max)\n"
-    "i_d_max = cfg.i_d_max;\n"
-    "alpha_l = cfg.alpha_l;\n"
-    "u_nom = cfg.u_nom;\n"
-    "T_s = cfg.T_s;\n"
 )
 
 
@@ -725,8 +671,9 @@ def _gfm_controller() -> Subsystem:
         "fields of ObserverBasedGridFormingControllerCfg ([] = None, i.e., the "
         "default). The mask initialization resolves the defaults and passes the "
         "parameters to the blocks inside it, as ObserverBasedGridFormingController. "
-        "The blocks compute_output and voltage_reference are its compute_output "
-        "before and after the current limiter.",
+        "The block compute_output is its compute_output before the current limiter "
+        "(the correction of the reactive current), and the blocks current_reference "
+        "and voltage_reference are that after it.",
         [
             Param(
                 "cfg",
@@ -750,13 +697,9 @@ def _gfm_controller() -> Subsystem:
         [sig.port("fbk"), sig.port("ref")],
         [
             _observer(),
-            sig.selector("fbk", "i_c", complex_=True),
-            Tag("Goto i_c", "i_c", 2, goto=True),
-            Tag("From u_c", "u_c", 2, goto=False),
-            Tag("From i_c", "i_c", 2, goto=False),
-            _power_reference_limiter(),
-            _gfm_current_reference(),
+            _gfm_reactive_current_correction(),
             current_limiter(sig),
+            _gfm_current_reference(),
             # Standby: the voltage reference equals the estimated quasi-static
             # converter voltage (the voltage reference of the measured current)
             compute_standby_output(
@@ -769,69 +712,59 @@ def _gfm_controller() -> Subsystem:
                 "Mux ref",
                 [Port("p_g", 1), Port("v_c", 1), Port("i_c", 2), Port("u_c", 2)],
             ),
-            Tag("Goto u_c", "u_c", 2, goto=True),
         ],
         [
             (ENABLE, "compute_standby_output:enable"),
             ("meas", "Observer:meas"),
             ("u_c_ab", "Observer:u_c_ab"),
             ("u_c_zoh_ab", "Observer:u_c_zoh_ab"),
-            ("Observer:out", "fbk.i_c:u"),
             ("Observer:out", "compute_output:fbk"),
+            ("Observer:out", "current_reference:fbk"),
             ("Observer:out", "compute_standby_output:fbk"),
             ("Observer:out", "voltage_reference:fbk"),
             ("Observer:out", "fbk"),
-            ("fbk.i_c:y", "Goto i_c"),
-            ("p_g_ref", "PowerReferenceLimiter:p_g_ref"),
-            ("From u_c", "PowerReferenceLimiter:u_c"),
-            ("From i_c", "PowerReferenceLimiter:i_c"),
-            ("PowerReferenceLimiter:p_g_ref_lim", "compute_output:p_g_ref"),
             ("v_c_ref", "compute_output:v_c_ref"),
+            ("v_c_ref", "current_reference:v_c_ref"),
+            ("p_g_ref", "current_reference:p_g_ref"),
             ("compute_output:i_c", "CurrentLimiter:i"),
-            ("compute_output:p_g", "compute_standby_output:p_g_in"),
-            ("compute_output:v_c", "compute_standby_output:v_c_in"),
-            ("CurrentLimiter:i_lim", "compute_standby_output:i_c_in"),
+            ("CurrentLimiter:i_lim", "current_reference:i_lim"),
+            ("current_reference:p_g", "compute_standby_output:p_g_in"),
+            ("current_reference:v_c", "compute_standby_output:v_c_in"),
+            ("current_reference:i_c", "compute_standby_output:i_c_in"),
             ("compute_standby_output:i_c", "voltage_reference:i_c"),
             ("compute_standby_output:i_c", "Mux ref:i_c"),
             ("compute_standby_output:p_g", "Mux ref:p_g"),
             ("compute_standby_output:v_c", "Mux ref:v_c"),
             ("voltage_reference:u_c", "Mux ref:u_c"),
-            ("voltage_reference:u_c", "Goto u_c"),
             ("Mux ref:y", "ref"),
         ],
         columns=[
             ["p_g_ref", "v_c_ref", "meas", "u_c_ab", "u_c_zoh_ab", ENABLE],
-            ["From i_c", "Observer"],
-            ["From u_c"],
-            ["PowerReferenceLimiter", "fbk.i_c"],
-            ["compute_output", "Goto i_c"],
+            ["Observer"],
+            ["compute_output"],
             ["CurrentLimiter"],
+            ["current_reference"],
             ["compute_standby_output"],
             ["voltage_reference"],
-            ["Mux ref", "Goto u_c"],
+            ["Mux ref"],
             ["ref", "fbk"],
         ],
         align={
-            "p_g_ref": "PowerReferenceLimiter:p_g_ref",
-            "From u_c": "PowerReferenceLimiter:u_c",
-            "From i_c": "PowerReferenceLimiter:i_c",
-            "compute_output:v_c_ref": "PowerReferenceLimiter:i_c+2",
+            "p_g_ref": "compute_output:v_c_ref-2",
             "v_c_ref": "compute_output:v_c_ref",
             "Observer:out": "compute_output:fbk+2",
             "meas": "Observer:meas",
-            "fbk.i_c:u": "Observer:out+1",
-            "Goto i_c": "fbk.i_c:y",
             "CurrentLimiter:i": "compute_output:i_c",
-            "compute_standby_output:i_c_in": "CurrentLimiter:i_lim",
+            "current_reference:i_lim": "CurrentLimiter:i_lim",
+            "compute_standby_output:i_c_in": "current_reference:i_c",
             "voltage_reference:i_c": "compute_standby_output:i_c",
             "Mux ref:u_c": "voltage_reference:u_c",
-            "Goto u_c": "fbk-1",
             "ref": "Mux ref:y",
             "fbk": "Observer:out",
         },
         lanes={
-            "compute_standby_output:p_g_in": "over:CurrentLimiter:1",
-            "compute_standby_output:v_c_in": "over:CurrentLimiter:0",
+            "current_reference:p_g_ref": "over:compute_output:1",
+            "current_reference:v_c_ref": "over:compute_output:0",
             "Mux ref:p_g": "above:1",
             "Mux ref:v_c": "above:0",
             "Mux ref:i_c": "over:voltage_reference:0",
@@ -900,7 +833,7 @@ GFM_BLOCK = control_block(
 GFL_CFG_FIELDS = ["i_max", "L", "alpha_c", "alpha_i", "u_nom", "w_nom", "alpha_pll"]
 GFL_CFG_FIELDS += ["T_s"]
 GFM_CFG_FIELDS = ["i_max", "L", "R", "R_a", "k_v", "alpha_o", "alpha_c", "u_nom"]
-GFM_CFG_FIELDS += ["w_nom", "i_d_max", "alpha_l", "T_s"]
+GFM_CFG_FIELDS += ["w_nom", "T_s"]
 
 
 def init_script(

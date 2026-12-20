@@ -13,7 +13,7 @@
 %                                            InverterNonlinearity (with numpy.sign
 %                                            or tanh)
 %   motulator/common/utils/_dead_time.py     averaged_gate_signals
-%   motulator/grid/control/_common.py        CurrentLimiter, PowerReferenceLimiter
+%   motulator/grid/control/_common.py        CurrentLimiter
 %   motulator/drive/control/_common.py       SpeedController, SpeedObserver,
 %                                            hold_equivalent, matched_pole
 %
@@ -264,38 +264,6 @@ function i = current_limiter(i_max, i)
 if abs(i) > i_max
     i = i_max*i/abs(i);
 end
-end
-
-function self = power_reference_limiter_init(i_d_max, alpha_l, u_nom)
-%POWER_REFERENCE_LIMITER_INIT Limiter of the active-power reference
-%   (PowerReferenceLimiter): the maximum active power is computed from the voltage
-%   reference and the currents, prioritizing the reactive and the negative-sequence
-%   currents, and low-pass filtered. The initial maximum active power is that at
-%   the nominal grid voltage u_nom.
-self = struct('i_d_max', i_d_max, 'alpha_l', alpha_l, 'p_max', 1.5*u_nom*i_d_max);
-end
-
-function p_g_ref = power_reference_limiter_compute_output(self, p_g_ref)
-%POWER_REFERENCE_LIMITER_COMPUTE_OUTPUT Limited active-power reference (__call__).
-p_lim = min(abs(p_g_ref), self.p_max);
-if p_g_ref < 0
-    p_g_ref = -p_lim;
-else
-    p_g_ref = p_lim;
-end
-end
-
-function self = power_reference_limiter_update(self, T_s, u_c, i_c, i_cn)
-%POWER_REFERENCE_LIMITER_UPDATE Update the maximum active power.
-%   The inputs are the converter voltage reference u_c, the converter current i_c
-%   (their positive-sequence components in unbalanced conditions), and the
-%   negative-sequence converter current i_cn.
-% Of the current left by the negative sequence, the reactive current q/abs(u_c) is
-% prioritized, and the rest gives the active-power limit
-i_max = max(self.i_d_max - abs(i_cn), 0);
-q = imag(u_c*conj(i_c));
-p_max = 1.5*sqrt(max((abs(u_c)*i_max)^2 - q^2, 0));
-self.p_max = self.p_max + T_s*self.alpha_l*(p_max - self.p_max);
 end
 
 function ctrl = speed_controller(J, alpha_s, alpha_i, tau_M_max)

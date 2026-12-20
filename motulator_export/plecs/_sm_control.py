@@ -518,18 +518,18 @@ def _luts_code(i: int) -> str:
         "ReferenceLUTs luts_given;\n"
         "const ReferenceLUTs *luts = NULL;\n"
         f"if (PDIM({i}) > 0) {{\n"
-        f"    if (PDIM({i}) != 6 * NUM_LOCUS) {{\n"
-        '        SetErrorMessage("luts must be a 16-by-6 matrix (sm_reference_luts.m) '
+        f"    if (PDIM({i}) != 6 * NUM_LUT) {{\n"
+        '        SetErrorMessage("luts must be a 111-by-6 matrix (sm_reference_luts.m) '
         'or empty.");\n'
         "        return;\n"
         "    }\n"
         "    LUT *tables[3] = {&luts_given.psi_s_mtpa, &luts_given.tau_M_cl,\n"
         "                      &luts_given.tau_M_mtpv};\n"
         "    for (int t = 0; t < 3; t++) {\n"
-        "        tables[t]->n = NUM_LOCUS;\n"
-        "        for (int k = 0; k < NUM_LOCUS; k++) {\n"
-        f"            tables[t]->x[k] = P({i}, 2 * t * NUM_LOCUS + k);\n"
-        f"            tables[t]->y[k] = P({i}, (2 * t + 1) * NUM_LOCUS + k);\n"
+        "        tables[t]->n = NUM_LUT;\n"
+        "        for (int k = 0; k < NUM_LUT; k++) {\n"
+        f"            tables[t]->x[k] = P({i}, 2 * t * NUM_LUT + k);\n"
+        f"            tables[t]->y[k] = P({i}, (2 * t + 1) * NUM_LUT + k);\n"
         "        }\n"
         "    }\n"
         "    luts = &luts_given;\n"
@@ -577,8 +577,8 @@ M_REFERENCE_GEN_CHECKS = (
     *required("i_s_max", "psi_s_max", "k_u", "k_mtpv"),
     *M_PAR_CHECKS,
     (
-        "~isequal(size(p.luts), [16, 6])",
-        "luts must be a 16-by-6 matrix (sm_reference_luts.m).",
+        "~isequal(size(p.luts), [111, 6])",
+        "luts must be a 111-by-6 matrix (sm_reference_luts.m).",
     ),
     # Error of ReferenceGenerator of motulator (psi_s_min NaN being psi_f), checked
     # here with constant inductances
