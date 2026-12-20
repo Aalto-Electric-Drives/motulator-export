@@ -87,6 +87,7 @@ from tests.systems import (
     EXAMPLES,
     IM_FVC_RTOL,
     IM_PAR,
+    LUT_CASES,
     SM_CVC_D_MIN,
     SM_KEYS,
     SM_PAR,
@@ -95,6 +96,7 @@ from tests.systems import (
     VHZ_CASES,
     VHZ_IDS,
     VHZ_RTOL,
+    check_reference_luts,
     example_system,
     gamma_pars,
     gfl_system,
@@ -102,6 +104,7 @@ from tests.systems import (
     gradnet_control_system,
     im_fvc_system,
     im_system,
+    reference_gen,
     sm_cvc_system,
     sm_system,
     sm_vhz_system,
@@ -620,7 +623,8 @@ def test_reference_luts(harnesses: Harnesses, tmp_path: Path, gradnet: bool) -> 
     The lookup tables of sm_reference_luts.m (called by the mask initialization of
     the ReferenceGenerator in Simulink) should be those of the reference generator
     of motulator at their sample points, to 1e-12 relative to their magnitudes, and
-    to RTOL with the GradNet flux map, whose MTPV locus differs by about 1e-11.
+    to RTOL with the GradNet flux map, whose loci differ by the rounding errors of the
+    root finding.
     """
     if gradnet:
         ctrl = gradnet_control_system()
@@ -634,26 +638,21 @@ def test_reference_luts(harnesses: Harnesses, tmp_path: Path, gradnet: bool) -> 
     eng.eval("clear par cfg", nargout=0)
     eng.eval(init_script("fvc", values, flux_map), nargout=0)
     luts = np.asarray(eng.eval("sm_reference_luts(par, cfg.i_s_max)"))
-    assert luts.shape == (16, 6)
-    tol = RTOL if gradnet else 1e-12
-    tables = [(rg.psi_s_mtpa, "psi_s_mtpa"), (rg.tau_M_cl, "tau_M_cl")]
-    for i, (f, name) in enumerate(tables):
-        x, y = luts[:, 2 * i], luts[:, 2 * i + 1]
-        err = np.max(np.abs(f(x) - y)) / np.max(np.abs(y))
-        print(f"  {name}: max relative error {err:.3g}")
-        assert err < tol
-    # The MTPV table has no limit above its last point (right=inf), so the points are
-    # compared directly: those of motulator, padded with the last one in MATLAB
-    xp, fp = rg.tau_M_mtpv.keywords["xp"], rg.tau_M_mtpv.keywords["fp"]
-    m = len(xp)
-    x, y = luts[:, 4], luts[:, 5]
-    err = max(
-        np.max(np.abs(x[:m] - xp)) / np.max(np.abs(xp)),
-        np.max(np.abs(y[:m] - fp)) / np.max(np.abs(fp)),
-    )
-    print(f"  tau_M_mtpv: max relative error {err:.3g}")
-    assert err < tol
-    assert np.all(x[m:] == x[m - 1]) and np.all(y[m:] == y[m - 1])
+    check_reference_luts(luts, rg, RTOL if gradnet else 1e-12)
+
+
+@pytest.mark.parametrize("case", LUT_CASES)
+def test_reference_luts_mtpv(harnesses: Harnesses, tmp_path: Path, case: str) -> None:
+    """
+    The lookup tables of sm_reference_luts.m should be those of motulator also if the
+    MTPV is within the current limit, only beyond it, beyond the table, and nowhere.
+    """
+    par, i_s_max = LUT_CASES[case]
+    eng = harnesses.eng
+    eng.addpath(str(reference_luts_mfunction().write(tmp_path).parent), nargout=0)
+    luts = eng.sm_reference_luts({k: float(v) for k, v in par.items()}, i_s_max)
+    rg = reference_gen(model.SynchronousMachinePars(**par), i_s_max)
+    check_reference_luts(np.asarray(luts), rg, 1e-12)
 
 
 # %%
@@ -684,7 +683,7 @@ def test_reference_luts_error(harnesses: Harnesses) -> None:
     eng.eval("motulator.setup();", nargout=0)
     par = {k: float(v) for k, v in SM_PAR.items()}
     luts = np.asarray(eng.sm_reference_luts(par, 6.5))
-    assert luts.shape == (16, 6) and not np.any(np.isnan(luts))
+    assert luts.shape == (111, 6) and not np.any(np.isnan(luts))
     swapped = par | {"L_d": par["L_q"], "L_q": par["L_d"]}
     # Without the Engine API, pyright takes the folder matlab (the MATLAB port)
     error = matlab.engine.MatlabExecutionError  # pyright: ignore[reportAttributeAccessIssue]

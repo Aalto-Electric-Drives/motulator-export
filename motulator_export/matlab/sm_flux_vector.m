@@ -160,7 +160,7 @@ end
 function self = reference_gen_init(par, psi_s_min, psi_s_max, k_u, k_mtpv, luts)
 %REFERENCE_GEN_INIT Flux and torque reference generator based on precomputed lookup
 %   tables (ReferenceGenerator); psi_s_min = NaN means psi_f. The tables luts are
-%   the 16-by-6 matrix of compute_reference_luts (sm_control_loci.m), computed
+%   the 111-by-6 matrix of compute_reference_luts (sm_control_loci.m), computed
 %   outside the block by sm_reference_luts.m in the mask initialization.
 %   The current reference of current-vector control is a state, initialized at the
 %   zero-torque operating point of the minimum flux (zero current with PMs), and
@@ -203,12 +203,8 @@ psi_s_abs_ref = min(psi_s_abs_ref, reference_gen_max_flux(self, w_m, u_dc));
 % Current limit
 tau_M_cl = lut_interp(self.tau_M_cl, psi_s_abs_ref);
 tau_M_ref = min(tau_M_cl, abs(tau_M_ref))*sign(tau_M_ref);
-% MTPV limit, none above the flux magnitudes of the table
-if psi_s_abs_ref > self.tau_M_mtpv.x(end)
-    tau_M_mtpv = Inf;
-else
-    tau_M_mtpv = lut_interp(self.tau_M_mtpv, psi_s_abs_ref);
-end
+% MTPV limit
+tau_M_mtpv = lut_interp(self.tau_M_mtpv, psi_s_abs_ref);
 if tau_M_mtpv > 0
     tau_M_ref = min(self.k_mtpv*tau_M_mtpv, abs(tau_M_ref))*sign(tau_M_ref);
 end

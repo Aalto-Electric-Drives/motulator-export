@@ -15,7 +15,7 @@ Run from the repository root:
 # %%
 import ctypes
 from math import inf, pi
-from typing import Any, cast
+from typing import Any
 
 import motulator.drive.control.sm as control
 import numpy as np
@@ -28,6 +28,7 @@ from motulator.drive.control._sm_observers import ObserverOutputs
 from scipy.optimize import brentq
 
 from tests.c_port import arr, compile_library, control_step, d
+from tests.systems import LUT_CASES, check_reference_luts, reference_gen
 
 CAPI = r"""
 #include "common.c"
@@ -56,9 +57,10 @@ void test_luts(const double *p, double i_s_max, double *out)
     compute_reference_luts(&par, i_s_max, &luts);
     const LUT *all[3] = {&luts.psi_s_mtpa, &luts.tau_M_cl, &luts.tau_M_mtpv};
     for (int i = 0; i < 3; i++) {
-        for (int k = 0; k < NUM_LOCUS; k++) {
-            out[2 * NUM_LOCUS * i + k] = all[i]->x[k];
-            out[2 * NUM_LOCUS * i + NUM_LOCUS + k] = all[i]->y[k];
+        for (int k = 0; k < NUM_LUT; k++) {
+            int j = (k < all[i]->n) ? k : all[i]->n - 1;
+            out[2 * NUM_LUT * i + k] = all[i]->x[j];
+            out[2 * NUM_LUT * i + NUM_LUT + k] = all[i]->y[j];
         }
     }
 }
@@ -143,29 +145,14 @@ def test_brentq(dll: ctypes.CDLL) -> None:
         assert root_c == root_py, (c, root_c, root_py)
 
 
-def test_luts(dll: ctypes.CDLL) -> None:
+@pytest.mark.parametrize("case", LUT_CASES)
+def test_luts(dll: ctypes.CDLL, case: str) -> None:
     """The lookup tables should match those of the reference generator."""
-    par = model.SynchronousMachinePars(**PAR)
-    fvc = control.FluxVectorController(par, control.FluxVectorControllerCfg(**CFG))
-    rg = cast(Any, fvc.reference_gen)
-    out = (ctypes.c_double * (6 * 16))()
-    dll.test_luts(arr(list(PAR.values())), d(CFG["i_s_max"]), out)
-    luts = np.array(out).reshape(3, 2, 16)
-    for i, (f, name) in enumerate(
-        [(rg.psi_s_mtpa, "psi_s_mtpa"), (rg.tau_M_cl, "tau_M_cl")]
-    ):
-        # Evaluating the Python LUT at the C sample points must give the C values
-        err = np.max(np.abs(f(luts[i, 0]) - luts[i, 1]))
-        assert err < 1e-12, (name, err)
-        print(f"  {name}: max error {err:.3g}")
-    # The MTPV table has no limit above its last point (right=inf), so the points are
-    # compared directly: those of motulator, padded with the last one in C
-    xp, fp = rg.tau_M_mtpv.keywords["xp"], rg.tau_M_mtpv.keywords["fp"]
-    m = len(xp)
-    err = max(np.max(np.abs(luts[2, 0, :m] - xp)), np.max(np.abs(luts[2, 1, :m] - fp)))
-    assert err < 1e-12, ("tau_M_mtpv", err)
-    assert np.all(luts[2, :, m:] == luts[2, :, m - 1 : m])
-    print(f"  tau_M_mtpv: max error {err:.3g}")
+    par, i_s_max = LUT_CASES[case]
+    out = (ctypes.c_double * (6 * 111))()
+    dll.test_luts(arr(list(par.values())), d(i_s_max), out)
+    rg = reference_gen(model.SynchronousMachinePars(**par), i_s_max)
+    check_reference_luts(np.array(out).reshape(6, 111).T, rg, 1e-12)
 
 
 @pytest.mark.parametrize("J", [None, 0.015], ids=["without_J", "with_J"])

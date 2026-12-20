@@ -225,35 +225,20 @@ y = 0.5*((z1(1) + 1i*z1(2)) + conj(z2(1) + 1i*z2(2)));
 y = y*net.out_base;
 end
 
-function jac = gradnet_map_jacobian(net, x)
-%GRADNET_MAP_JACOBIAN Jacobian matrix [dy_d/dx_d, dy_d/dx_q; dy_q/dx_d, dy_q/dx_q]
-%   of the map (CurrentMap.jacobian in motulator) in SI units.
-% Symmetrize as in gradnet_map: the conjugation flips the signs of the off-diagonal
-% elements
-x1 = [real(x); imag(x)]/net.in_base;
-x2 = [x1(1); -x1(2)];
-[~, jac1] = gradnet_forward(net, x1, true);
-[~, jac2] = gradnet_forward(net, x2, true);
-jac = 0.5*(net.out_base/net.in_base)*(jac1 + [1, -1; -1, 1].*jac2);
-end
-
 function par = synchronous_machine_pars(n_p, R_s, L_d, L_q, psi_f, flux_map)
 %SYNCHRONOUS_MACHINE_PARS Constant inductances (SynchronousMachinePars), with an
 %   unused flux map.
 par = struct('n_p', n_p, 'R_s', R_s, 'L_d', L_d, 'L_q', L_q, 'psi_f', psi_f, ...
-    'saturated', false, 'flux_map', flux_map, 'L_d0', 0, 'L_q0', 0);
+    'saturated', false, 'flux_map', flux_map);
 end
 
 function par = saturated_synchronous_machine_pars(n_p, R_s, flux_map)
 %SATURATED_SYNCHRONOUS_MACHINE_PARS GradNet flux map
 %   (SaturatedSynchronousMachinePars).
 par = struct('n_p', n_p, 'R_s', R_s, 'L_d', 0, 'L_q', 0, 'psi_f', 0, ...
-    'saturated', true, 'flux_map', flux_map, 'L_d0', 0, 'L_q0', 0);
+    'saturated', true, 'flux_map', flux_map);
 % As in SaturatedSynchronousMachinePars.__post_init__
 par.psi_f = real(psi_s_dq(par, complex(0)));
-L0 = incr_ind_mat(par, complex(0));
-par.L_d0 = L0.L_dd;
-par.L_q0 = L0.L_qq;
 if par.psi_f < 1e-3 % PSI_F_MIN of motulator/drive/utils/_parameters.py
     par.psi_f = 0; % No permanent magnets
 end
@@ -266,16 +251,6 @@ if par.saturated
 else
     psi_s = par.L_d*real(i_s) + par.psi_f + 1i*par.L_q*imag(i_s);
 end
-end
-
-function L = incr_ind_mat(par, i_s)
-%INCR_IND_MAT Incremental inductance matrix [L_dd, L_dq; L_dq, L_qq] as a struct.
-if ~par.saturated
-    L = struct('L_dd', par.L_d, 'L_dq', 0, 'L_qq', par.L_q);
-    return
-end
-jac = gradnet_map_jacobian(par.flux_map, i_s);
-L = struct('L_dd', jac(1, 1), 'L_dq', jac(1, 2), 'L_qq', jac(2, 2));
 end
 
 function self = sm_current_ctrl_init(par, alpha_c, alpha_i, discrete, T_s)

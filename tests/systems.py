@@ -7,7 +7,7 @@ motulator, and the signals compared with those of the exported control systems.
 # %%
 import importlib
 from collections.abc import Callable
-from math import pi
+from math import inf, pi
 from pathlib import Path
 from typing import Any, cast
 
@@ -556,6 +556,46 @@ VHZ_RTOL = {"tau_M_ref": 1e-6}
 MODEL_DIR = Path(__file__).parents[1] / "examples" / "trained_models"
 FLUX_MAP = MODEL_DIR / "baldor_fem_flux_map_pnorm_d12_sub20.npz"
 CURRENT_MAP = MODEL_DIR / "baldor_fem_curr_map_harm_softmax_d48_sub10.npz"
+
+
+# Machine parameters and maximum currents of the tests of the lookup tables. The IPMSM
+# has the MTPV within the current limit, only beyond it, beyond the table (the steps of
+# the currents end first), and nowhere. The SyRM is that of the motulator example
+# plot_7kw_syrm_cvc.py.
+SYRM_PAR = {"n_p": 2, "R_s": 0.54, "L_d": 41.5e-3, "L_q": 6.2e-3, "psi_f": 0}
+LUT_CASES = {
+    "syrm": (SYRM_PAR, 20.0),
+    "ipmsm_within": (SM_PAR, 20.0),
+    "ipmsm_beyond": (SM_PAR, 6.5),
+    "ipmsm_steps_end": (SM_PAR, 0.2),
+    "ipmsm_no_mtpv": (SM_PAR, 0.1),
+}
+
+
+def reference_gen(par: Any, i_s_max: float) -> sm_control.ReferenceGenerator:
+    """Reference generator of motulator for the tests of the lookup tables."""
+    psi_s_min = 0.1 if par.psi_f == 0 else None
+    return sm_control.ReferenceGenerator(par, i_s_max, psi_s_min, inf, 1.0, 0.85, 0.0)
+
+
+def check_reference_luts(luts: np.ndarray, rg: Any, rtol: float) -> None:
+    """
+    Check that the lookup tables `luts` of an exported reference generator are those of
+    the reference generator `rg` of motulator, within the tolerance `rtol` relative to
+    the magnitudes. The columns are the sample points and the values of each table,
+    padded with the last points, which for the MTPV torque give the value beyond the
+    table (`right` of `numpy.interp`).
+    """
+    assert luts.shape == (111, 6)
+    tables = [rg.psi_s_mtpa, rg.tau_M_cl, rg.tau_M_mtpv]
+    for i, name in enumerate(["psi_s_mtpa", "tau_M_cl", "tau_M_mtpv"]):
+        x, y = (np.asarray(tables[i].keywords[k], dtype=float) for k in ("xp", "fp"))
+        pad = (0, len(luts) - len(x))
+        x = np.pad(x, pad, mode="edge")
+        y = np.pad(y, pad, constant_values=tables[i].keywords.get("right", y[-1]))
+        for actual, desired in zip(luts[:, 2 * i : 2 * i + 2].T, (x, y), strict=True):
+            atol = rtol * np.max(np.abs(desired[np.isfinite(desired)]), initial=0.0)
+            np.testing.assert_allclose(actual, desired, 0.0, atol, err_msg=name)
 
 
 def gradnet_control_system() -> VectorControlSystem:

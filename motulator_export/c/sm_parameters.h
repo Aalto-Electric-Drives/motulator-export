@@ -24,8 +24,6 @@ typedef struct {
     double psi_f;
     int saturated;    /* SaturatedSynchronousMachinePars with a flux map */
     GradNet flux_map; /* Flux linkage as a function of the current */
-    double L_d0;      /* Incremental inductances at zero current */
-    double L_q0;
 } SynchronousMachinePars;
 
 /* Incremental inductance matrix [[L_dd, L_dq], [L_dq, L_qq]] */
@@ -43,8 +41,6 @@ static SynchronousMachinePars saturated_synchronous_machine_pars(
 
 static double complex psi_s_dq(const SynchronousMachinePars *par, double complex i_s);
 static IncrIndMat incr_ind_mat(const SynchronousMachinePars *par, double complex i_s);
-static double complex iterate_i_s_dq(const SynchronousMachinePars *par,
-                                     double complex psi_s);
 
 /* Matrix-vector product L*x of the incremental inductance matrix (mat_vec) */
 static double complex mat_vec(const IncrIndMat *L, double complex x);

@@ -205,19 +205,16 @@ function par = synchronous_machine_pars(n_p, R_s, L_d, L_q, psi_f, flux_map)
 %SYNCHRONOUS_MACHINE_PARS Constant inductances (SynchronousMachinePars), with an
 %   unused flux map.
 par = struct('n_p', n_p, 'R_s', R_s, 'L_d', L_d, 'L_q', L_q, 'psi_f', psi_f, ...
-    'saturated', false, 'flux_map', flux_map, 'L_d0', 0, 'L_q0', 0);
+    'saturated', false, 'flux_map', flux_map);
 end
 
 function par = saturated_synchronous_machine_pars(n_p, R_s, flux_map)
 %SATURATED_SYNCHRONOUS_MACHINE_PARS GradNet flux map
 %   (SaturatedSynchronousMachinePars).
 par = struct('n_p', n_p, 'R_s', R_s, 'L_d', 0, 'L_q', 0, 'psi_f', 0, ...
-    'saturated', true, 'flux_map', flux_map, 'L_d0', 0, 'L_q0', 0);
+    'saturated', true, 'flux_map', flux_map);
 % As in SaturatedSynchronousMachinePars.__post_init__
 par.psi_f = real(psi_s_dq(par, complex(0)));
-L0 = incr_ind_mat(par, complex(0));
-par.L_d0 = L0.L_dd;
-par.L_q0 = L0.L_qq;
 if par.psi_f < 1e-3 % PSI_F_MIN of motulator/drive/utils/_parameters.py
     par.psi_f = 0; % No permanent magnets
 end

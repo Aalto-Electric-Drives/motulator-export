@@ -6,7 +6,8 @@
  *
  * Both SynchronousMachinePars and SaturatedSynchronousMachinePars (with a flux
  * map) are supported, see sm_parameters.h. The loci are computed at NUM_LOCUS
- * points and stored as lookup tables, as in ReferenceGenerator of motulator.
+ * points, the MTPV locus also at up to NUM_BEYOND points beyond the current limit, and
+ * stored as lookup tables, as in ReferenceGenerator of motulator.
  */
 
 #ifndef MOTULATOR_SM_CONTROL_LOCI_H
@@ -16,11 +17,13 @@
 #include "sm_parameters.h"
 
 #define NUM_LOCUS 16
+#define NUM_BEYOND 94
+/* Maximum number of the points of a table, with the point giving the MTPV torque beyond
+ * its table (see compute_mtpv_table) */
+#define NUM_LUT (NUM_LOCUS + NUM_BEYOND + 1)
 
 static double compute_mtpa_current_angle(const SynchronousMachinePars *par,
                                          double i_s_abs);
-static double compute_mtpv_flux_angle(const SynchronousMachinePars *par,
-                                      double psi_s_abs, double complex *i_s);
 static double complex compute_mtpv_current(const SynchronousMachinePars *par,
                                            double i_s_abs);
 

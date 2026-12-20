@@ -41,7 +41,7 @@ static double clip(double value, double min_value, double max_value);
 static double sign(double x);
 
 /* Lookup table with linear interpolation, equivalent to numpy.interp */
-#define LUT_MAX_SIZE 64
+#define LUT_MAX_SIZE 128
 
 typedef struct {
     int n;

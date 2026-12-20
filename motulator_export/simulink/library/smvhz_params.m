@@ -342,8 +342,8 @@ end
 if isnan(p.gn_in_dim) && any(isnan([p.par_L_d(:); p.par_L_q(:); p.par_psi_f(:)]))
     error('ReferenceGenerator: L_d, L_q, and psi_f needed without a flux map.');
 end
-if ~isequal(size(p.luts), [16, 6])
-    error('ReferenceGenerator: luts must be a 16-by-6 matrix (sm_reference_luts.m).');
+if ~isequal(size(p.luts), [111, 6])
+    error('ReferenceGenerator: luts must be a 111-by-6 matrix (sm_reference_luts.m).');
 end
 if p.par_psi_f == 0 && ~(p.psi_s_min > 0)
     error('ReferenceGenerator: psi_s_min must be positive for machines without PMs.');

@@ -156,19 +156,16 @@ function par = synchronous_machine_pars(n_p, R_s, L_d, L_q, psi_f, flux_map)
 %SYNCHRONOUS_MACHINE_PARS Constant inductances (SynchronousMachinePars), with an
 %   unused flux map.
 par = struct('n_p', n_p, 'R_s', R_s, 'L_d', L_d, 'L_q', L_q, 'psi_f', psi_f, ...
-    'saturated', false, 'flux_map', flux_map, 'L_d0', 0, 'L_q0', 0);
+    'saturated', false, 'flux_map', flux_map);
 end
 
 function par = saturated_synchronous_machine_pars(n_p, R_s, flux_map)
 %SATURATED_SYNCHRONOUS_MACHINE_PARS GradNet flux map
 %   (SaturatedSynchronousMachinePars).
 par = struct('n_p', n_p, 'R_s', R_s, 'L_d', 0, 'L_q', 0, 'psi_f', 0, ...
-    'saturated', true, 'flux_map', flux_map, 'L_d0', 0, 'L_q0', 0);
+    'saturated', true, 'flux_map', flux_map);
 % As in SaturatedSynchronousMachinePars.__post_init__
 par.psi_f = real(psi_s_dq(par, complex(0)));
-L0 = incr_ind_mat(par, complex(0));
-par.L_d0 = L0.L_dd;
-par.L_q0 = L0.L_qq;
 if par.psi_f < 1e-3 % PSI_F_MIN of motulator/drive/utils/_parameters.py
     par.psi_f = 0; % No permanent magnets
 end
@@ -196,7 +193,7 @@ end
 function self = reference_gen_init(par, psi_s_min, psi_s_max, k_u, k_mtpv, luts)
 %REFERENCE_GEN_INIT Flux and torque reference generator based on precomputed lookup
 %   tables (ReferenceGenerator); psi_s_min = NaN means psi_f. The tables luts are
-%   the 16-by-6 matrix of compute_reference_luts (sm_control_loci.m), computed
+%   the 111-by-6 matrix of compute_reference_luts (sm_control_loci.m), computed
 %   outside the block by sm_reference_luts.m in the mask initialization.
 %   The current reference of current-vector control is a state, initialized at the
 %   zero-torque operating point of the minimum flux (zero current with PMs), and
@@ -239,12 +236,8 @@ psi_s_abs_ref = min(psi_s_abs_ref, reference_gen_max_flux(self, w_m, u_dc));
 % Current limit
 tau_M_cl = lut_interp(self.tau_M_cl, psi_s_abs_ref);
 tau_M_ref = min(tau_M_cl, abs(tau_M_ref))*sign(tau_M_ref);
-% MTPV limit, none above the flux magnitudes of the table
-if psi_s_abs_ref > self.tau_M_mtpv.x(end)
-    tau_M_mtpv = Inf;
-else
-    tau_M_mtpv = lut_interp(self.tau_M_mtpv, psi_s_abs_ref);
-end
+% MTPV limit
+tau_M_mtpv = lut_interp(self.tau_M_mtpv, psi_s_abs_ref);
 if tau_M_mtpv > 0
     tau_M_ref = min(self.k_mtpv*tau_M_mtpv, abs(tau_M_ref))*sign(tau_M_ref);
 end

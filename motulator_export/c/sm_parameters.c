@@ -30,9 +30,6 @@ static SynchronousMachinePars saturated_synchronous_machine_pars(
     par.flux_map = *flux_map;
     /* As in SaturatedSynchronousMachinePars.__post_init__ */
     par.psi_f = creal(psi_s_dq(&par, 0.0));
-    IncrIndMat L0 = incr_ind_mat(&par, 0.0);
-    par.L_d0 = L0.L_dd;
-    par.L_q0 = L0.L_qq;
     if (par.psi_f < PSI_F_MIN) {
         par.psi_f = 0.0; /* No permanent magnets */
     }
@@ -62,30 +59,6 @@ static IncrIndMat incr_ind_mat(const SynchronousMachinePars *par, double complex
     L.L_dq = jac[0][1];
     L.L_qq = jac[1][1];
     return L;
-}
-
-static double complex iterate_i_s_dq(const SynchronousMachinePars *par,
-                                     double complex psi_s)
-{
-    if (!par->saturated) {
-        return (creal(psi_s) - par->psi_f) / par->L_d + I * cimag(psi_s) / par->L_q;
-    }
-    /* Newton's method with the incremental inductance matrix as the Jacobian (the
-     * root is the same as with scipy.optimize.root in motulator) */
-    double complex i_s = (creal(psi_s) - par->psi_f) / par->L_d0
-                         + I * cimag(psi_s) / par->L_q0;
-    for (int k = 0; k < 50; k++) {
-        double complex err = psi_s_dq(par, i_s) - psi_s;
-        if (cabs(err) < 1e-12 * (1.0 + cabs(psi_s))) {
-            break;
-        }
-        IncrIndMat L = incr_ind_mat(par, i_s);
-        double det_L = L.L_dd * L.L_qq - L.L_dq * L.L_dq;
-        double d_i_d = (L.L_qq * creal(err) - L.L_dq * cimag(err)) / det_L;
-        double d_i_q = (L.L_dd * cimag(err) - L.L_dq * creal(err)) / det_L;
-        i_s -= d_i_d + I * d_i_q;
-    }
-    return i_s;
 }
 
 static double complex mat_vec(const IncrIndMat *L, double complex x)
