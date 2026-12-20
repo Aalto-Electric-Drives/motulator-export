@@ -95,7 +95,7 @@ The synchronous machine with a GradNet current map is a MATLAB Function block to
 
 ## Agreement with *motulator*
 
-Maximum differences (Simulink − *motulator*) printed by the comparison scripts, with *motulator* 0.27.0 and MATLAB R2026b with gcc 14.2 on Linux (2026-12-04), and the induction machine cases with *motulator* 0.30.0 (2026-12-09), at the level of the PLECS models (cf. [the PLECS export](../plecs/README.md#agreement-with-motulator)). The other cases give the same results with *motulator* 0.30.0.
+Maximum differences (Simulink − *motulator*) printed by the comparison scripts, with *motulator* 0.27.0 and MATLAB R2026b with gcc 14.2 on Linux (2026-12-04), the induction machine cases with *motulator* 0.30.0 (2026-12-09), and the grid-forming case with *motulator* 0.31.0 (2026-12-20), at the level of the PLECS models (cf. [the PLECS export](../plecs/README.md#agreement-with-motulator)). The other cases give the same results with *motulator* 0.31.0.
 
 | Script                                 | System model                               | Control system                                               |
 | -------------------------------------- | ------------------------------------------ | ------------------------------------------------------------ |
@@ -110,7 +110,7 @@ Maximum differences (Simulink − *motulator*) printed by the comparison scripts
 | `im_2kw_vhz_simulink.py --open-loop`   | w_M 2.5e-5, tau_M 2.8e-5, i_s_ab 1.0e-5    | w_s 0, u_s_ref 0, i_sd 3.7e-6, i_sq 9.5e-6                   |
 | `pmsyrm_6kw_gn_fvc_simulink.py`        | w_M 5.4e-5, tau_M 2.4e-4, i_s_ab 9.6e-5    |                                                              |
 | `gfl_10kva_lcl_simulink.py`            | i_c_ab 3.1e-6, i_g_ab 2.1e-6, i_c_a 3.1e-6 | p_g 1.3e-3, q_g 7.4e-4, u_g 0, w_g 8.5e-13                   |
-| `gfm_13kva_do_simulink.py`             | i_c_ab 1.2e-6, i_c_a 1.2e-6                | p_g 4.9e-4, q_g 4.0e-4, v_c 3.0e-6, theta_c 1.8e-8           |
+| `gfm_13kva_do_simulink.py`             | i_c_ab 1.2e-6, i_c_a 1.2e-6                | p_g 5.1e-4, q_g 4.0e-4, v_c 3.0e-6, theta_c 1.8e-8           |
 
 In these comparisons, the MATLAB Function blocks (`--matlab`) changed the maximum differences by less than 0.2 %.
 In `pmsyrm_6kw_gn_fvc_simulink.py` and `im_2kw_fvc_simulink.py`, the differences are larger, as in the PLECS models.
