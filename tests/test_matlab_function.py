@@ -642,14 +642,15 @@ def test_reference_luts(harnesses: Harnesses, tmp_path: Path, gradnet: bool) -> 
 
 
 @pytest.mark.parametrize("case", LUT_CASES)
-def test_reference_luts_mtpv(harnesses: Harnesses, tmp_path: Path, case: str) -> None:
+def test_reference_luts_mtpv(harnesses: Harnesses, case: str) -> None:
     """
-    The lookup tables of sm_reference_luts.m should be those of motulator also if the
-    MTPV is within the current limit, only beyond it, beyond the table, and nowhere.
+    The lookup tables of sm_reference_luts.m of the library should be those of
+    motulator also if the MTPV is within the current limit, only beyond it, beyond the
+    table, and nowhere.
     """
     par, i_s_max = LUT_CASES[case]
     eng = harnesses.eng
-    eng.addpath(str(reference_luts_mfunction().write(tmp_path).parent), nargout=0)
+    eng.eval("motulator.setup();", nargout=0)
     luts = eng.sm_reference_luts({k: float(v) for k, v in par.items()}, i_s_max)
     rg = reference_gen(model.SynchronousMachinePars(**par), i_s_max)
     check_reference_luts(np.asarray(luts), rg, 1e-12)
@@ -673,9 +674,10 @@ def require_compiler(eng: Any, code: str) -> None:
 
 def test_reference_luts_error(harnesses: Harnesses) -> None:
     """
-    sm_reference_luts.m of the library should raise the error of ReferenceGenerator of
-    motulator if the MTPA locus has no solution (the inductances of a PM machine
-    swapped), and give the lookup tables otherwise.
+    sm_reference_luts.m of the library should raise the errors of ReferenceGenerator
+    of motulator if the MTPA locus has no solution (the inductances of a PM machine
+    swapped) and if the characteristic current is not found (the d-axis inductance
+    negative), and give the lookup tables otherwise.
     """
     import matlab.engine  # noqa: PLC0415  # pyright: ignore[reportMissingImports]
 
@@ -689,6 +691,8 @@ def test_reference_luts_error(harnesses: Harnesses) -> None:
     error = matlab.engine.MatlabExecutionError  # pyright: ignore[reportAttributeAccessIssue]
     with pytest.raises(error, match="No MTPA solution found"):
         eng.sm_reference_luts(swapped, 6.5)
+    with pytest.raises(error, match="Characteristic current not found"):
+        eng.sm_reference_luts(par | {"L_d": -0.01}, 6.5)
 
 
 def test_init_script(harnesses: Harnesses, tmp_path: Path) -> None:

@@ -107,8 +107,12 @@ static void compute_mtpv_table(const SynchronousMachinePars *par, double i_s_max
         i_s_min = brentq(d_axis_flux, 0.0, i_s_max, &d);
     }
     mtpv->n = 1;
-    mtpv->x[0] = isnan(i_s_min) ? NAN : 0.0; /* See reference_gen_error */
+    mtpv->x[0] = 0.0;
     mtpv->y[0] = 0.0;
+    if (isnan(i_s_min)) {
+        mtpv->x[0] = NAN; /* Characteristic current not found, an error in motulator */
+        return;
+    }
     int k;
     for (k = within ? 1 : NUM_LOCUS; k < NUM_LOCUS + NUM_BEYOND; k++) {
         double i_s_abs = (k < NUM_LOCUS)

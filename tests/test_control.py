@@ -542,8 +542,9 @@ def test_parameter_errors(compiled: Compiled) -> None:
             {"L_d": SM_PAR["L_q"], "L_q": SM_PAR["L_d"]},
             "No MTPA solution found. Check the alignment of the d axis",
         ),
+        ({"L_d": -0.01}, "Characteristic current not found from the flux map."),
     ],
-    ids=["psi_s_min", "mtpa"],
+    ids=["psi_s_min", "mtpa", "characteristic_current"],
 )
 def test_reference_generator_errors(
     compiled: Compiled, changed: dict[str, float], message: str
@@ -551,8 +552,9 @@ def test_reference_generator_errors(
     """
     The block ReferenceGenerator should report the errors that ReferenceGenerator of
     motulator raises: a machine without PMs needs a positive psi_s_min (the default
-    psi_f being zero), and the MTPA locus needs a solution (here, the inductances of
-    a PM machine swapped).
+    psi_f being zero), the MTPA locus needs a solution (here, the inductances of a PM
+    machine swapped), and the MTPV locus needs the characteristic current (here, the
+    d-axis inductance is negative).
     """
     net, _ = compiled("fvc")
     build, _ = sm_system(True, 0.0)
