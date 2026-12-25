@@ -61,8 +61,8 @@ def _check_supported_plant(
 
     """
     mechanics = mdl.mechanics
-    if not isinstance(mechanics, ExternalRotorSpeed) and (
-        not isinstance(mechanics, MechanicalSystem) or mechanics.B_L != 0
+    if type(mechanics) is not ExternalRotorSpeed and (
+        type(mechanics) is not MechanicalSystem or mechanics.B_L != 0
     ):
         raise NotImplementedError(
             "Only MechanicalSystem without friction and ExternalRotorSpeed supported"
@@ -77,7 +77,7 @@ def _check_supported_plant(
         check_supported_front(front)
     check_ideal_sensors(mdl.sensors)
     modulator = mdl.converter.modulator
-    if not isinstance(modulator, CarrierComparison):
+    if type(modulator) is not CarrierComparison:
         raise NotImplementedError("Only the modulator CarrierComparison supported")
     check_sampling_at_extrema(modulator)
     if modulator.t_d != 0 or mdl.converter.u_th != 0:

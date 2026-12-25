@@ -130,7 +130,7 @@ class SynchronousMachineDriveSystem(NativeSystem):
     @staticmethod
     def supports(mdl: Any, ctrl: Any) -> bool:
         """Whether the system is a synchronous machine drive."""
-        return isinstance(mdl, Drive) and isinstance(mdl.machine, SynchronousMachine)
+        return type(mdl) is Drive and isinstance(mdl.machine, SynchronousMachine)
 
     @staticmethod
     def check_supported(mdl: Any, ctrl: Any, front: Any = None) -> None:

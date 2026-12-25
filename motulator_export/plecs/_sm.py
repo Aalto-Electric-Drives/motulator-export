@@ -169,10 +169,14 @@ def export_gradnet(net_map: Any) -> dict[str, Any]:
     Single-module GradNets with the PNormGradient or Softmax activations are
     supported, including the current map with spatial harmonics
     (`CurrentMapWithHarmonics`). The network must fit in the arrays of the C port
-    (`GRADNET_MAX_IN_DIM` and `GRADNET_MAX_EMBED_DIM` in `c/gradnet.h`).
+    (`GRADNET_MAX_IN_DIM` and `GRADNET_MAX_EMBED_DIM` in `c/gradnet.h`). Subclasses
+    are not supported, since they could override the evaluation of the map.
 
     """
-    fcn = net_map.fcn  # The network as a numpy function (GradNetFunction)
+    maps = (gn.FluxMap, gn.CurrentMap, gn.CurrentMapWithHarmonics)
+    if type(net_map) not in maps or type(net_map.fcn) is not gn.GradNetFunction:
+        raise NotImplementedError("Only the GradNet maps of motulator supported")
+    fcn = net_map.fcn
     num_modules, embed_dim, in_dim = fcn.W.shape
     if num_modules != 1 or in_dim not in (2, 4):
         raise NotImplementedError("Only single-module GradNets with 2D or 4D inputs")
@@ -256,9 +260,9 @@ def check_supported_vector_ctrl(vector_ctrl: Any) -> None:
     Raise an error if the vector controller is not supported, see
     `check_supported_fvc` and `check_supported_cvc`.
     """
-    if isinstance(vector_ctrl, CurrentVectorController):
+    if type(vector_ctrl) is CurrentVectorController:
         check_supported_cvc(vector_ctrl)
-    elif isinstance(vector_ctrl, FluxVectorController):
+    elif type(vector_ctrl) is FluxVectorController:
         check_supported_fvc(vector_ctrl)
     else:
         raise NotImplementedError(
@@ -272,7 +276,7 @@ def check_supported_fvc(fvc: Any) -> None:
     references, `k_f=None`, the observer gain `k_o` of the form k0 + k1*abs(w_m), and
     a machine model with constant inductances or a GradNet flux map.
     """
-    if not isinstance(fvc, FluxVectorController):
+    if type(fvc) is not FluxVectorController:
         raise NotImplementedError("Only FluxVectorController supported")
     cfg = fvc.cfg
     if cfg.online_ref or cfg.k_f is not None:
@@ -287,7 +291,7 @@ def check_supported_cvc(cvc: Any) -> None:
     Raise an error if the current-vector controller is not supported: the
     references, `k_f`, `k_o`, and the machine models of `check_supported_fvc`.
     """
-    if not isinstance(cvc, CurrentVectorController):
+    if type(cvc) is not CurrentVectorController:
         raise NotImplementedError("Only CurrentVectorController supported")
     cfg = cvc.cfg
     if cfg.online_ref or cfg.k_f is not None:
@@ -302,7 +306,7 @@ def check_supported_vhz_ctrl(vhz: Any) -> None:
     Raise an error if the V/Hz controller is not supported: the observer gain `k_o`
     of the form k0 + k1*abs(w_m), and the machine models of `check_supported_fvc`.
     """
-    if not isinstance(vhz, ObserverBasedVHzController):
+    if type(vhz) is not ObserverBasedVHzController:
         raise NotImplementedError("Only ObserverBasedVHzController supported")
     if vhz.cfg.k_o is not None:
         fit_speed_dependent_gain(vhz.cfg.k_o, "k_o")  # Raises if not supported
@@ -312,13 +316,14 @@ def check_supported_vhz_ctrl(vhz: Any) -> None:
 def _check_supported_par(par: Any) -> None:
     """
     Raise an error if the machine model of the control system is not supported:
-    constant inductances or a GradNet flux map.
+    constant inductances or a GradNet flux map. Subclasses are not supported, since
+    they could override the flux map, whose formulas are exported.
     """
-    if isinstance(par, SaturatedSynchronousMachinePars):
+    if type(par) is SaturatedSynchronousMachinePars:
         if par.psi_s_dq_fcn is None:
             raise NotImplementedError("A flux map (psi_s_dq_fcn) is required")
         export_gradnet(par.psi_s_dq_fcn)  # Raises if not supported
-    elif not isinstance(par, SynchronousMachinePars):
+    elif type(par) is not SynchronousMachinePars:
         raise NotImplementedError("Machine model of the control system not supported")
 
 
@@ -356,7 +361,7 @@ def export_values(
 
     """
     vector_ctrl = ctrl.inner_ctrl
-    if isinstance(vector_ctrl, CurrentVectorController):
+    if type(vector_ctrl) is CurrentVectorController:
         values, flux_map = cvc_values(vector_ctrl)
     else:
         values, flux_map = fvc_values(cast(FluxVectorController, vector_ctrl))

@@ -96,10 +96,10 @@ def _check_supported_plant(mdl: GridConverterSystem) -> None:
         raise NotImplementedError("DC-bus model not supported, only a stiff DC bus")
     f = mdl.ac_filter
     check_ideal_sensors(mdl.sensors)
-    if isinstance(f, LCLFilter):
+    if type(f) is LCLFilter:
         if f.R_fc or f.R_fg or f.L_g or f.R_g:
             raise NotImplementedError("Only LCLFilter without resistances and L_g")
-    elif not isinstance(f, LFilter) or f.R_g:
+    elif type(f) is not LFilter or f.R_g:
         raise NotImplementedError("Only LFilter and LCLFilter without R_g supported")
     src = mdl.ac_source
     if type(src) is not ThreePhaseSource or callable(src.w_g) or callable(src.e_g):
@@ -107,7 +107,7 @@ def _check_supported_plant(mdl: GridConverterSystem) -> None:
     if src.phi != 0 or src.e_g_neg != 0:
         raise NotImplementedError("Phase shift and negative sequence not supported")
     modulator = mdl.converter.modulator
-    if not isinstance(modulator, CarrierComparison):
+    if type(modulator) is not CarrierComparison:
         raise NotImplementedError("Only the modulator CarrierComparison supported")
     check_sampling_at_extrema(modulator)
     if modulator.t_d != 0 or mdl.converter.u_th != 0:
@@ -132,9 +132,7 @@ def check_supported(mdl: GridConverterSystem, ctrl: GridConverterControlSystem) 
     check_supported_pwm(ctrl)
     f = mdl.ac_filter
     inner = ctrl.inner_ctrl
-    if not isinstance(
-        inner, (CurrentVectorController, ObserverBasedGridFormingController)
-    ):
+    if type(inner) not in (CurrentVectorController, ObserverBasedGridFormingController):
         raise NotImplementedError("Only CurrentVectorController and DO-GFM supported")
     # The PCC voltage of grid-following control is measured after the LCL filter
     if isinstance(inner, CurrentVectorController) != isinstance(f, LCLFilter):

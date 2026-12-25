@@ -132,7 +132,7 @@ class GridConverterNativeSystem(NativeSystem):
     @staticmethod
     def supports(mdl: Any, ctrl: Any) -> bool:
         """Whether the system is a grid converter system."""
-        return isinstance(mdl, GridConverterSystem)
+        return type(mdl) is GridConverterSystem
 
     @staticmethod
     def check_supported(mdl: Any, ctrl: Any, front: Any = None) -> None:

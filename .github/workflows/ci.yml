@@ -53,6 +53,8 @@ jobs:
       run: pyright
     - name: Audit the dependencies
       if: github.event_name != 'schedule'
-      run: pip-audit --skip-editable
+      # The vulnerability is in ImageMath of Pillow, which is not used here, and it has
+      # no fixed release
+      run: pip-audit --skip-editable --ignore-vuln CVE-2026-137940
     - name: Test the C port
       run: pytest
