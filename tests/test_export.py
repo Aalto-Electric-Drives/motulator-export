@@ -13,7 +13,9 @@ Run from the repository root:
 import os
 import re
 from math import inf, pi
+from operator import attrgetter
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, cast
 
 import motulator.drive.control.im as im_control
@@ -42,7 +44,6 @@ from tests.systems import (
     EXAMPLE_SYSTEMS,
     EXAMPLES,
     IM_BASE,
-    IM_PAR,
     SM_PAR,
     example_system,
     gamma_pars,
@@ -583,30 +584,69 @@ def test_open_loop_vhz_curve(tmp_path: Path) -> None:
     assert not list(tmp_path.glob("limited_*"))  # Nothing is written
 
 
-def test_unsupported_parameter_subclass(tmp_path: Path) -> None:
-    """Subclasses of the parameters of the machine models are not supported in the
-    exports and the native simulation, since they could override the magnetic map,
-    whose formulas are exported."""
-
-    class SMPars(model.SynchronousMachinePars):
-        pass
-
-    class IMPars(model.InductionMachineInvGammaPars):
-        pass
-
-    cases = [
-        (True, model.SynchronousMachine(SMPars(**SM_PAR)), "SynchronousMachinePars"),
-        (False, model.InductionMachine(IMPars(**IM_PAR)), "constant parameters"),
-    ]
-    for sm, machine, match in cases:
-        mdl, ctrl = _drive(sm=sm)
-        drive = model.Drive(machine, mdl.mechanics, mdl.converter)
-        for tool, path in TOOLS:
-            with pytest.raises(NotImplementedError, match=match):
-                tool.write_model(tmp_path / path, drive, ctrl, T_STOP)
-        with pytest.raises(NotImplementedError, match=match):
-            native.Simulation(drive, ctrl)
+def _check_unsupported(tmp_path: Path, mdl: Any, ctrl: Any) -> None:
+    """Check that the system is rejected by the exports and the native simulation."""
+    for tool, path in TOOLS:
+        with pytest.raises(NotImplementedError):
+            tool.write_model(tmp_path / path, mdl, ctrl, T_STOP)
+    with pytest.raises(NotImplementedError):
+        native.Simulation(mdl, ctrl)
     assert not list(tmp_path.iterdir())  # Nothing is written
+
+
+SUBCLASS_PARTS = {
+    "drive": [
+        *("mdl.machine", "mdl.machine.par", "mdl.mechanics", "mdl.sensors.i_c"),
+        *("ctrl.speed_ctrl", "ctrl.inner_ctrl.par"),
+        "ctrl.inner_ctrl.observer.speed_observer",
+    ],
+    "gradnet": [
+        *("mdl.machine.par", "mdl.machine.par.magnetic_map_fcn"),
+        *("mdl.machine.par.magnetic_map_fcn.fcn", "ctrl.inner_ctrl.par"),
+        *("ctrl.inner_ctrl.par.psi_s_dq_fcn", "ctrl.inner_ctrl.par.psi_s_dq_fcn.fcn"),
+    ],
+    "gfl": ["mdl.ac_filter", "mdl.ac_source", "mdl.sensors.u_g", "ctrl.inner_ctrl.pll"],
+    "gfm": ["mdl.ac_filter", "mdl.ac_source", "ctrl.inner_ctrl.observer"],
+}
+
+
+@pytest.mark.parametrize("system", ["sm", "im", "gradnet", "gfl", "gfm"])
+def test_unsupported_subclasses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, system: str
+) -> None:
+    """The exports and the native simulation have their own implementations of the
+    classes of motulator, so own subclasses are not supported as the system model, the
+    control system, or their parts."""
+    monkeypatch.syspath_prepend(str(EXAMPLES))  # The scripts import their helpers
+
+    def build() -> Any:
+        if system == "gradnet":
+            mdl, ctrl, _ = example_system("pmsyrm_6kw_gn_fvc")
+        elif system in ("gfl", "gfm"):
+            mdl, ctrl = _grid(gfl=system == "gfl")
+        else:
+            mdl, ctrl = _drive(sm=system == "sm")
+        return SimpleNamespace(mdl=mdl, ctrl=ctrl)
+
+    obj = build()
+    native.Simulation(obj.mdl, obj.ctrl)  # Supported as such
+    names = ["mdl", "mdl.converter", "mdl.converter.modulator"]
+    names += ["ctrl", "ctrl.inner_ctrl", "ctrl.pwm"]
+    names += SUBCLASS_PARTS["drive" if system in ("sm", "im") else system]
+    for name in names:
+        obj = build()
+        part = attrgetter(name)(obj)
+        part.__class__ = type("Own", (type(part),), {})
+        _check_unsupported(tmp_path, obj.mdl, obj.ctrl)
+
+
+def test_unsupported_signal_injection(tmp_path: Path) -> None:
+    """Signal injection, a subclass of current-vector control, is not supported."""
+    mdl, ctrl = _drive(sm=True)
+    par = sm_control.SynchronousMachinePars(**SM_PAR)
+    cfg = sm_control.CurrentVectorControllerCfg(i_s_max=6.5)
+    ctrl.inner_ctrl = sm_control.SignalInjectionController(par, cfg)
+    _check_unsupported(tmp_path, mdl, ctrl)
 
 
 @pytest.mark.parametrize("gamma", [False, True], ids=["inv_gamma", "gamma"])

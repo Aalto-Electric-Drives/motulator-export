@@ -22,6 +22,7 @@ from motulator.drive.model import (
     Drive,
     DriveSensors,
     InductionMachine,
+    Sensor,
     SynchronousMachine,
 )
 from motulator.grid.control._base import GridConverterControlSystem
@@ -166,9 +167,9 @@ def split_system(mdl: Any, ctrl: Any) -> tuple[Any, Any, GridConverterSystem | N
     front = models[0][1] if len(models) == 2 else None
     name, drive = models[-1]
     if not (
-        isinstance(front, GridConverterSystem)
+        type(front) is GridConverterSystem
         and type(front.converter) is DiodeBridge
-        and isinstance(drive, Drive)
+        and type(drive) is Drive
     ):
         raise NotImplementedError(
             "Only a composite model of a diode bridge (GridConverterSystem with "
@@ -187,13 +188,13 @@ def system_type(mdl: Any, ctrl: Any) -> str:
     with an induction machine), or "grid" (a grid converter system), with the control
     system of its kind.
     """
-    if isinstance(mdl, GridConverterSystem):
+    if type(mdl) is GridConverterSystem:
         if not isinstance(ctrl, GridConverterControlSystem):
             raise NotImplementedError(
                 "Only GridConverterControlSystem supported for a grid converter system"
             )
         return "grid"
-    if isinstance(mdl, Drive):
+    if type(mdl) is Drive:
         if not isinstance(ctrl, DriveControlSystem):
             raise NotImplementedError(
                 "Only VectorControlSystem and VHzControlSystem supported for a drive"
@@ -208,20 +209,45 @@ def system_type(mdl: Any, ctrl: Any) -> str:
     )
 
 
+# Parts of the control systems, which the exports replace by their own implementations
+_PARTS = (
+    *("inner_ctrl", "speed_ctrl", "dc_bus_voltage_ctrl", "pwm", "rate_limiter"),
+    *("observer", "speed_observer", "flux_observer", "pll", "reference_gen"),
+    *("current_ctrl", "flux_torque_ctrl", "current_limiter"),
+)
+
+
+def check_classes(ctrl: Any) -> None:
+    """
+    Raise an error if the class of the control system or of any of its parts is not
+    defined in motulator, since only the algorithms of motulator are exported.
+    """
+    cls = type(ctrl)
+    if cls.__module__.partition(".")[0] != "motulator":
+        raise NotImplementedError(
+            f"{cls.__name__} not supported, only the control classes of motulator"
+        )
+    for name in _PARTS:
+        part = getattr(ctrl, name, None)
+        if part is not None:
+            check_classes(part)
+
+
 def check_supported_pwm(
     ctrl: DriveControlSystem | GridConverterControlSystem,
     d_err: bool = False,
     enable: bool = True,
 ) -> None:
     """
-    Raise an error if the PWM, the angle-advance factor `k_comp` of the voltage
-    reference (given by the controller), or the gate enable of the control system is
-    not supported (see `gate_enable`).
+    Raise an error if the classes of the control system (see `check_classes`), the PWM,
+    the angle-advance factor `k_comp` of the voltage reference (given by the
+    controller), or the gate enable is not supported (see `gate_enable`).
 
     The duty-ratio error model `d_err` is supported only if `d_err` is True, and the
     gate enable is checked only if `enable` is True.
 
     """
+    check_classes(ctrl)
     pwm = ctrl.pwm
     if not isinstance(pwm, PWM) or pwm.overmodulation not in ("MPE", "MME"):
         raise NotImplementedError("Only the MPE and MME overmodulation supported")
@@ -257,8 +283,12 @@ def check_ideal_sensors(sensors: DriveSensors | GridConverterSensors) -> None:
         if sensor is None:
             continue
         errors = (sensor.gain, sensor.offset, sensor.std)
-        nonideal = sensor.state is not None or any(e is not None for e in errors)
-        if nonideal or sensor.convert is not CONVERSIONS.get(f.name):
+        ideal = sensor.state is None and all(e is None for e in errors)
+        if (
+            type(sensor) is not Sensor
+            or not ideal
+            or sensor.convert is not CONVERSIONS.get(f.name)
+        ):
             raise NotImplementedError(
                 "Only ideal sensors with the default conversions supported"
             )

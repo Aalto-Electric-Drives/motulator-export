@@ -181,7 +181,7 @@ def check_supported_vector_ctrl(vector_ctrl: Any) -> None:
     Raise an error if the vector controller (current-vector or flux-vector control)
     is not supported.
     """
-    if isinstance(vector_ctrl, FluxVectorController):
+    if type(vector_ctrl) is FluxVectorController:
         check_supported_fvc(vector_ctrl)
     else:
         check_supported_cvc(vector_ctrl)
@@ -189,7 +189,7 @@ def check_supported_vector_ctrl(vector_ctrl: Any) -> None:
 
 def check_supported_fvc(fvc: Any) -> None:
     """Raise an error if the flux-vector controller is not supported."""
-    if not isinstance(fvc, FluxVectorController):
+    if type(fvc) is not FluxVectorController:
         raise NotImplementedError("Only FluxVectorController supported")
     if fvc.cfg.k_o is not None:
         raise NotImplementedError("Only the default observer gain k_o supported")
@@ -200,7 +200,7 @@ def check_supported_fvc(fvc: Any) -> None:
 
 def check_supported_cvc(cvc: Any) -> None:
     """Raise an error if the current-vector controller is not supported."""
-    if not isinstance(cvc, CurrentVectorController):
+    if type(cvc) is not CurrentVectorController:
         raise NotImplementedError("Only CurrentVectorController supported")
     if cvc.cfg.k_o is not None:
         raise NotImplementedError("Only the default observer gain k_o supported")
@@ -213,8 +213,13 @@ def check_supported_control_pars(par: Any) -> None:
     """
     Raise an error if the Γ-model parameters of a controller (`par.gamma_pars()`,
     which the controllers store as `par`) are not constant (a callable `L_s`) or do
-    not have a resistive cage (a `CageImpedance` as `R_r`).
+    not have a resistive cage (a `CageImpedance` as `R_r`). Subclasses are not
+    supported, since they could override the magnetic model.
     """
+    if type(par) is not InductionMachinePars:
+        raise NotImplementedError(
+            "Only InductionMachinePars supported as the Γ model of the control system"
+        )
     if callable(par.L_s):
         raise NotImplementedError(
             "Only a constant stator inductance L_s supported in the control system"
@@ -227,10 +232,10 @@ def check_supported_control_pars(par: Any) -> None:
 
 def check_supported_vhz_ctrl(vhz: Any) -> None:
     """Raise an error if the V/Hz controller is not supported."""
-    if isinstance(vhz, OpenLoopVHzController):
+    if type(vhz) is OpenLoopVHzController:
         vhz_curve(vhz)  # Raises if not supported
         return
-    if not isinstance(vhz, ObserverBasedVHzController):
+    if type(vhz) is not ObserverBasedVHzController:
         raise NotImplementedError(
             "Only ObserverBasedVHzController and OpenLoopVHzController supported"
         )

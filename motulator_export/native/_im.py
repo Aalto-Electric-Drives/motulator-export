@@ -130,7 +130,7 @@ class InductionMachineDriveSystem(NativeSystem):
     @staticmethod
     def supports(mdl: Any, ctrl: Any) -> bool:
         """Whether the system is an induction machine drive."""
-        return isinstance(mdl, Drive) and isinstance(mdl.machine, InductionMachine)
+        return type(mdl) is Drive and isinstance(mdl.machine, InductionMachine)
 
     @staticmethod
     def check_supported(mdl: Any, ctrl: Any, front: Any = None) -> None:
