@@ -1122,7 +1122,7 @@ def test_example_scripts(
     """
     The build scripts of the Simulink models of the examples (examples/simulink/)
     should be those written from the systems of the examples, apart from the path of
-    the package, i.e., up to date.
+    the package and the rounding errors of the computed parameters, i.e., up to date.
     """
     monkeypatch.syspath_prepend(str(EXAMPLES))  # The scripts import their helpers
     mdl, ctrl, t_stop = example_system(name)
@@ -1130,8 +1130,9 @@ def test_example_scripts(
     path = tmp_path / f"{name}{suffix}.slx"
     script = simulink.write_model(path, mdl, ctrl, t_stop, code=code)
 
-    def without_path(text: str) -> str:
-        return re.sub(r"^addpath\(.*\);$", "", text, flags=re.MULTILINE)
+    def normalized(text: str) -> str:
+        text = re.sub(r"^addpath\(.*\);$", "", text, flags=re.MULTILINE)
+        return re.sub(r"\d+\.\d{13,}", lambda m: f"{float(m[0]):.12g}", text)
 
     expected = (EXAMPLES / "simulink" / script.name).read_text(encoding="utf-8")
-    assert without_path(script.read_text(encoding="utf-8")) == without_path(expected)
+    assert normalized(script.read_text(encoding="utf-8")) == normalized(expected)
