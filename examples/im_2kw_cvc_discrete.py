@@ -5,7 +5,7 @@
 This script builds the drive system of the example
 examples/drive/current_vector/plot_2kw_im_cvc_discrete.py with sensorless
 current-vector control of a 2.2-kW induction machine (IM) and the direct
-discrete-time current controller (discrete=True), exports it to a PLECS model
+discrete-time current controller, exports it to a PLECS model
 (im_2kw_cvc_discrete.plecs), and, if PLECS Standalone is running with the RPC
 interface enabled, simulates both and compares the results. The drive is in the
 torque-control mode (without the speed controller) at the constant external rotor
@@ -45,6 +45,7 @@ TAU_M_REF = StepSignal(
     time=[0.3, 0.32, 0.34], after=[0.3 * nom.tau, 0.5 * nom.tau, -0.3 * nom.tau]
 )
 W_M_EXT = 0.5 * base.w_M  # (rad/s)
+T_S = 200e-6  # Sampling period (s)
 
 
 # %%
@@ -64,15 +65,15 @@ def build_system() -> tuple[model.Drive, control.VectorControlSystem]:
             u_dc=540, modulator=model.CarrierComparison(N=2**24)
         ),
     )
-    cfg = control.CurrentVectorControllerCfg(
-        psi_s_nom=base.psi,
-        i_s_max=2 * base.i,
-        alpha_c=2 * pi * 700,
-        T_s=200e-6,
-        discrete=True,
+    reference_gen = control.CurrentReferenceGenerator(
+        par, psi_s_nom=base.psi, i_s_max=2 * base.i
     )
-    vector_ctrl = control.CurrentVectorController(par, cfg)
-    vector_ctrl.observer.w_M = W_M_EXT  # Initial speed estimate
+    current_ctrl = control.DiscreteCurrentController(par, alpha_c=2 * pi * 700, T_s=T_S)
+    observer = control.SpeedFluxObserver(par, T_s=T_S)
+    observer.w_M = W_M_EXT  # Initial speed estimate
+    vector_ctrl = control.CurrentVectorController(
+        par, reference_gen, current_ctrl, observer, T_s=T_S
+    )
     ctrl = control.VectorControlSystem(vector_ctrl)
     return mdl, ctrl
 

@@ -16,7 +16,7 @@ With --blocked, the gates of the converter are blocked before the start and duri
 the operation, as in the example (ipmsm_2kw_cvc_blocked.plecs): while the gates are
 blocked, the control system runs in standby, and when they are released at 0.8 s,
 it catches the rotating machine with a flying start. With --discrete, the current
-controller is the direct discrete-time one (discrete=True,
+controller is the direct discrete-time one (DiscreteCurrentController,
 ipmsm_2kw_cvc_discrete.plecs).
 
 """
@@ -68,9 +68,14 @@ def build_system(
             u_dc=540, modulator=model.CarrierComparison(N=2**24)
         ),
     )
-    cfg = control.CurrentVectorControllerCfg(i_s_max=1.5 * base.i, discrete=discrete)
+    reference_gen = control.ReferenceGenerator(par, i_s_max=1.5 * base.i)
+    current_ctrl = (
+        control.DiscreteCurrentController(par)
+        if discrete
+        else control.CurrentController(par)
+    )
     ctrl = control.VectorControlSystem(
-        control.CurrentVectorController(par, cfg),
+        control.CurrentVectorController(par, reference_gen, current_ctrl),
         control.SpeedController(J=0.015, alpha_s=2 * pi * 4),
     )
     return mdl, ctrl

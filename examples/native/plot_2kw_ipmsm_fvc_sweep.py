@@ -21,9 +21,6 @@ from motulator.drive import model, utils
 
 from motulator_export import native
 
-# %%
-# Compute base values based on the nominal values.
-
 nom = utils.NominalValues(U=370, I=4.3, f=75, P=2.2e3, tau=14)
 base = utils.BaseValues.from_nominal(nom, n_p=3)
 
@@ -47,8 +44,8 @@ def build_system(k_R: float) -> tuple[model.Drive, control.VectorControlSystem]:
     est_par = model.SynchronousMachinePars(
         n_p=3, R_s=k_R * 3.6, L_d=0.036, L_q=0.051, psi_f=0.545
     )
-    cfg = control.FluxVectorControllerCfg(i_s_max=1.5 * base.i, sensorless=True)
-    vector_ctrl = control.FluxVectorController(est_par, cfg)
+    reference_gen = control.ReferenceGenerator(est_par, i_s_max=1.5 * base.i)
+    vector_ctrl = control.FluxVectorController(est_par, reference_gen)
     speed_ctrl = control.SpeedController(J=0.015, alpha_s=2 * pi * 4)
     ctrl = control.VectorControlSystem(vector_ctrl, speed_ctrl)
     ctrl.set_speed_ref(lambda t: (t > 0.1) * 0.1 * base.w_M)

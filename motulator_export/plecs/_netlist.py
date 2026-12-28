@@ -92,14 +92,14 @@ class MCode:
     `simulink._mfunction`).
 
     The code refers to the parameters of the block as the fields of the struct `p`,
-    named by the parameters (the last part of an expression, e.g., T_s for cfg.T_s),
-    an empty parameter ([], None in motulator) being NaN. The inputs and outputs are
-    the variables named by the ports, converted by `inputs` and `outputs` from and
-    to the signals: `COMPLEX` or a signal vector (as a struct). The start code
-    initializes the state `self` from the parameters (once), the output code
-    computes the outputs, and the update code updates the state, as the code
-    sections of the C-Script. The checks are pairs of an error condition and its
-    message (in terms of p), evaluated in the mask initialization.
+    named by the parameters (the last part of an expression, e.g., alpha_c for
+    current_ctrl.alpha_c), an empty parameter ([], None in motulator) being NaN. The
+    inputs and outputs are the variables named by the ports, converted by `inputs`
+    and `outputs` from and to the signals: `COMPLEX` or a signal vector (as a
+    struct). The start code initializes the state `self` from the parameters (once),
+    the output code computes the outputs, and the update code updates the state, as
+    the code sections of the C-Script. The checks are pairs of an error condition
+    and its message (in terms of p), evaluated in the mask initialization.
     """
 
     output: str

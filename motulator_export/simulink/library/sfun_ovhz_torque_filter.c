@@ -105,11 +105,11 @@ static void mdlInitializeSampleTimes(SimStruct *S)
 static void mdlStart(SimStruct *S)
 {
     if (PDIM(0) != 1) {
-        SetErrorMessage("cfg.alpha_f must be a scalar.");
+        SetErrorMessage("alpha_f must be a scalar.");
         return;
     }
     if (PDIM(1) != 1) {
-        SetErrorMessage("cfg.T_s must be a scalar.");
+        SetErrorMessage("T_s must be a scalar.");
         return;
     }
     /* Low-pass-filtered torque estimate */

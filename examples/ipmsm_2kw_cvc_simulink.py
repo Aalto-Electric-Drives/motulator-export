@@ -12,7 +12,7 @@ Function blocks instead of S-functions (simulink/build_ipmsm_2kw_cvc_matlab.m).
 
 Run from the repository root:
 
-    python examples/ipmsm_2kw_cvc_simulink.py [--discrete]
+    python examples/ipmsm_2kw_cvc_simulink.py [--discrete] [--matlab]
 
 Without the MATLAB Engine API, run the generated build script in MATLAB.
 

@@ -7,7 +7,7 @@ blocks (`code` "matlab" of the Simulink export). Each control system is built al
 in a Simulink model (`build_harness.m`) and run with the inputs of the closed-loop
 simulations of `test_control.py` (also with the gates blocked), and with a sequence
 of constant inputs with the gates blocked and enabled and the DC-bus voltage zero (as
-in `test_simulink.check_dc_bus_limit`). The outputs, i.e., the duty ratios and the
+in `sfunctions.check_dc_bus_limit`). The outputs, i.e., the duty ratios and the
 monitored signals, should agree with those of the S-functions of the blocks
 (`tests/netlist.py`), which agree with motulator, to the rounding errors (amplified
 by the replay in the vector control of the drives, see `test_matlab_function`).
@@ -18,7 +18,7 @@ signals compared with the native simulation (`test_example`), so that this modul
 tests the whole Simulink export before a release. It takes several minutes, mostly
 for the build of the library with S-functions and the compilation of the models.
 
-Needs MATLAB with the MATLAB Engine API for Python (skipped otherwise) and gcc; the
+Needs MATLAB with the MATLAB Engine API for Python (skipped otherwise) and gcc. The
 S-functions in MATLAB need a C compiler for mex (skipped otherwise). Run from the
 repository root:
 
@@ -35,7 +35,6 @@ from typing import Any, cast
 
 import numpy as np
 import pytest
-from motulator.common.model import SolverCfg
 from motulator.drive import model
 from motulator.grid import model as grid_model
 
@@ -52,7 +51,7 @@ from motulator_export.plecs import (
     _sm_vhz_control,
 )
 from motulator_export.plecs._common import MONITOR, ControlBlock
-from motulator_export.plecs._control import T_S_EXPR
+from motulator_export.plecs._control import init_script
 from motulator_export.plecs._library import CONTROL_BLOCKS
 from motulator_export.plecs._netlist import SIMULINK, layout, leaves, problems
 from motulator_export.simulink._common import SIMULINK_SOURCES
@@ -111,7 +110,7 @@ from tests.systems import (
     torque_system,
     vhz_system,
 )
-from tests.test_control import IM_FVC_CASES, SYSTEMS, Compiled, init_script
+from tests.test_control import IM_FVC_CASES, SYSTEMS, Compiled
 
 TESTS = Path(__file__).parent
 # Tolerance of the outputs relative to their magnitudes (at least 1)
@@ -126,9 +125,7 @@ KEY_RTOL = {"imfvc": 1e-6, "imfvc_torque": 1e-6}
 FUNCTION = "MATLAB Function"
 # The variables of the model initializations of the harnesses are cleared first, so
 # that the fields of a previous initialization (e.g., a flux map) are not left
-CLEAR = (
-    "clear par cfg vector_ctrl vhz_ctrl inner_ctrl speed_ctrl slew_rate pwm ctrl_par\n"
-)
+CLEAR = "clear vector_ctrl vhz_ctrl inner_ctrl speed_ctrl slew_rate pwm ctrl_par\n"
 
 
 def harness_init(block: ControlBlock, init: str) -> str:
@@ -148,7 +145,7 @@ Run = Callable[[Netlist], list[list[float]]]
 # Tests without MATLAB
 def test_wrapper_layouts() -> None:
     """The subsystems of the blocks with delayed inputs should have clean layouts."""
-    for block, _ in SYSTEMS.values():
+    for block in SYSTEMS.values():
         for _, b in leaves(block.netlist()):
             f = block_mfunction(b)
             if f.delayed:
@@ -161,7 +158,7 @@ def test_functions() -> None:
     fields of their parameters, and the sample times among the parameters.
     """
     names: dict[str, str] = {}
-    for block, _ in SYSTEMS.values():
+    for block in SYSTEMS.values():
         for _, b in leaves(block.netlist()):
             f = block_mfunction(b)
             assert names.setdefault(f.name, f.source) == f.source
@@ -201,7 +198,7 @@ def test_reference_generator_check() -> None:
     """
     The check of the mask of the MATLAB Function block ReferenceGenerator should give
     the error of motulator for psi_s_min with constant inductances (psi_s_min NaN
-    being psi_f); with a flux map (psi_f NaN), the start code checks it.
+    being psi_f). With a flux map (psi_f NaN), the start code checks it.
     """
     block = _sm_control.FVC_BLOCK
     gen = dict(leaves(block.netlist()))["FluxVectorController/ReferenceGenerator"]
@@ -226,17 +223,17 @@ def test_port_used() -> None:
     model, since the others would not be tested.
     """
     sources = [gradnet_machine_mfunction(), reference_luts_mfunction()]
-    for block, _ in SYSTEMS.values():
+    for block in SYSTEMS.values():
         sources += [block_mfunction(b) for _, b in leaves(block.netlist())]
     used = {name for f in sources for name in functions(f.source)}
     assert sorted(set(library()) - used) == []
 
 
 # %%
-# Cases: the key of the control system, its parameter values and flux map, the
-# closed-loop simulation giving the inputs, and the constant inputs of the sequence
-# with the input enable
-Case = tuple[str, dict[str, Any], Any, Run, list[float]]
+# Cases: the key of the control system, its parameter values, the closed-loop
+# simulation giving the inputs, and the constant inputs of the sequence with the input
+# enable
+Case = tuple[str, dict[str, Any], Run, list[float]]
 
 
 def drive_run(
@@ -271,12 +268,12 @@ def torque_case(key: str) -> Case:
     build, signals = torque_system(method, True)
     ctrl = build()[1]
     if method in SM_KEYS:
-        values, constant = _sm.export_values(ctrl)[0], SM_INPUTS
+        values, constant = _sm.export_values(ctrl), SM_INPUTS
     else:
         values = _im.export_values(ctrl)
         constant = IM_FVC_CONSTANT if method == "imfvc" else IM_INPUTS
-    run = drive_run(build, signals, SYSTEMS[key][0], 0.3)
-    return key, values, None, run, constant
+    run = drive_run(build, signals, SYSTEMS[key], 0.3)
+    return key, values, run, constant
 
 
 def case(name: str) -> Case:  # noqa: PLR0911
@@ -285,12 +282,12 @@ def case(name: str) -> Case:  # noqa: PLR0911
         return torque_case(name)
     if name.startswith("fvc_gradnet"):
         ctrl = gradnet_control_system()
-        values, flux_map = _sm.export_values(ctrl)
+        values = _sm.export_values(ctrl)
 
         def gradnet_run(_: Netlist) -> list[list[float]]:
             return [u for _, u in gradnet_inputs(ctrl, 1600)]
 
-        return "fvc", values, flux_map, gradnet_run, SM_INPUTS
+        return "fvc", values, gradnet_run, SM_INPUTS
     if name.startswith("fvc"):
         sensorless, t_d, blocked, c_q = {
             "fvc_sensorless": (True, 0.0, False, 1.0),
@@ -300,9 +297,9 @@ def case(name: str) -> Case:  # noqa: PLR0911
             "fvc_c_q": (True, 0.0, False, 0.95),
         }[name]
         build, signals = sm_system(sensorless, t_d, blocked, c_q=c_q)
-        values, _ = _sm.export_values(build()[1])
+        values = _sm.export_values(build()[1])
         run = drive_run(build, signals, _sm_control.FVC_BLOCK, 0.3)
-        return "fvc", values, None, run, SM_INPUTS
+        return "fvc", values, run, SM_INPUTS
     if name.startswith("cvc"):
         # With the dead time, the duty-ratio error of a clamped leg (d = 1) differs
         # from its limit as d approaches 1 by t_d/(4*T_half)*(1 + s), and similarly at
@@ -322,14 +319,14 @@ def case(name: str) -> Case:  # noqa: PLR0911
         build, signals = im_system(*args)
         values = _im.export_values(build()[1])
         run = drive_run(build, signals, _im_control.CVC_BLOCK, 0.3)
-        return "cvc", values, None, run, IM_INPUTS
+        return "cvc", values, run, IM_INPUTS
     if name.startswith("imfvc"):
         imfvc_args = IM_FVC_CASES[name.removeprefix("imfvc_")]
         build, signals = im_fvc_system(*imfvc_args)
         values = _im.export_values(build()[1])
         rtol = IM_FVC_RTOL if imfvc_args[2] else None  # With the gates blocked
         run = drive_run(build, signals, _im_fvc_control.FVC_BLOCK, 0.3, rtol)
-        return "imfvc", values, None, run, IM_FVC_CONSTANT
+        return "imfvc", values, run, IM_FVC_CONSTANT
     if name.startswith("smcvc"):
         sm_cvc_args = {
             "smcvc_sensorless": (True, 0.0, False, False, 0.0),
@@ -341,30 +338,32 @@ def case(name: str) -> Case:  # noqa: PLR0911
             "smcvc_discrete_blocked": (True, 0.0, True, True, 0.0),
         }[name]
         build, signals = sm_cvc_system(*sm_cvc_args)
-        values, _ = _sm.export_values(build()[1])
+        values = _sm.export_values(build()[1])
         run = drive_run(build, signals, _sm_cvc_control.CVC_BLOCK, 0.3)
-        return "smcvc", values, None, run, SM_INPUTS
+        return "smcvc", values, run, SM_INPUTS
     if name.startswith("smvhz"):
         build, signals = sm_vhz_system(*SM_VHZ_CASES[SM_VHZ_IDS.index(name)])
-        values, _ = _sm.export_vhz_values(build()[1])
+        values = _sm.export_values(build()[1])
         run = drive_run(build, signals, _sm_vhz_control.VHZ_BLOCK, 1.0, VHZ_RTOL)
-        return "smvhz", values, None, run, VHZ_INPUTS
+        return "smvhz", values, run, VHZ_INPUTS
     if name.startswith("vhz"):
         vhz_args = VHZ_CASES[VHZ_IDS.index(name.removeprefix("vhz_"))]
         build, signals = vhz_system(*vhz_args)
-        values = _im.export_vhz_values(build()[1])
-        key = "olvhz" if vhz_args[0] else "vhz"
-        run = drive_run(build, signals, SYSTEMS[key][0], 1.0, VHZ_RTOL)
-        return key, values, None, run, VHZ_INPUTS
+        values = _im.export_values(build()[1])
+        key, constant = (
+            ("olvhz", VHZ_INPUTS) if vhz_args[0] else ("vhz", IM_VHZ_CONSTANT)
+        )
+        run = drive_run(build, signals, SYSTEMS[key], 1.0, VHZ_RTOL)
+        return key, values, run, constant
     if name.startswith("gfl"):
         build, signals = gfl_system(name == "gfl_blocked")
         values = _grid.export_values(build()[1])
         run = grid_run(build, signals, _grid_control.GFL_BLOCK, 0.06)
-        return "gfl", values, None, run, GFL_INPUTS
+        return "gfl", values, run, GFL_INPUTS
     build, signals = gfm_system(name.startswith("gfm_sag"), name.endswith("blocked"))
     values = _grid.export_values(build()[1])
     run = grid_run(build, signals, _grid_control.GFM_BLOCK, 0.25)
-    return "gfm", values, None, run, GFM_INPUTS
+    return "gfm", values, run, GFM_INPUTS
 
 
 CASES = [
@@ -403,17 +402,19 @@ CASES = [
 ]
 
 
-# Constant inputs of flux-vector control of induction machines with the zero speed
-# reference: while the flux builds up from zero, the flux reference is at its current
-# limit, where the current limit of the torque reference is the square root of a
-# rounding error (see IM_FVC_RTOL), which the perturbations need not show
+# Constant inputs of flux-vector control and observer-based V/Hz control of induction
+# machines with the zero speed reference: while the flux builds up from zero, the flux
+# reference is at its current limit, where the current limit of the torque reference
+# is the square root of a rounding error (see IM_FVC_RTOL), which the perturbations
+# need not show
 IM_FVC_CONSTANT = [0.0, *IM_INPUTS[1:]]
+IM_VHZ_CONSTANT = [0.0, *VHZ_INPUTS[1:]]
 
 
 def constant_sequence(block: ControlBlock, inputs: list[float]) -> list[list[float]]:
     """
     The constant inputs with the gates blocked and enabled, also with the DC-bus
-    voltage zero (as in `test_simulink.check_dc_bus_limit`).
+    voltage zero (as in `sfunctions.check_dc_bus_limit`).
     """
     k_dc = sum(block.input_widths[1 : block.inputs.index("u_dc")])
     out: list[list[float]] = []
@@ -443,14 +444,13 @@ class Harnesses:
         name = f"harness_{key}"
         if key not in self.models:
             folder = self.tmp.mktemp(key)
-            block, _ = SYSTEMS[key]
+            block = SYSTEMS[key]
             text = harness_init(block, init)
             (folder / f"init_{name}.m").write_text(text, encoding="utf-8")
             self.eng.addpath(str(folder), nargout=0)
             # Without the Engine API, pyright takes the module tests/matlab.py
             widths = matlab.double([float(w) for w in block.input_widths])  # pyright: ignore[reportAttributeAccessIssue]
-            # The sampling period of the open-loop V/Hz controller is its argument
-            T_s = "vhz_ctrl.T_s" if key == "olvhz" else T_S_EXPR
+            T_s = f"{block.mask_params[0].variable}.T_s"  # Of the inner controller
             self.eng.build_harness(
                 name, str(folder), block.name, f"init_{name}", widths, T_s,
                 nargout=0,
@@ -474,7 +474,7 @@ class Harnesses:
 
         name = f"harness_{key}"
         path = self.build(key, init)
-        text = harness_init(SYSTEMS[key][0], init)
+        text = harness_init(SYSTEMS[key], init)
         path.with_name(f"init_{name}.m").write_text(text, encoding="utf-8")
         self.eng.eval(f"clear('init_{name}');", nargout=0)
         # The input of the sampling instant k at (k - 0.5)*T_s (k > 0), so that the
@@ -550,9 +550,9 @@ def test_model_lines(harnesses: Harnesses, name: str) -> None:
     size differs from that of the layout (e.g., a MATLAB Function block resized by
     Simulink) could make a line start from another port.
     """
-    key, values, flux_map, _, _ = case(name)
-    harnesses.build(key, init_script(key, values, flux_map))
-    block, _ = SYSTEMS[key]
+    key, values, _, _ = case(name)
+    harnesses.build(key, init_script([], values, ""))
+    block = SYSTEMS[key]
     rows = netlist_rows(with_signals(block.netlist(), MONITOR), code="matlab")
     expected = {(path, src, dst) for path, src, dst, _ in rows["lines"]}
     assert len(expected) == len(rows["lines"])
@@ -579,10 +579,11 @@ def test_matlab_function(harnesses: Harnesses, compiled: Compiled, name: str) ->
     tolerance is RTOL (or KEY_RTOL) plus 100 times the sensitivity (the rounding
     errors of the MATLAB code grow as the perturbation does).
     """
-    key, values, flux_map, run, constant = case(name)
-    net, _ = compiled(key)
-    block, _ = SYSTEMS[key]
-    init = init_script(key, values, flux_map)
+    key, values, run, constant = case(name)
+    T_s = next(iter(values.values()))["T_s"]  # Of the inner controller
+    net = compiled(key)
+    block = SYSTEMS[key]
+    init = init_script([], values, "")
     params = block_params(net.top, init, block)
     assert net.start(params, start) is None
     closed_loop = run(net)
@@ -593,7 +594,7 @@ def test_matlab_function(harnesses: Harnesses, compiled: Compiled, name: str) ->
         expected = replay(net, params, inputs, n_out)
         signs = rng.choice([-1.0, 1.0], inputs.shape)
         perturbed = replay(net, params, inputs * (1 + 1e-14 * signs), n_out)
-        actual = harnesses.simulate(key, init, inputs, values["T_s"])
+        actual = harnesses.simulate(key, init, inputs, T_s)
         assert actual.shape == expected.shape
         scale = np.maximum(np.max(np.abs(expected), axis=0), 1.0)
         sensitivity = np.abs(perturbed - expected)
@@ -630,14 +631,13 @@ def test_reference_luts(harnesses: Harnesses, tmp_path: Path, gradnet: bool) -> 
         ctrl = gradnet_control_system()
     else:
         ctrl = sm_system(True, 0.0)[0]()[1]
-    values, flux_map = _sm.export_values(ctrl)
+    init = init_script([], _sm.export_values(ctrl), "")
     rg = cast(Any, ctrl.inner_ctrl).reference_gen
     eng = harnesses.eng
     eng.addpath(str(reference_luts_mfunction().write(tmp_path).parent), nargout=0)
-    # The struct par of a previous initialization (e.g., with a flux map) is cleared
-    eng.eval("clear par cfg", nargout=0)
-    eng.eval(init_script("fvc", values, flux_map), nargout=0)
-    luts = np.asarray(eng.eval("sm_reference_luts(par, cfg.i_s_max)"))
+    eng.eval(CLEAR + init, nargout=0)
+    args = "vector_ctrl.par, vector_ctrl.reference_gen.i_s_max"
+    luts = np.asarray(eng.eval(f"sm_reference_luts({args})"))
     check_reference_luts(luts, rg, RTOL if gradnet else 1e-12)
 
 
@@ -730,8 +730,11 @@ def test_sensored_control_needs_sensor(harnesses: Harnesses) -> None:
     eng.eval(
         f"par = {m}.SynchronousMachinePars(n_p=3, R_s=3.6, L_d=0.036, L_q=0.051, "
         "psi_f=0.545);\n"
-        f"cfg = {c}.FluxVectorControllerCfg(i_s_max=6.5, sensorless=false);\n"
-        f"ctrl = {c}.VectorControlSystem({c}.FluxVectorController(par, cfg), "
+        f"reference_gen = {c}.ReferenceGenerator(par, i_s_max=6.5);\n"
+        f"observer = {c}.SpeedFluxObserver(par, sensorless=false);\n"
+        f"vector_ctrl = {c}.FluxVectorController(par, reference_gen, "
+        "observer=observer);\n"
+        f"ctrl = {c}.VectorControlSystem(vector_ctrl, "
         f"{c}.SpeedController(J=0.015, alpha_s=25));\n"
         "ctrl.set_speed_ref(50);\n"
         f"parts = {{{m}.SynchronousMachine(par), {m}.MechanicalSystem(J=0.015), "
@@ -771,7 +774,7 @@ def test_induction_machine_pars(harnesses: Harnesses) -> None:
         f"inv_params = {m}.InductionMachine(inv_par).params();",
         nargout=0,
     )
-    expected = _im.plant_pars(model.InductionMachine(par)) | {"G_c": 0.0}
+    expected = _im.plant_pars(model.InductionMachine(par))
     for name, value in expected.items():
         assert eng.eval(f"gamma_params.par.{name}") == pytest.approx(value, rel=1e-15)
         assert eng.eval(f"inv_params.par.{name}") == getattr(inv, name)
@@ -791,31 +794,6 @@ def test_library(harnesses: Harnesses) -> None:
         expected = {(path, src, dst) for path, src, dst, _ in rows["lines"]}
         lines = eng.model_lines(f"{lib}/{block.name}")
         assert {tuple(row.split("|")) for row in lines} == expected, block.name
-
-
-def test_vector_ctrl_without_observer(
-    harnesses: Harnesses, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """
-    A model whose struct vector_ctrl has no initial state of the observer (e.g., a
-    model built before it was exported) should be updated with the library, the
-    mask of the control system giving the zero initial speed estimate.
-    """
-    eng = harnesses.eng
-    require_compiler(eng, "c")
-    monkeypatch.syspath_prepend(str(EXAMPLES))  # The scripts import their helpers
-    mdl, ctrl, t_stop = example_system("ipmsm_2kw_fvc")
-    path = tmp_path / "legacy_observer.slx"
-    script = simulink.write_model(path, mdl, ctrl, t_stop)
-    eng.run(str(script), nargout=0)
-    eng.eval(
-        "ws = get_param('legacy_observer', 'ModelWorkspace');\n"
-        "ws.assignin('vector_ctrl', rmfield(ws.getVariable('vector_ctrl'), "
-        "'observer'));",
-        nargout=0,
-    )
-    eng.set_param("legacy_observer", "SimulationCommand", "update", nargout=0)
-    eng.close_system("legacy_observer", 0.0, nargout=0)
 
 
 @pytest.mark.parametrize("code", CODES)
@@ -845,8 +823,7 @@ def test_example(
     path = tmp_path / f"{name}_{code}.slx"
     script = simulink.write_model(path, mdl, ctrl, t_stop, code=code)
     # Simulated after the script is written, since the simulation changes the states
-    cfg = SolverCfg(rtol=1e-9, atol=1e-9)
-    res = native.Simulation(mdl, ctrl, cfg=cfg).simulate(t_stop)
+    res = native.Simulation(mdl, ctrl, rtol=1e-9, atol=1e-9).simulate(t_stop)
     t = res.mdl.t[res.mdl.t <= t_stop]
     signals, _ = simulink.simulate(script, t, mdl, ctrl, eng=harnesses.eng)
     if isinstance(mdl, model.Drive):

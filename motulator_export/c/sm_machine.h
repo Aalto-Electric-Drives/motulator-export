@@ -1,9 +1,8 @@
 /*
- * Continuous-time model of a synchronous machine drive, ported from motulator.
+ * Continuous-time model of a synchronous machine, ported from motulator.
  *
  * Python counterparts:
  *   motulator/drive/model/_machine.py      SynchronousMachine
- *   motulator/drive/model/_mechanics.py    MechanicalSystem
  *   motulator/drive/utils/_parameters.py   SpatialSaturatedSynchronousMachinePars
  *
  * The machine is modeled in rotor coordinates, and the stator flux linkage is the
@@ -43,12 +42,5 @@ static void machine_magnetic_map(const SpatialSaturatedSynchronousMachinePars *p
 static double complex machine_flux_rhs(const SpatialSaturatedSynchronousMachinePars *par,
                                        double complex u_s_ab, double complex psi_s_dq,
                                        double theta_M, double w_M);
-
-/* State derivatives of the machine and the mechanical system (MechanicalSystem
- * without friction) */
-static void machine_rhs(const SpatialSaturatedSynchronousMachinePars *par, double J,
-                        double complex u_s_ab, double tau_L, double complex psi_s_dq,
-                        double theta_M, double w_M, double complex *d_psi_s_dq,
-                        double *d_theta_M, double *d_w_M);
 
 #endif

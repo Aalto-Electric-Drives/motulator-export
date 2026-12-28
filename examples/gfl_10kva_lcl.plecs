@@ -5,11 +5,11 @@ Plecs {
   StartTime     "0.0"
   TimeSpan      "0.08"
   Solver        "dopri"
-  MaxStep       "cfg.T_s"
+  MaxStep       "inner_ctrl.T_s"
   InitStep      "-1"
   RelTol        "1e-6"
   AbsTol        "-1"
-  InitializationCommands "% Generated from motulator. The blocks of the control system have masks of the\n% arguments of their classes, which refer to the structs below, as in the\n% motulator API.\n\n%% System model\nconverter.u_dc = 650;\nac_filter.L_fc = 0.003700874424440534;\nac_filter.L_fg = 0.003700874424440534;\nac_filter.C_f = 8.593839157387184e-06;\nac_filter.u_f0_abc = [326.5986323710904 -163.2993161855452 -163.2993161855452];\nac_source.e_g = 326.5986323710904;\nac_source.w_g = 2*pi*50;\n\n%% Control system ([] = None, the default)\n% Grid-following control (CurrentVectorControllerCfg)\ncfg.i_max = 30.75914498161482;\ncfg.L = 0.003700874424440534;\ncfg.alpha_c = 2*pi*400;\ncfg.alpha_i = [];\ncfg.u_nom = 326.5986323710904;\ncfg.w_nom = 2*pi*50;\ncfg.alpha_pll = 2*pi*20;\ncfg.T_s = 0.0001;\n% Inner controller (CurrentVectorController)\ninner_ctrl.cfg = cfg;\n% PWM: the duty-ratio error model d_err = InverterNonlinearity(t_d, u_th,\n% sign) with sign = tanh(i/i_0) (np.sign if i_0 = 0, no error model if\n% t_d = u_th = 0), its compensation, the minimum duty ratio of a switching\n% leg, the single update (1) or the double update (0) of the duty ratios,\n% and the overmodulation ('MPE' or 'MME')\npwm.t_d = 0;\npwm.u_th = 0;\npwm.i_0 = 0;\npwm.feedforward = 1;\npwm.d_min = 0;\npwm.single_update = 0;\npwm.overmodulation = 'MPE';\n"
+  InitializationCommands "% Generated from motulator. The blocks of the control system have masks of the\n% arguments of their classes, which refer to the structs below, as in the\n% motulator API.\n\n%% System model\nconverter.u_dc = 650;\nac_filter.L_fc = 0.003700874424440534;\nac_filter.L_fg = 0.003700874424440534;\nac_filter.C_f = 8.593839157387184e-06;\nac_filter.u_f0_abc = [326.5986323710904 -163.2993161855452 -163.2993161855452];\nac_source.e_g = 326.5986323710904;\nac_source.w_g = 2*pi*50;\n\n%% Control system ([] = None, the default)\n% Reference generator\ninner_ctrl.reference_gen.i_max = 30.75914498161482;\n% Current controller\ninner_ctrl.current_ctrl.L = 0.003700874424440534;\ninner_ctrl.current_ctrl.alpha_c = 2*pi*400;\ninner_ctrl.current_ctrl.alpha_i = 2*pi*400;\n% Observer\ninner_ctrl.observer.u_nom = 326.5986323710904;\ninner_ctrl.observer.w_nom = 2*pi*50;\ninner_ctrl.observer.alpha_pll = 2*pi*20;\n% Inner controller\ninner_ctrl.T_s = 0.0001;\n% PWM: the duty-ratio error model d_err = InverterNonlinearity(t_d, u_th,\n% sign) with sign = tanh(i/i_0) (np.sign if i_0 = 0, no error model if\n% t_d = u_th = 0), its compensation, the minimum duty ratio of a switching\n% leg, the single update (1) or the double update (0) of the duty ratios,\n% and the overmodulation ('MPE' or 'MME')\npwm.t_d = 0;\npwm.u_th = 0;\npwm.i_0 = 0;\npwm.feedforward = 1;\npwm.d_min = 0;\npwm.single_update = 0;\npwm.overmodulation = 'MPE';\n"
   Schematic {
     Location      [0, 0; 1320, 440]
     ZoomFactor    1
@@ -177,14 +177,14 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "Grid-following control (motulator)"
-      MaskDescription "Current-vector grid-following control with a PLL in the power-control mode (GridConverterControlSystem with CurrentVectorController). Each class of motulator is a block with a mask of its arguments, nested as in motulator: the arguments of GridConverterControlSystem are structs of the arguments of its parts, from which the blocks inside get their parameters as in the constructors of motulator. The sampling period is cfg.T_s of the inner controller. The input enable is the gate enable (ControlSystem.set_enable): while it is zero, the control system runs in standby for the blocked gates, computing its standby output without measuring the converter voltage, as in motulator."
-      MaskInit      "T_s = inner_ctrl.cfg.T_s;\n"
+      MaskDescription "Current-vector grid-following control with a PLL in the power-control mode (GridConverterControlSystem with CurrentVectorController). Each class of motulator is a block with a mask of its arguments, nested as in motulator: the arguments of GridConverterControlSystem are structs of the arguments of its parts, from which the blocks inside get their parameters. The input enable is the gate enable (ControlSystem.set_enable): while it is zero, the gates are blocked, and the control system runs in standby, as in motulator."
+      MaskInit      "T_s = inner_ctrl.T_s;\n"
       MaskIconFrame on
       MaskIconOpaque off
       MaskIconRotates on
       Parameter {
         Variable      "inner_ctrl"
-        Prompt        "inner_ctrl: Inner controller (CurrentVectorController) as a struct: cfg"
+        Prompt        "inner_ctrl: Inner controller (CurrentVectorController) as a struct"
         Type          FreeText
         Value         "inner_ctrl"
         Show          off
@@ -497,7 +497,7 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "PWM (motulator)"
-      MaskDescription "Space-vector PWM with the minimum-phase-error (MPE) or the minimum-magnitude-error (MME) overmodulation (PWM), with the duty-ratio error model d_err = InverterNonlinearity(t_d, u_th, sign) and its compensation, the minimum pulses, and the single update. The blocks inside are its methods compute_output and get_realized_voltage. While the gates are blocked (the input enable is zero), the realized voltage is the measured PCC voltage, as in get_feedback of the control system."
+      MaskDescription "Space-vector PWM with the minimum-phase-error (MPE) or the minimum-magnitude-error (MME) overmodulation (PWM), with the duty-ratio error model d_err = InverterNonlinearity(t_d, u_th, sign) and its compensation, the minimum pulses, and the single update. The blocks inside are its methods compute_output and get_realized_voltages. While the gates are blocked (the input enable is zero), the realized voltage is the measured PCC voltage, as in get_feedback of the control system."
       MaskInit      "% MME overmodulation, or MPE\nmme = strcmp(overmodulation, 'MME');\n"
       MaskIconFrame on
       MaskIconOpaque off
@@ -860,7 +860,7 @@ Plecs {
     }
     Component {
       Type          CScript
-      Name          "get_realized_voltage"
+      Name          "get_realized_voltages"
       Show          on
       Position      [430, 55]
       Direction     up
@@ -970,7 +970,7 @@ Plecs {
     }
     Component {
       Type          From
-      Name          "From get_realized_voltage.enable"
+      Name          "From get_realized_voltages.enable"
       Show          off
       Position      [341, 45]
       Direction     right
@@ -1008,9 +1008,9 @@ Plecs {
     }
     Connection {
       Type          Signal
-      SrcComponent  "From get_realized_voltage.enable"
+      SrcComponent  "From get_realized_voltages.enable"
       SrcTerminal   1
-      DstComponent  "get_realized_voltage"
+      DstComponent  "get_realized_voltages"
       DstTerminal   1
     }
     Connection {
@@ -1024,7 +1024,7 @@ Plecs {
         DstTerminal   1
       }
       Branch {
-        DstComponent  "get_realized_voltage"
+        DstComponent  "get_realized_voltages"
         DstTerminal   2
       }
     }
@@ -1056,20 +1056,20 @@ Plecs {
       }
       Branch {
         Points        [300, 65]
-        DstComponent  "get_realized_voltage"
+        DstComponent  "get_realized_voltages"
         DstTerminal   3
       }
     }
     Connection {
       Type          Signal
-      SrcComponent  "get_realized_voltage"
+      SrcComponent  "get_realized_voltages"
       SrcTerminal   4
       DstComponent  "u_c_ab"
       DstTerminal   1
     }
     Connection {
       Type          Signal
-      SrcComponent  "get_realized_voltage"
+      SrcComponent  "get_realized_voltages"
       SrcTerminal   5
       Points        [510, 60; 510, 90]
       DstComponent  "u_c_zoh_ab"
@@ -1097,15 +1097,42 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "CurrentVectorController (motulator)"
-      MaskDescription "Grid-following current-vector controller (CurrentVectorController) in the power-control mode. The configuration cfg is a struct with the fields of CurrentVectorControllerCfg ([] = None, i.e., the default), passed to the blocks inside it, as CurrentVectorController. The blocks compute_output and power_reference are its compute_output before and after the current limiter: the power references ref.p_g and ref.q_g correspond to the limited current reference."
+      MaskDescription "Grid-following current-vector controller (CurrentVectorController) in the power-control mode. Its parts are structs of their arguments, passed to the blocks inside it. While the gates are blocked (the input enable is zero), the power references are zero (compute_standby_output)."
       MaskIconFrame on
       MaskIconOpaque off
       MaskIconRotates on
       Parameter {
-        Variable      "cfg"
-        Prompt        "cfg: Configuration (CurrentVectorControllerCfg) as a struct"
+        Variable      "reference_gen"
+        Prompt        "reference_gen: Reference generator (CurrentReferenceGenerator) as a struct"
         Type          FreeText
-        Value         "inner_ctrl.cfg"
+        Value         "inner_ctrl.reference_gen"
+        Show          off
+        Tunable       on
+        TabName       ""
+      }
+      Parameter {
+        Variable      "current_ctrl"
+        Prompt        "current_ctrl: Current controller (CurrentController) as a struct"
+        Type          FreeText
+        Value         "inner_ctrl.current_ctrl"
+        Show          off
+        Tunable       on
+        TabName       ""
+      }
+      Parameter {
+        Variable      "observer"
+        Prompt        "observer: Phase-locked loop (PLL) as a struct"
+        Type          FreeText
+        Value         "inner_ctrl.observer"
+        Show          off
+        Tunable       on
+        TabName       ""
+      }
+      Parameter {
+        Variable      "T_s"
+        Prompt        "T_s: Sampling period (s)"
+        Type          FreeText
+        Value         "T_s"
         Show          off
         Tunable       on
         TabName       ""
@@ -1146,7 +1173,7 @@ Plecs {
         Direction     right
       }
       Schematic {
-        Location      [0, 0; 1315, 315]
+        Location      [0, 0; 885, 315]
         ZoomFactor    1
         SliderPosition [0, 0]
         ShowBrowser   off
@@ -1174,7 +1201,7 @@ Plecs {
       Type          Input
       Name          "p_g_ref"
       Show          on
-      Position      [40, 35]
+      Position      [40, 75]
       Direction     right
       Flipped       off
       LabelPosition south
@@ -1193,7 +1220,7 @@ Plecs {
       Type          Input
       Name          "q_g_ref"
       Show          on
-      Position      [40, 80]
+      Position      [40, 115]
       Direction     right
       Flipped       off
       LabelPosition south
@@ -1250,7 +1277,7 @@ Plecs {
       Type          Output
       Name          "fbk"
       Show          on
-      Position      [1265, 195]
+      Position      [835, 195]
       Direction     right
       Flipped       off
       LabelPosition south
@@ -1269,7 +1296,7 @@ Plecs {
       Type          Output
       Name          "ref"
       Show          on
-      Position      [1265, 120]
+      Position      [835, 80]
       Direction     right
       Flipped       off
       LabelPosition south
@@ -1288,7 +1315,7 @@ Plecs {
       Type          Subsystem
       Name          "PLL"
       Show          on
-      Position      [210, 195]
+      Position      [275, 195]
       Direction     up
       Flipped       off
       LabelPosition south
@@ -1305,7 +1332,7 @@ Plecs {
         Variable      "u_nom"
         Prompt        "u_nom: Nominal grid voltage (V), line-to-neutral peak value"
         Type          FreeText
-        Value         "cfg.u_nom"
+        Value         "observer.u_nom"
         Show          off
         Tunable       on
         TabName       ""
@@ -1314,7 +1341,7 @@ Plecs {
         Variable      "w_nom"
         Prompt        "w_nom: Nominal grid angular frequency (rad/s)"
         Type          FreeText
-        Value         "cfg.w_nom"
+        Value         "observer.w_nom"
         Show          off
         Tunable       on
         TabName       ""
@@ -1323,7 +1350,7 @@ Plecs {
         Variable      "alpha_pll"
         Prompt        "alpha_pll: PLL bandwidth (rad/s)"
         Type          FreeText
-        Value         "cfg.alpha_pll"
+        Value         "observer.alpha_pll"
         Show          off
         Tunable       on
         TabName       ""
@@ -1332,7 +1359,7 @@ Plecs {
         Variable      "T_s"
         Prompt        "T_s: Sampling period (s)"
         Type          FreeText
-        Value         "cfg.T_s"
+        Value         "T_s"
         Show          off
         Tunable       on
         TabName       ""
@@ -1554,7 +1581,7 @@ Plecs {
       Type          SignalSelector
       Name          "fbk.u_g"
       Show          on
-      Position      [320, 125]
+      Position      [385, 125]
       Direction     right
       Flipped       off
       LabelPosition south
@@ -1571,9 +1598,9 @@ Plecs {
     }
     Component {
       Type          CScript
-      Name          "compute_output"
+      Name          "compute_standby_output"
       Show          on
-      Position      [450, 115]
+      Position      [275, 75]
       Direction     up
       Flipped       off
       LabelPosition south
@@ -1590,7 +1617,7 @@ Plecs {
       }
       Parameter {
         Variable      "NumOutputs"
-        Value         "[2]"
+        Value         "[1 1]"
         Show          off
       }
       Parameter {
@@ -1615,12 +1642,12 @@ Plecs {
       }
       Parameter {
         Variable      "Ts"
-        Value         "cfg.T_s"
+        Value         "-1"
         Show          off
       }
       Parameter {
         Variable      "Parameters"
-        Value         "cfg.T_s"
+        Value         ""
         Show          off
       }
       Parameter {
@@ -1650,7 +1677,7 @@ Plecs {
       }
       Parameter {
         Variable      "OutputFcn"
-        Value         "/* Current reference from the power references and the PCC voltage */\ndouble complex i_c_ref =\n    gfl_current_reference(InputSignal(0, 0), InputSignal(1, 0), InputSignal(2, 0));\nOutputSignal(0, 0) = creal(i_c_ref);\nOutputSignal(0, 1) = cimag(i_c_ref);\n"
+        Value         "/* References, or while the gates are blocked, of compute_standby_output */\nif (InputSignal(0, 0) > 0.0) {\n    OutputSignal(0, 0) = InputSignal(1, 0);\n    OutputSignal(1, 0) = InputSignal(2, 0);\n} else {\n    OutputSignal(0, 0) = 0.0;\n    OutputSignal(1, 0) = 0.0;\n}\n"
         Show          off
       }
       Parameter {
@@ -1681,18 +1708,18 @@ Plecs {
     }
     Component {
       Type          Subsystem
-      Name          "CurrentLimiter"
+      Name          "CurrentReferenceGenerator"
       Show          on
-      Position      [580, 115]
+      Position      [495, 80]
       Direction     up
       Flipped       off
       LabelPosition south
-      Frame         [-50, -15; 50, 15]
+      Frame         [-50, -25; 50, 25]
       SampleTime    "-1"
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
-      MaskType      "CurrentLimiter (motulator)"
-      MaskDescription "Current limiter (CurrentLimiter): the magnitude of the current reference is limited to i_max."
+      MaskType      "CurrentReferenceGenerator (motulator)"
+      MaskDescription "Current reference generator (CurrentReferenceGenerator): the current reference i_c from the power references and the PCC voltage u_g, limited to i_max, and the power references p_g and q_g corresponding to it."
       MaskIconFrame on
       MaskIconOpaque off
       MaskIconRotates on
@@ -1700,10 +1727,15 @@ Plecs {
         Variable      "i_max"
         Prompt        "i_max: Maximum current (A), peak value"
         Type          FreeText
-        Value         "cfg.i_max"
+        Value         "reference_gen.i_max"
         Show          off
         Tunable       on
         TabName       ""
+      }
+      Terminal {
+        Type          Input
+        Position      [-50, -10]
+        Direction     left
       }
       Terminal {
         Type          Input
@@ -1711,19 +1743,34 @@ Plecs {
         Direction     left
       }
       Terminal {
+        Type          Input
+        Position      [-50, 10]
+        Direction     left
+      }
+      Terminal {
+        Type          Output
+        Position      [54, -10]
+        Direction     right
+      }
+      Terminal {
         Type          Output
         Position      [54, 0]
         Direction     right
       }
+      Terminal {
+        Type          Output
+        Position      [54, 10]
+        Direction     right
+      }
       Schematic {
-        Location      [0, 0; 250, 100]
+        Location      [0, 0; 330, 170]
         ZoomFactor    1
         SliderPosition [0, 0]
         ShowBrowser   off
         BrowserWidth  100
     Component {
       Type          Input
-      Name          "i"
+      Name          "p_g_ref"
       Show          on
       Position      [40, 35]
       Direction     right
@@ -1741,10 +1788,10 @@ Plecs {
       }
     }
     Component {
-      Type          Output
-      Name          "i_lim"
+      Type          Input
+      Name          "q_g_ref"
       Show          on
-      Position      [200, 45]
+      Position      [40, 75]
       Direction     right
       Flipped       off
       LabelPosition south
@@ -1760,14 +1807,90 @@ Plecs {
       }
     }
     Component {
+      Type          Input
+      Name          "u_g"
+      Show          on
+      Position      [40, 115]
+      Direction     right
+      Flipped       off
+      LabelPosition south
+      Parameter {
+        Variable      "Index"
+        Value         "3"
+        Show          off
+      }
+      Parameter {
+        Variable      "Width"
+        Value         "-1"
+        Show          off
+      }
+    }
+    Component {
+      Type          Output
+      Name          "p_g"
+      Show          on
+      Position      [280, 45]
+      Direction     right
+      Flipped       off
+      LabelPosition south
+      Parameter {
+        Variable      "Index"
+        Value         "4"
+        Show          off
+      }
+      Parameter {
+        Variable      "Width"
+        Value         "-1"
+        Show          off
+      }
+    }
+    Component {
+      Type          Output
+      Name          "q_g"
+      Show          on
+      Position      [280, 85]
+      Direction     right
+      Flipped       off
+      LabelPosition south
+      Parameter {
+        Variable      "Index"
+        Value         "5"
+        Show          off
+      }
+      Parameter {
+        Variable      "Width"
+        Value         "-1"
+        Show          off
+      }
+    }
+    Component {
+      Type          Output
+      Name          "i_c"
+      Show          on
+      Position      [280, 125]
+      Direction     right
+      Flipped       off
+      LabelPosition south
+      Parameter {
+        Variable      "Index"
+        Value         "6"
+        Show          off
+      }
+      Parameter {
+        Variable      "Width"
+        Value         "-1"
+        Show          off
+      }
+    }
+    Component {
       Type          CScript
       Name          "C-Script"
       Show          on
-      Position      [125, 45]
+      Position      [165, 55]
       Direction     up
       Flipped       off
       LabelPosition south
-      Frame         [-30, -15; 30, 15]
+      Frame         [-50, -25; 50, 25]
       Parameter {
         Variable      "DialogGeometry"
         Value         ""
@@ -1775,12 +1898,12 @@ Plecs {
       }
       Parameter {
         Variable      "NumInputs"
-        Value         "[2]"
+        Value         "[1 1 1]"
         Show          off
       }
       Parameter {
         Variable      "NumOutputs"
-        Value         "[2]"
+        Value         "[1 1 2]"
         Show          off
       }
       Parameter {
@@ -1800,7 +1923,7 @@ Plecs {
       }
       Parameter {
         Variable      "DirectFeedthrough"
-        Value         "[1]"
+        Value         "[1 1 1]"
         Show          off
       }
       Parameter {
@@ -1840,7 +1963,7 @@ Plecs {
       }
       Parameter {
         Variable      "OutputFcn"
-        Value         "double complex i = current_limiter(i_max, complex_from(InputSignal(0, 0), InputSignal(0, 1)));\nOutputSignal(0, 0) = creal(i);\nOutputSignal(0, 1) = cimag(i);\n"
+        Value         "GFLReferences ref;\ngfl_compute_current_ref(i_max, InputSignal(0, 0), InputSignal(1, 0),\n                        InputSignal(2, 0), &ref);\nOutputSignal(0, 0) = ref.p_g;\nOutputSignal(1, 0) = ref.q_g;\nOutputSignal(2, 0) = creal(ref.i_c);\nOutputSignal(2, 1) = cimag(ref.i_c);\n"
         Show          off
       }
       Parameter {
@@ -1871,7 +1994,7 @@ Plecs {
     }
     Connection {
       Type          Signal
-      SrcComponent  "i"
+      SrcComponent  "p_g_ref"
       SrcTerminal   1
       Points        [70, 35; 70, 45]
       DstComponent  "C-Script"
@@ -1879,238 +2002,50 @@ Plecs {
     }
     Connection {
       Type          Signal
+      SrcComponent  "q_g_ref"
+      SrcTerminal   1
+      Points        [80, 75; 80, 55]
+      DstComponent  "C-Script"
+      DstTerminal   2
+    }
+    Connection {
+      Type          Signal
+      SrcComponent  "u_g"
+      SrcTerminal   1
+      Points        [90, 115; 90, 65]
+      DstComponent  "C-Script"
+      DstTerminal   3
+    }
+    Connection {
+      Type          Signal
       SrcComponent  "C-Script"
-      SrcTerminal   2
-      DstComponent  "i_lim"
+      SrcTerminal   4
+      DstComponent  "p_g"
       DstTerminal   1
     }
-      }
+    Connection {
+      Type          Signal
+      SrcComponent  "C-Script"
+      SrcTerminal   5
+      Points        [245, 55; 245, 85]
+      DstComponent  "q_g"
+      DstTerminal   1
     }
-    Component {
-      Type          CScript
-      Name          "power_reference"
-      Show          on
-      Position      [725, 120]
-      Direction     up
-      Flipped       off
-      LabelPosition south
-      Frame         [-50, -25; 50, 25]
-      Parameter {
-        Variable      "DialogGeometry"
-        Value         ""
-        Show          off
-      }
-      Parameter {
-        Variable      "NumInputs"
-        Value         "[2 1]"
-        Show          off
-      }
-      Parameter {
-        Variable      "NumOutputs"
-        Value         "[1 1 2]"
-        Show          off
-      }
-      Parameter {
-        Variable      "NumContStates"
-        Value         "0"
-        Show          off
-      }
-      Parameter {
-        Variable      "NumDiscStates"
-        Value         "0"
-        Show          off
-      }
-      Parameter {
-        Variable      "NumZCSignals"
-        Value         "0"
-        Show          off
-      }
-      Parameter {
-        Variable      "DirectFeedthrough"
-        Value         "[1 1]"
-        Show          off
-      }
-      Parameter {
-        Variable      "Ts"
-        Value         "cfg.T_s"
-        Show          off
-      }
-      Parameter {
-        Variable      "Parameters"
-        Value         "cfg.T_s"
-        Show          off
-      }
-      Parameter {
-        Variable      "LangStandard"
-        Value         "2"
-        Show          off
-      }
-      Parameter {
-        Variable      "GnuExtensions"
-        Value         "2"
-        Show          off
-      }
-      Parameter {
-        Variable      "RuntimeCheck"
-        Value         "2"
-        Show          off
-      }
-      Parameter {
-        Variable      "Declarations"
-        Value         "/* Generated by motulator_export: a block of the control system. The\n * parameters come from its mask. */\n#include \"../motulator_export/c/common.c\"\n#include \"../motulator_export/c/gfl_current_vector.c\"\n\n#define P(i, j) ParamRealData(i, j)\n#define PDIM(i) (ParamDim(i, 0) * ParamDim(i, 1))\n\n/* Parameter value, or NAN for an empty parameter (None in motulator) */\n#define PARAM(i) (PDIM(i) > 0 ? P(i, 0) : NAN)\n\n"
-        Show          off
-      }
-      Parameter {
-        Variable      "StartFcn"
-        Value         ""
-        Show          off
-      }
-      Parameter {
-        Variable      "OutputFcn"
-        Value         "double complex i_c_ref = complex_from(InputSignal(0, 0), InputSignal(0, 1));\ndouble p_g_ref, q_g_ref;\ngfl_power_references(i_c_ref, InputSignal(1, 0), &p_g_ref, &q_g_ref);\nOutputSignal(0, 0) = p_g_ref;\nOutputSignal(1, 0) = q_g_ref;\nOutputSignal(2, 0) = creal(i_c_ref);\nOutputSignal(2, 1) = cimag(i_c_ref);\n"
-        Show          off
-      }
-      Parameter {
-        Variable      "UpdateFcn"
-        Value         ""
-        Show          off
-      }
-      Parameter {
-        Variable      "DerivativeFcn"
-        Value         ""
-        Show          off
-      }
-      Parameter {
-        Variable      "TerminateFcn"
-        Value         ""
-        Show          off
-      }
-      Parameter {
-        Variable      "StoreCustomStateFcn"
-        Value         ""
-        Show          off
-      }
-      Parameter {
-        Variable      "RestoreCustomStateFcn"
-        Value         ""
-        Show          off
-      }
+    Connection {
+      Type          Signal
+      SrcComponent  "C-Script"
+      SrcTerminal   6
+      Points        [235, 65; 235, 125]
+      DstComponent  "i_c"
+      DstTerminal   1
     }
-    Component {
-      Type          CScript
-      Name          "compute_standby_output"
-      Show          on
-      Position      [925, 120]
-      Direction     up
-      Flipped       off
-      LabelPosition south
-      Frame         [-50, -35; 50, 35]
-      Parameter {
-        Variable      "DialogGeometry"
-        Value         ""
-        Show          off
-      }
-      Parameter {
-        Variable      "NumInputs"
-        Value         "[1 1 1 2 13]"
-        Show          off
-      }
-      Parameter {
-        Variable      "NumOutputs"
-        Value         "[1 1 2]"
-        Show          off
-      }
-      Parameter {
-        Variable      "NumContStates"
-        Value         "0"
-        Show          off
-      }
-      Parameter {
-        Variable      "NumDiscStates"
-        Value         "0"
-        Show          off
-      }
-      Parameter {
-        Variable      "NumZCSignals"
-        Value         "0"
-        Show          off
-      }
-      Parameter {
-        Variable      "DirectFeedthrough"
-        Value         "[1 1 1 1 1]"
-        Show          off
-      }
-      Parameter {
-        Variable      "Ts"
-        Value         "-1"
-        Show          off
-      }
-      Parameter {
-        Variable      "Parameters"
-        Value         ""
-        Show          off
-      }
-      Parameter {
-        Variable      "LangStandard"
-        Value         "2"
-        Show          off
-      }
-      Parameter {
-        Variable      "GnuExtensions"
-        Value         "2"
-        Show          off
-      }
-      Parameter {
-        Variable      "RuntimeCheck"
-        Value         "2"
-        Show          off
-      }
-      Parameter {
-        Variable      "Declarations"
-        Value         "/* Generated by motulator_export: a block of the control system. The\n * parameters come from its mask. */\n#include \"../motulator_export/c/common.c\"\n#include \"../motulator_export/c/gfl_current_vector.c\"\n\n#define P(i, j) ParamRealData(i, j)\n#define PDIM(i) (ParamDim(i, 0) * ParamDim(i, 1))\n\n/* Parameter value, or NAN for an empty parameter (None in motulator) */\n#define PARAM(i) (PDIM(i) > 0 ? P(i, 0) : NAN)\n\n"
-        Show          off
-      }
-      Parameter {
-        Variable      "StartFcn"
-        Value         ""
-        Show          off
-      }
-      Parameter {
-        Variable      "OutputFcn"
-        Value         "double fbk_u[FBK_WIDTH];\nfor (int k = 0; k < FBK_WIDTH; k++) {\n    fbk_u[k] = InputSignal(4, k);\n}\nGFLFeedbacks fbk;\ngfl_feedbacks_unpack(fbk_u, &fbk);\n/* References of compute_output, or while the gates are blocked, of\n * compute_standby_output */\nif (InputSignal(0, 0) > 0.0) {\n    OutputSignal(0, 0) = InputSignal(1, 0);\n    OutputSignal(1, 0) = InputSignal(2, 0);\n    OutputSignal(2, 0) = InputSignal(3, 0);\n    OutputSignal(2, 1) = InputSignal(3, 1);\n} else {\n    OutputSignal(0, 0) = 0.0;\n    OutputSignal(1, 0) = 0.0;\n    OutputSignal(2, 0) = creal(fbk.i_c);\n    OutputSignal(2, 1) = cimag(fbk.i_c);\n}\n"
-        Show          off
-      }
-      Parameter {
-        Variable      "UpdateFcn"
-        Value         ""
-        Show          off
-      }
-      Parameter {
-        Variable      "DerivativeFcn"
-        Value         ""
-        Show          off
-      }
-      Parameter {
-        Variable      "TerminateFcn"
-        Value         ""
-        Show          off
-      }
-      Parameter {
-        Variable      "StoreCustomStateFcn"
-        Value         ""
-        Show          off
-      }
-      Parameter {
-        Variable      "RestoreCustomStateFcn"
-        Value         ""
-        Show          off
       }
     }
     Component {
       Type          Subsystem
       Name          "CurrentController"
       Show          on
-      Position      [1100, 135]
+      Position      [665, 95]
       Direction     up
       Flipped       off
       LabelPosition south
@@ -2127,7 +2062,7 @@ Plecs {
         Variable      "L"
         Prompt        "L: Filter inductance (H)"
         Type          FreeText
-        Value         "cfg.L"
+        Value         "current_ctrl.L"
         Show          off
         Tunable       on
         TabName       ""
@@ -2136,7 +2071,7 @@ Plecs {
         Variable      "alpha_c"
         Prompt        "alpha_c: Reference-tracking bandwidth (rad/s)"
         Type          FreeText
-        Value         "cfg.alpha_c"
+        Value         "current_ctrl.alpha_c"
         Show          off
         Tunable       on
         TabName       ""
@@ -2145,7 +2080,7 @@ Plecs {
         Variable      "alpha_i"
         Prompt        "alpha_i: Integral-action bandwidth (rad/s), [] = alpha_c"
         Type          FreeText
-        Value         "cfg.alpha_i"
+        Value         "current_ctrl.alpha_i"
         Show          off
         Tunable       on
         TabName       ""
@@ -2154,7 +2089,7 @@ Plecs {
         Variable      "T_s"
         Prompt        "T_s: Sampling period (s)"
         Type          FreeText
-        Value         "cfg.T_s"
+        Value         "T_s"
         Show          off
         Tunable       on
         TabName       ""
@@ -2376,7 +2311,7 @@ Plecs {
       Type          SignalMux
       Name          "Mux ref"
       Show          off
-      Position      [1220, 120]
+      Position      [785, 80]
       Direction     right
       Flipped       off
       LabelPosition south
@@ -2390,7 +2325,7 @@ Plecs {
       Type          From
       Name          "From compute_standby_output.enable"
       Show          off
-      Position      [836, 100]
+      Position      [186, 65]
       Direction     right
       Flipped       off
       LabelPosition south
@@ -2433,6 +2368,21 @@ Plecs {
     }
     Connection {
       Type          Signal
+      SrcComponent  "p_g_ref"
+      SrcTerminal   1
+      DstComponent  "compute_standby_output"
+      DstTerminal   2
+    }
+    Connection {
+      Type          Signal
+      SrcComponent  "q_g_ref"
+      SrcTerminal   1
+      Points        [135, 115; 135, 85]
+      DstComponent  "compute_standby_output"
+      DstTerminal   3
+    }
+    Connection {
+      Type          Signal
       SrcComponent  "meas"
       SrcTerminal   1
       DstComponent  "PLL"
@@ -2442,7 +2392,7 @@ Plecs {
       Type          Signal
       SrcComponent  "u_c_ab"
       SrcTerminal   1
-      Points        [135, 230; 135, 200]
+      Points        [145, 230; 145, 200]
       DstComponent  "PLL"
       DstTerminal   2
     }
@@ -2450,127 +2400,75 @@ Plecs {
       Type          Signal
       SrcComponent  "PLL"
       SrcTerminal   3
-      Points        [280, 195]
+      Points        [345, 195]
       Branch {
-        Points        [280, 125]
+        Points        [345, 125]
         DstComponent  "fbk.u_g"
         DstTerminal   1
       }
       Branch {
-        Points        [795, 195]
+        Points        [590, 195]
         Branch {
-          Points        [795, 140]
-          DstComponent  "compute_standby_output"
-          DstTerminal   5
+          Points        [590, 100]
+          DstComponent  "CurrentController"
+          DstTerminal   2
         }
         Branch {
-          Points        [1025, 195]
-          Branch {
-            Points        [1025, 140]
-            DstComponent  "CurrentController"
-            DstTerminal   2
-          }
-          Branch {
-            DstComponent  "fbk"
-            DstTerminal   1
-          }
+          DstComponent  "fbk"
+          DstTerminal   1
         }
       }
     }
     Connection {
       Type          Signal
-      SrcComponent  "p_g_ref"
-      SrcTerminal   1
-      Points        [375, 35; 375, 105]
-      DstComponent  "compute_output"
+      SrcComponent  "compute_standby_output"
+      SrcTerminal   4
+      DstComponent  "CurrentReferenceGenerator"
       DstTerminal   1
     }
     Connection {
       Type          Signal
-      SrcComponent  "q_g_ref"
-      SrcTerminal   1
-      Points        [355, 80; 355, 115]
-      DstComponent  "compute_output"
+      SrcComponent  "compute_standby_output"
+      SrcTerminal   5
+      DstComponent  "CurrentReferenceGenerator"
       DstTerminal   2
     }
     Connection {
       Type          Signal
       SrcComponent  "fbk.u_g"
       SrcTerminal   2
-      Points        [365, 125]
-      Branch {
-        DstComponent  "compute_output"
-        DstTerminal   3
-      }
-      Branch {
-        Points        [365, 165; 650, 165; 650, 125]
-        DstComponent  "power_reference"
-        DstTerminal   2
-      }
-    }
-    Connection {
-      Type          Signal
-      SrcComponent  "compute_output"
-      SrcTerminal   4
-      DstComponent  "CurrentLimiter"
-      DstTerminal   1
-    }
-    Connection {
-      Type          Signal
-      SrcComponent  "CurrentLimiter"
-      SrcTerminal   2
-      DstComponent  "power_reference"
-      DstTerminal   1
-    }
-    Connection {
-      Type          Signal
-      SrcComponent  "power_reference"
-      SrcTerminal   3
-      DstComponent  "compute_standby_output"
-      DstTerminal   2
-    }
-    Connection {
-      Type          Signal
-      SrcComponent  "power_reference"
-      SrcTerminal   4
-      DstComponent  "compute_standby_output"
+      Points        [420, 125; 420, 90]
+      DstComponent  "CurrentReferenceGenerator"
       DstTerminal   3
     }
     Connection {
       Type          Signal
-      SrcComponent  "power_reference"
-      SrcTerminal   5
-      DstComponent  "compute_standby_output"
-      DstTerminal   4
-    }
-    Connection {
-      Type          Signal
-      SrcComponent  "compute_standby_output"
-      SrcTerminal   8
-      Points        [1015, 130]
+      SrcComponent  "CurrentReferenceGenerator"
+      SrcTerminal   6
+      Points        [580, 90]
       Branch {
         DstComponent  "CurrentController"
         DstTerminal   1
       }
       Branch {
-        Points        [1015, 90; 1170, 90; 1170, 125]
+        Points        [580, 50; 735, 50; 735, 85]
         DstComponent  "Mux ref"
         DstTerminal   4
       }
     }
     Connection {
       Type          Signal
-      SrcComponent  "compute_standby_output"
-      SrcTerminal   6
-      Points        [995, 110; 995, 70; 1190, 70; 1190, 105]
+      SrcComponent  "CurrentReferenceGenerator"
+      SrcTerminal   4
+      Points        [560, 70; 560, 30; 755, 30; 755, 65]
       DstComponent  "Mux ref"
       DstTerminal   2
     }
     Connection {
       Type          Signal
-      SrcComponent  "compute_standby_output"
-      SrcTerminal   7
-      Points        [1005, 120; 1005, 80; 1180, 80; 1180, 115]
+      SrcComponent  "CurrentReferenceGenerator"
+      SrcTerminal   5
+      Points        [570, 80; 570, 40; 745, 40; 745, 75]
       DstComponent  "Mux ref"
       DstTerminal   3
     }
@@ -3184,7 +3082,7 @@ Plecs {
       }
       Parameter {
         Variable      "Ts"
-        Value         "cfg.T_s"
+        Value         "inner_ctrl.T_s"
         Show          off
       }
     }
@@ -3205,7 +3103,7 @@ Plecs {
       }
       Parameter {
         Variable      "fc"
-        Value         "0.5/cfg.T_s"
+        Value         "0.5/inner_ctrl.T_s"
         Show          off
       }
       Parameter {
@@ -3304,7 +3202,7 @@ Plecs {
       LabelPosition south
       Parameter {
         Variable      "Ts"
-        Value         "cfg.T_s"
+        Value         "inner_ctrl.T_s"
         Show          off
       }
     }

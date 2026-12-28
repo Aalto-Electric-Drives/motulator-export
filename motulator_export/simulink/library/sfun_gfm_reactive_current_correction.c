@@ -93,7 +93,7 @@ static void mdlInitializeSampleTimes(SimStruct *S)
 static void mdlStart(SimStruct *S)
 {
     if (PDIM(0) != 1) {
-        SetErrorMessage("k_v must be a scalar.");
+        SetErrorMessage("k_v_ must be a scalar.");
         return;
     }
     if (PDIM(1) != 1) {

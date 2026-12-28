@@ -11,7 +11,7 @@ control system are MATLAB Function blocks instead of S-functions
 
 Run from the repository root:
 
-    python examples/ipmsm_2kw_vhz_simulink.py
+    python examples/ipmsm_2kw_vhz_simulink.py [--matlab]
 
 Without the MATLAB Engine API, run the generated build script in MATLAB.
 

@@ -54,14 +54,12 @@ def build_system() -> tuple[model.Drive, control.VectorControlSystem]:
             u_dc=540, modulator=model.CarrierComparison(N=2**24)
         ),
     )
-    est_par = control.InductionMachineInvGammaPars(
-        n_p=2, R_s=3.7, R_R=2.1, L_sgm=0.021, L_M=0.224
-    )
-    cfg = control.CurrentVectorControllerCfg(
-        psi_s_nom=base.psi, i_s_max=1.5 * base.i, sensorless=True
+    est_par = par  # Assume accurate model parameter estimates
+    reference_gen = control.CurrentReferenceGenerator(
+        est_par, psi_s_nom=base.psi, i_s_max=1.5 * base.i
     )
     ctrl = control.VectorControlSystem(
-        control.CurrentVectorController(est_par, cfg),
+        control.CurrentVectorController(est_par, reference_gen),
         control.SpeedController(J=0.015, alpha_s=2 * pi * 4),
     )
     return mdl, ctrl

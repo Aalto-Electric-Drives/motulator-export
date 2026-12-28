@@ -48,10 +48,12 @@ def build_system() -> tuple[
     modulator = model.CarrierComparison(N=2**24)
     converter = model.VoltageSourceConverter(u_dc=650, modulator=modulator)
     mdl = model.GridConverterSystem(converter, ac_filter, ac_source)
-    cfg = control.CurrentVectorControllerCfg(
-        i_max=1.5 * base.i, L=0.073 * base.L, T_s=100e-6
+    reference_gen = control.CurrentReferenceGenerator(i_max=1.5 * base.i)
+    current_ctrl = control.CurrentController(L=0.073 * base.L)
+    inner_ctrl = control.CurrentVectorController(
+        reference_gen, current_ctrl, T_s=100e-6
     )
-    ctrl = control.GridConverterControlSystem(control.CurrentVectorController(cfg))
+    ctrl = control.GridConverterControlSystem(inner_ctrl)
     return mdl, ctrl
 
 

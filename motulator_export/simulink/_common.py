@@ -10,9 +10,9 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from motulator.common.model._base import Model
-from motulator.drive.control._base import DriveControlSystem
-from motulator.grid.control._base import GridConverterControlSystem
+from motulator.common.model import Model
+from motulator.drive.control.sm import DriveControlSystem
+from motulator.grid.control import GridConverterControlSystem
 
 from motulator_export._common import gate_enable
 from motulator_export.plecs._common import MONITOR, ControlBlock, _fmt_mask

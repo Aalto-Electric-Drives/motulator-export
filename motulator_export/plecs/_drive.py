@@ -8,11 +8,13 @@ and the scope.
 from typing import Any, cast
 
 import numpy as np
-from motulator.common.model._converter import VoltageSourceConverter
-from motulator.common.model._pwm import CarrierComparison
-from motulator.common.utils._utils import get_value, wrap
-from motulator.drive.control._base import VectorControlSystem, VHzControlSystem
-from motulator.drive.control._common import SpeedController
+from motulator.common.model import CarrierComparison, VoltageSourceConverter
+from motulator.common.utils import get_value, wrap
+from motulator.drive.control.sm import (
+    SpeedController,
+    VectorControlSystem,
+    VHzControlSystem,
+)
 from motulator.drive.model import (
     Drive,
     ExternalRotorSpeed,
@@ -28,16 +30,26 @@ from motulator_export._common import (
     check_supported_dc_bus,
     check_supported_front,
     check_supported_pwm,
+    check_supported_subsystems,
     reference,
 )
 from motulator_export.plecs._common import (
+    BLANKING_DX,
+    BRIDGE_DX,
+    DC_DX,
+    GATE_DX,
     MACH,
     ControlBlock,
+    _add_blanking_time,
+    _add_converter,
     _add_ctrl_output,
+    _add_dc_bus,
+    _add_pwm,
     _add_step,
     _check_delay,
     _check_initial_states,
 )
+from motulator_export.plecs._control import pwm_values
 from motulator_export.plecs._schematic import _fmt, _probe, _Schematic, _scope
 
 # Machine signals in the output port "mdl"
@@ -46,18 +58,16 @@ MDL_OUTPUTS = ["i_a", "i_b", "i_c", "w_M", "theta_M", "tau_M"]
 L_FILTER_FIELDS = ["L_f", "R_f", "L_g", "R_g"]
 
 
-def _check_supported_plant(
-    mdl: Drive, dead_time: bool = False, front: GridConverterSystem | None = None
-) -> None:
+def _check_supported_plant(mdl: Drive, front: GridConverterSystem | None) -> None:
     """
     Raise an error if the mechanics, the converter, the DC bus (fed from the diode
-    bridge `front` if given), or the PWM is not supported.
+    bridge `front` if given), or the PWM is not supported, or if the model has
+    additional subsystems.
 
     The modulator must be `CarrierComparison`. Its dead time (`t_d`) and the threshold
-    voltage of the converter (`u_th`) are supported only if `dead_time` is True, and
-    only with the current-direction function `np.sign` of the converter. The
-    computational delay must be one sampling period (the default `delay` of the
-    modulator).
+    voltage of the converter (`u_th`) are supported only with the current-direction
+    function `np.sign` of the converter. The computational delay must be one sampling
+    period (the default `delay` of the modulator).
 
     """
     mechanics = mdl.mechanics
@@ -76,15 +86,12 @@ def _check_supported_plant(
     if front is not None:
         check_supported_front(front)
     check_ideal_sensors(mdl.sensors)
+    check_supported_subsystems(mdl)
     modulator = mdl.converter.modulator
     if type(modulator) is not CarrierComparison:
         raise NotImplementedError("Only the modulator CarrierComparison supported")
     check_sampling_at_extrema(modulator)
     if modulator.t_d != 0 or mdl.converter.u_th != 0:
-        if not dead_time:
-            raise NotImplementedError(
-                "Converter dead time and threshold voltage not supported"
-            )
         if mdl.converter.sign is not np.sign:
             raise NotImplementedError(
                 "Only the dead time and the threshold voltage with sign=np.sign "
@@ -96,9 +103,7 @@ def _check_supported_plant(
     _check_initial_drive_states(mdl, front)
 
 
-def _check_initial_drive_states(
-    mdl: Drive, front: GridConverterSystem | None = None
-) -> None:
+def _check_initial_drive_states(mdl: Drive, front: GridConverterSystem | None) -> None:
     """
     Raise an error if a state of the drive or of the diode bridge `front` (other than
     the speed and the angle of the mechanics and the DC-bus voltage, which are
@@ -140,22 +145,16 @@ def _check_initial_drive_states(
     _check_initial_states(states, exported)
 
 
-def _check_supported_speed_control(
-    ctrl: VectorControlSystem, dead_time: bool = False
-) -> None:
+def _check_supported_speed_control(ctrl: VectorControlSystem) -> None:
     """
     Raise an error if the speed controller (SpeedController, or none in the
-    torque-control mode) or the PWM is not supported.
-
-    The duty-ratio error model `d_err` of the PWM is supported only if `dead_time` is
-    True (see `_control.pwm_values`).
-
+    torque-control mode) or the PWM is not supported (see `_control.pwm_values`).
     """
     if ctrl.speed_ctrl is not None and not isinstance(ctrl.speed_ctrl, SpeedController):
         raise NotImplementedError("Only SpeedController (or none) supported")
     if type(ctrl).modulate is not VectorControlSystem.modulate:
         raise NotImplementedError("Overridden modulate method not supported")
-    check_supported_pwm(ctrl, d_err=dead_time)
+    check_supported_pwm(ctrl, d_err=True)
 
 
 def _check_supported_vhz_control(ctrl: VHzControlSystem) -> None:
@@ -168,22 +167,18 @@ def _check_supported_vhz_control(ctrl: VHzControlSystem) -> None:
     check_supported_pwm(ctrl, d_err=True)
 
 
-def speed_ctrl_values(ctrl: VectorControlSystem) -> dict[str, Any]:
+def speed_ctrl_values(speed_ctrl: SpeedController) -> dict[str, Any]:
     """
-    Get the parameter values of the speed controller (the struct speed_ctrl of the
-    model initialization): the arguments of `SpeedController`, whose gains must be
-    those of the arguments (the exported controller computes its gains from them).
+    Get the arguments of the speed controller (the struct speed_ctrl of the model
+    initialization), whose gains must be those of the arguments (the exported
+    controller computes its gains from them).
 
     The controller stores the integral action bandwidth as the ratio of its gains,
     which may differ from the argument by a rounding error. The default (None, i.e.,
     `alpha_s`) is exported as None if it gives the gains of the controller, so that
-    the exported controller computes the same gains as motulator. In the
-    torque-control mode (without the speed controller), there are no values.
+    the exported controller computes the same gains as motulator.
 
     """
-    if ctrl.speed_ctrl is None:
-        return {}
-    speed_ctrl = cast(SpeedController, ctrl.speed_ctrl)
     J, alpha_s, u_max = speed_ctrl.J, speed_ctrl.alpha_s, speed_ctrl.u_max
     gains = (speed_ctrl.k_p, speed_ctrl.k_t, speed_ctrl.alpha_i)
     default = SpeedController(J, alpha_s, None, u_max)
@@ -196,12 +191,25 @@ def speed_ctrl_values(ctrl: VectorControlSystem) -> dict[str, Any]:
                 "The gains of the speed controller must be those of its arguments "
                 "(SpeedController), which the exported controller has"
             )
-    return {
-        "speed_J": J,
-        "speed_alpha_s": alpha_s,
-        "speed_alpha_i": alpha_i,
-        "speed_tau_M_max": u_max,
-    }
+    return {"J": J, "alpha_s": alpha_s, "alpha_i": alpha_i, "tau_M_max": u_max}
+
+
+def system_values(
+    ctrl: VectorControlSystem | VHzControlSystem, inner_ctrl: dict[str, Any]
+) -> dict[str, Any]:
+    """
+    Get the arguments of the control system, nested as in motulator (see
+    `_control.init_script`), with the arguments `inner_ctrl` of its inner controller.
+    There is no speed controller in the torque-control mode.
+    """
+    if isinstance(ctrl, VHzControlSystem):
+        values = {"vhz_ctrl": inner_ctrl, "slew_rate": ctrl.rate_limiter.rate_limit}
+    else:
+        values = {"vector_ctrl": inner_ctrl}
+        if ctrl.speed_ctrl is not None:
+            speed_ctrl = cast(SpeedController, ctrl.speed_ctrl)
+            values["speed_ctrl"] = speed_ctrl_values(speed_ctrl)
+    return values | {"pwm": pwm_values(ctrl.pwm)}
 
 
 def external_speed(mdl: Drive) -> bool:
@@ -274,6 +282,24 @@ def mechanics_and_converter_variables(
         variables += [(f"grid.ac_filter.{n}", getattr(f, n)) for n in L_FILTER_FIELDS]
         variables += [("grid.ac_source.e_g", src.e_g), ("grid.ac_source.w_g", src.w_g)]
     return variables
+
+
+def _add_converter_and_dc_bus(
+    sch: _Schematic, T_s: float | str, mdl: Drive, front: GridConverterSystem | None
+) -> None:
+    """Add the PWM, the converter, and the DC bus, fed from the diode bridge `front`."""
+    modulator = cast(CarrierComparison, mdl.converter.modulator)
+    _add_pwm(sch, T_s, modulator.single_update)
+    t_d = modulator.t_d
+    if t_d > 0:
+        _add_blanking_time(sch)
+    # The diode bridge and its grid, and the blanking time need space between the PWM
+    # and the DC bus
+    sch.dx = BRIDGE_DX if front is not None else 0
+    sch.dx += BLANKING_DX if t_d > 0 else 0
+    sch.dx += DC_DX + GATE_DX
+    _add_converter(sch, T_s, t_d, mdl.converter.u_th)
+    _add_dc_bus(sch, mdl.dc_bus, front)
 
 
 def _add_phase_lines(sch: _Schematic) -> None:

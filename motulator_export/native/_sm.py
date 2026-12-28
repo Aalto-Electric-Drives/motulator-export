@@ -18,9 +18,11 @@ duty-ratio error model of the PWM, also with the gates blocked
 
 from typing import Any, cast
 
-from motulator.drive.control._base import VectorControlSystem, VHzControlSystem
-from motulator.drive.control._sm_current_vector import CurrentVectorController
-from motulator.drive.control._sm_flux_vector import FluxVectorController
+from motulator.drive.control.sm import (
+    CurrentVectorController,
+    VectorControlSystem,
+    VHzControlSystem,
+)
 from motulator.drive.model import Drive, SynchronousMachine
 
 from motulator_export._common import check_mechanical_sensor
@@ -46,28 +48,23 @@ from motulator_export.native._system import (
 from motulator_export.plecs._sm import (
     check_supported_vector_ctrl,
     check_supported_vhz_ctrl,
-    cvc_values,
-    export_vhz_values,
-    fvc_values,
+    vector_ctrl_values,
+    vhz_ctrl_values,
 )
-from motulator_export.plecs._sm_control import CFG_FIELDS, PAR_FIELDS
-from motulator_export.plecs._sm_cvc_control import CFG_FIELDS as CVC_CFG_FIELDS
-from motulator_export.plecs._sm_vhz_control import CFG_FIELDS as VHZ_CFG_FIELDS
 
 # Functions of the library setting the parameters of the control system, the
-# arguments in the order of PAR_FIELDS and CFG_FIELDS (k_o as k_o0 and k_o1, and the
-# slew rate of V/Hz control)
+# arguments in the order of the values of `plecs._sm.export_values`
 API: Signatures = {
     "set_control_machine": (None, [c_void_p] + [c_double] * 5),
     "control_flux_map": (c_void_p, [c_void_p]),
     "set_control_machine_flux_map": (None, [c_void_p, c_double, c_double]),
     "set_flux_vector_controller": (
         None,
-        [c_void_p] + [c_double] * 13 + [c_int, c_double],
+        [c_void_p] + [c_double] * 8 + [c_int] + [c_double] * 7,
     ),
     "set_current_vector_controller": (
         None,
-        [c_void_p] + [c_double] * 13 + [c_int, c_double, c_int],
+        [c_void_p] + [c_double] * 8 + [c_int] * 2 + [c_double] * 7,
     ),
     "set_vhz_controller": (None, [c_void_p] + [c_double] * 13),
     **PWM_API,
@@ -85,6 +82,8 @@ class SynchronousMachineDriveSystem(NativeSystem):
         Continuous-time system model.
     ctrl : VectorControlSystem | VHzControlSystem
         Discrete-time control system.
+    front : GridConverterSystem, optional
+        Diode bridge feeding the DC bus of the drive.
 
     """
 
@@ -96,28 +95,29 @@ class SynchronousMachineDriveSystem(NativeSystem):
 
         # Control system
         if isinstance(ctrl, VHzControlSystem):
-            v, flux_map = export_vhz_values(ctrl)
-        elif isinstance(ctrl.inner_ctrl, CurrentVectorController):
-            v, flux_map = cvc_values(ctrl.inner_ctrl)
+            v = vhz_ctrl_values(ctrl.inner_ctrl)
+            self._set_control_machine(v.pop("par"))
+            slew_rate = ctrl.rate_limiter.rate_limit
+            lib.set_vhz_controller(h, *c_args(v), slew_rate)
         else:
             ctrl = cast(VectorControlSystem, ctrl)
-            v, flux_map = fvc_values(cast(FluxVectorController, ctrl.inner_ctrl))
-        if flux_map is not None:
-            self.set_gradnet(lib.control_flux_map(h), flux_map)
-            lib.set_control_machine_flux_map(h, v["n_p"], v["R_s"])
-        else:
-            lib.set_control_machine(h, *c_args(v, PAR_FIELDS))
-        v["k_o"] = v["k_o"] or [None, None]  # The observer gain k_o0 + k_o1*abs(w_m)
-        if isinstance(ctrl, VHzControlSystem):
-            lib.set_vhz_controller(h, *c_args(v, [*VHZ_CFG_FIELDS, "slew_rate"]))
-        else:
+            v = vector_ctrl_values(ctrl.inner_ctrl)
+            self._set_control_machine(v.pop("par"))
             if isinstance(ctrl.inner_ctrl, CurrentVectorController):
-                lib.set_current_vector_controller(h, *c_args(v, CVC_CFG_FIELDS))
+                lib.set_current_vector_controller(h, *c_args(v))
             else:
-                lib.set_flux_vector_controller(h, *c_args(v, CFG_FIELDS))
-            lib.set_observer_speed(h, v["observer_w_M"])
+                lib.set_flux_vector_controller(h, *c_args(v))
             set_speed_control(self, ctrl)
         self.set_pwm(ctrl.pwm)
+
+    def _set_control_machine(self, par: dict[str, Any]) -> None:
+        """Set the machine model of the control system, with the flux map if any."""
+        lib, h = self.lib, self.handle
+        if "psi_s_dq_fcn" in par:
+            self.set_gradnet(lib.control_flux_map(h), par["psi_s_dq_fcn"])
+            lib.set_control_machine_flux_map(h, par["n_p"], par["R_s"])
+        else:
+            lib.set_control_machine(h, *c_args(par))
 
     def set_signals(self, mdl: Any, ctrl: Any) -> None:
         """
@@ -138,22 +138,15 @@ class SynchronousMachineDriveSystem(NativeSystem):
         Raise an error if the drive system, fed from the diode bridge `front` if
         given, is not supported.
         """
-        _check_supported_control(ctrl)
-        if type(mdl.machine) is not SynchronousMachine:
-            raise NotImplementedError("Only SynchronousMachine supported")
-        check_supported_drive(mdl, front)
-        check_mechanical_sensor(mdl, ctrl)
-
-
-def _check_supported_control(ctrl: Any) -> None:
-    """Raise an error if the control system is not supported."""
-    if type(ctrl) is VHzControlSystem:
-        check_supported_vhz_ctrl(ctrl.inner_ctrl)
-    elif type(ctrl) is VectorControlSystem:
-        check_supported_vector_ctrl(ctrl.inner_ctrl)
-        check_supported_speed_control(ctrl)
-    else:
-        raise NotImplementedError(
-            "Only VectorControlSystem and VHzControlSystem supported"
-        )
-    check_supported_control(ctrl, d_err=True)
+        if type(ctrl) is VHzControlSystem:
+            check_supported_vhz_ctrl(ctrl.inner_ctrl)
+        elif type(ctrl) is VectorControlSystem:
+            check_supported_vector_ctrl(ctrl.inner_ctrl)
+            check_supported_speed_control(ctrl)
+        else:
+            raise NotImplementedError(
+                "Only VectorControlSystem and VHzControlSystem supported"
+            )
+        check_supported_control(ctrl, d_err=True)
+        check_supported_drive(cast(Drive, mdl), front)
+        check_mechanical_sensor(cast(Drive, mdl), ctrl)

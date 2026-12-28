@@ -5,64 +5,16 @@
 
 #include "im_flux_vector.h"
 
-/* Minimum as the built-in min of Python: the first argument unless the second one is
- * smaller, so that a NaN argument is skipped unless it is the first one */
-static double py_min(double a, double b)
-{
-    return (b < a) ? b : a;
-}
-
-/* Maximum as the built-in max of Python, see py_min */
-static double py_max(double a, double b)
-{
-    return (b > a) ? b : a;
-}
-
-/* Configuration ------------------------------------------------------------ */
-
-static IMFluxVectorControllerCfg im_flux_vector_controller_cfg(double psi_s_nom,
-                                                               double i_s_max)
-{
-    IMFluxVectorControllerCfg cfg;
-    cfg.psi_s_nom = psi_s_nom;
-    cfg.i_s_max = i_s_max;
-    cfg.alpha_tau = 2.0 * M_PI * 100.0;
-    cfg.alpha_psi = NAN;
-    cfg.alpha_i = NAN;
-    cfg.alpha_o = NAN;
-    cfg.tau_M_max = INFINITY;
-    cfg.k_u = 0.9;
-    cfg.k_b = 0.9;
-    cfg.J = NAN;
-    cfg.sensorless = 1;
-    cfg.T_s = 125e-6;
-    return cfg;
-}
-
-static IMVHzControllerCfg im_vhz_controller_cfg(double psi_s_nom, double i_s_max)
-{
-    IMVHzControllerCfg cfg;
-    cfg.psi_s_nom = psi_s_nom;
-    cfg.i_s_max = i_s_max;
-    cfg.alpha_psi = 2.0 * M_PI * 100.0;
-    cfg.alpha_tau = 2.0 * M_PI * 20.0;
-    cfg.alpha_f = 2.0 * M_PI * 1.0;
-    cfg.k_u = 0.9;
-    cfg.k_b = 0.9;
-    cfg.T_s = 250e-6;
-    return cfg;
-}
-
 /* IMFluxTorqueController ---------------------------------------------------- */
 
 static void im_flux_torque_ctrl_init(IMFluxTorqueController *self,
-                                     InductionMachinePars par, double alpha_psi,
-                                     double alpha_tau, double alpha_i)
+                                     InductionMachinePars par, double alpha_tau,
+                                     double alpha_psi, double alpha_i)
 {
     self->par = par;
-    self->alpha_psi = alpha_psi;
     self->alpha_tau = alpha_tau;
-    self->alpha_i = alpha_i;
+    self->alpha_psi = isnan(alpha_psi) ? alpha_tau : alpha_psi;
+    self->alpha_i = isnan(alpha_i) ? alpha_tau : alpha_i;
     self->x_psi = 0.0;
     self->x_tau = 0.0;
     self->i_a = 0.0;
@@ -119,9 +71,9 @@ static void im_flux_torque_ctrl_update(IMFluxTorqueController *self, double T_s,
     self->x_tau += T_s * k_tau * creal(I * self->i_a * conj(u_err));
 }
 
-/* IMReferenceGenerator ------------------------------------------------------ */
+/* IMFluxReferenceGenerator ------------------------------------------------------ */
 
-static void im_flux_reference_gen_init(IMReferenceGenerator *self,
+static void im_flux_reference_gen_init(IMFluxReferenceGenerator *self,
                                        InductionMachinePars par, double psi_s_nom,
                                        double i_s_max, double tau_M_max, double k_u,
                                        double k_b)
@@ -134,10 +86,11 @@ static void im_flux_reference_gen_init(IMReferenceGenerator *self,
     self->k_b = k_b;
 }
 
-static void im_reference_gen_flux_and_torque(const IMReferenceGenerator *self,
-                                             double tau_M_ref,
-                                             const IMObserverOutputs *fbk, double u_dc,
-                                             double *psi_s_ref, double *tau_M_ref_lim)
+static void im_flux_reference_gen_compute_refs(const IMFluxReferenceGenerator *self,
+                                               double tau_M_ref,
+                                               const IMObserverOutputs *fbk,
+                                               double u_dc, double *psi_s_ref,
+                                               double *tau_M_ref_lim)
 {
     const InductionMachineInvGammaPars *op_par = &self->op_par;
 
@@ -149,9 +102,8 @@ static void im_reference_gen_flux_and_torque(const IMReferenceGenerator *self,
     /* Current limit */
     double psi_s_cl = op_par->L_sgm * self->i_s_max + psi_R;
     /* Stator flux reference */
-    double psi = py_min(py_min(psi_s_max, self->psi_s_nom), psi_s_cl);
+    double psi = fmin(fmin(psi_s_max, self->psi_s_nom), psi_s_cl);
 
-    /* Torque reference limiting */
     /* Breakdown torque limit */
     double k = self->k_b * op_par->L_M / (op_par->L_M + op_par->L_sgm);
     double tau_b = 0.75 * op_par->n_p * k * (psi * psi) / op_par->L_sgm;
@@ -162,16 +114,14 @@ static void im_reference_gen_flux_and_torque(const IMReferenceGenerator *self,
     if (psi_R > 0.0) {
         double psi_cl = op_par->L_sgm * self->i_s_max;
         double psi_sd = (psi * psi + psi_R * psi_R - psi_cl * psi_cl) / (2.0 * psi_R);
-        psi_sd = py_max(psi_sd, 0.0);
-        double psi_sq = sqrt(py_max(psi * psi - psi_sd * psi_sd, 0.0));
+        psi_sd = fmax(psi_sd, 0.0);
+        double psi_sq = sqrt(fmax(psi * psi - psi_sd * psi_sd, 0.0));
         tau_M_cl = 1.5 * op_par->n_p * psi_R * psi_sq / op_par->L_sgm;
     }
     /* Limited torque reference */
-    double tau =
-        py_min(py_min(py_min(fabs(tau_M_ref), self->tau_M_max), tau_b), tau_M_cl);
-    tau_M_ref = tau * sign(tau_M_ref);
+    double tau_M_max = fmin(fmin(self->tau_M_max, tau_b), tau_M_cl);
     *psi_s_ref = psi;
-    *tau_M_ref_lim = tau_M_ref;
+    *tau_M_ref_lim = fmin(fabs(tau_M_ref), tau_M_max) * sign(tau_M_ref);
 }
 
 /* IMFluxVectorController ----------------------------------------------------- */
@@ -180,15 +130,12 @@ static void im_flux_vector_ctrl_init(IMFluxVectorController *self,
                                      InductionMachinePars par,
                                      const IMFluxVectorControllerCfg *cfg)
 {
-    /* Resolve the defaults, as in FluxVectorController.__init__ */
-    double alpha_psi = isnan(cfg->alpha_psi) ? cfg->alpha_tau : cfg->alpha_psi;
-    double alpha_i = isnan(cfg->alpha_i) ? cfg->alpha_tau : cfg->alpha_i;
     self->T_s = cfg->T_s;
     self->sensorless = cfg->sensorless;
     im_flux_reference_gen_init(&self->reference_gen, par, cfg->psi_s_nom, cfg->i_s_max,
                                cfg->tau_M_max, cfg->k_u, cfg->k_b);
-    im_flux_torque_ctrl_init(&self->flux_torque_ctrl, par, alpha_psi, cfg->alpha_tau,
-                             alpha_i);
+    im_flux_torque_ctrl_init(&self->flux_torque_ctrl, par, cfg->alpha_tau,
+                             cfg->alpha_psi, cfg->alpha_i);
     im_create_speed_flux_observer(&self->observer, par, cfg->alpha_o, cfg->T_s,
                                   cfg->sensorless, cfg->J);
 }
@@ -199,8 +146,8 @@ static void im_flux_vector_ctrl_compute_output(IMFluxVectorController *self,
                                                IMVHzReferences *ref)
 {
     ref->T_s = self->T_s;
-    im_reference_gen_flux_and_torque(&self->reference_gen, tau_M_ref, fbk, fbk->u_dc,
-                                     &ref->psi_s, &ref->tau_M);
+    im_flux_reference_gen_compute_refs(&self->reference_gen, tau_M_ref, fbk, fbk->u_dc,
+                                       &ref->psi_s, &ref->tau_M);
     ref->u_s = im_flux_torque_ctrl_compute_output(&self->flux_torque_ctrl, ref->psi_s,
                                                   ref->tau_M, fbk);
 }
@@ -224,8 +171,6 @@ static void im_fvc_control_system_init(IMFVCControlSystem *self,
     self->k_comp = 1.5; /* k_comp of FluxVectorController */
     im_flux_vector_ctrl_init(&self->vector_ctrl, par, cfg);
     self->speed_ctrl = speed_ctrl;
-    self->speed_ctrl.u_i = 0.0;
-    self->speed_ctrl.v = 0.0;
     self->enabled = 1;
     self->release_step = 0;
     self->torque_mode = 0;
@@ -253,10 +198,11 @@ static void im_fvc_control_system_compute_output(IMFVCControlSystem *self,
         tau_M_ref = pi_compute_output(&self->speed_ctrl, ext_ref, fbk->w_M, 0.0);
     }
     im_flux_vector_ctrl_compute_output(&self->vector_ctrl, tau_M_ref, fbk, ref);
-    ref->u_s_lim = im_vector_control_modulate(&self->pwm, self->k_comp,
-                                              sensorless && standby, ref->T_s,
-                                              ref->u_s, meas, fbk, ref->d_abc);
-    ref->w_M = self->torque_mode ? NAN : ext_ref; /* None in torque mode */
+    double complex u_s_ref = (sensorless && standby) ? 0.0 : ref->u_s;
+    ref->u_s_lim = converter_control_modulate(&self->pwm, self->k_comp, ref->T_s,
+                                              u_s_ref, fbk->theta_c, fbk->w_c,
+                                              fbk->u_dc, meas->i_c_ab, ref->d_abc);
+    ref->w_M = self->torque_mode ? NAN : ext_ref; /* Not used in torque mode */
 }
 
 static void im_fvc_control_system_update(IMFVCControlSystem *self)
@@ -278,9 +224,9 @@ static void im_vhz_ctrl_init(IMVHzController *self, InductionMachinePars par,
     self->alpha_f = cfg->alpha_f;
     self->tau_M_lpf = 0.0;
     im_flux_reference_gen_init(&self->reference_gen, par, cfg->psi_s_nom,
-                               cfg->i_s_max, INFINITY, cfg->k_u, cfg->k_b);
-    im_flux_torque_ctrl_init(&self->flux_torque_ctrl, par, cfg->alpha_psi,
-                             cfg->alpha_tau, 0.0);
+                               cfg->i_s_max, cfg->tau_M_max, cfg->k_u, cfg->k_b);
+    im_flux_torque_ctrl_init(&self->flux_torque_ctrl, par, cfg->alpha_tau,
+                             cfg->alpha_psi, 0.0);
     /* Sensorless observer with the default gain (sensorless_k_o) */
     im_flux_observer_init(&self->observer, par, 1);
 }
@@ -328,28 +274,16 @@ static void im_vhz_control_system_compute_output(IMVHzControlSystem *self,
     fbk->u_s = enabled ? cexp(-I * fbk->theta_c) * u_c_ab : fbk->u_s_zoh;
     fbk->u_dc = meas->u_dc;
 
-    /* References, or with blocked gates, the standby references: the flux and
-     * torque controller tracks the estimated flux and torque */
+    /* References from the filtered torque estimate */
     ref->T_s = T_s;
-    if (enabled) {
-        im_reference_gen_flux_and_torque(&ctrl->reference_gen, ctrl->tau_M_lpf, fbk,
-                                         fbk->u_dc, &ref->psi_s, &ref->tau_M);
-    } else {
-        ref->tau_M = fbk->tau_M;
-        ref->psi_s = cabs(fbk->psi_s);
-    }
+    im_flux_reference_gen_compute_refs(&ctrl->reference_gen, ctrl->tau_M_lpf, fbk,
+                                       fbk->u_dc, &ref->psi_s, &ref->tau_M);
     ref->u_s = im_flux_torque_ctrl_compute_output(&ctrl->flux_torque_ctrl, ref->psi_s,
                                                   ref->tau_M, fbk);
 
-    /* Duty ratios for the PWM, the angle of the voltage reference advanced by
-     * k_comp*T_s*w_c, and the limited voltage reference without the advance */
-    double complex advance = cexp(I * self->k_comp * T_s * fbk->w_c);
-    double complex u_s_ab_ref = cexp(I * fbk->theta_c) * ref->u_s;
-    u_s_ab_ref *= advance;
-    double complex u_lim_ab;
-    pwm_compute_output(&self->pwm, T_s, u_s_ab_ref, fbk->u_dc, fbk->w_c, meas->i_c_ab,
-                       ref->d_abc, &u_lim_ab);
-    ref->u_s_lim = cexp(-I * fbk->theta_c) * conj(advance) * u_lim_ab;
+    ref->u_s_lim = converter_control_modulate(&self->pwm, self->k_comp, T_s, ref->u_s,
+                                              fbk->theta_c, fbk->w_c, fbk->u_dc,
+                                              meas->i_c_ab, ref->d_abc);
     ref->w_M = w_M_ref;
 }
 

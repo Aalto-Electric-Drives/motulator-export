@@ -13,7 +13,7 @@ repos:
 
   # Ruff formatter & linter
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.16.8
+    rev: v0.17.8
     hooks:
       - id: ruff
         args: [--fix]
@@ -29,3 +29,7 @@ repos:
         name: mdformat (MyST)
         additional_dependencies:
           - mdformat-myst
+        types_or: [markdown]
+        # The all-contributors bot writes the contributor table of README.md in its
+        # own format
+        exclude: ^README\.md$

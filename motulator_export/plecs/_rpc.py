@@ -6,13 +6,14 @@ from typing import Any
 
 import numpy as np
 
+URL = "http://localhost:1080/RPC2"  # Default port of the RPC interface of PLECS
+
 
 def simulate_plecs(
     path: str | Path,
     t_eval: np.ndarray,
-    url: str = "http://localhost:1080/RPC2",
-    mdl_outputs: list[str] | None = None,
-    ctrl_outputs: list[str] | None = None,
+    mdl_outputs: list[str],
+    ctrl_outputs: list[str],
 ) -> tuple[dict[str, np.ndarray], dict[str, np.ndarray]]:
     """
     Simulate the PLECS model via the XML-RPC interface of PLECS Standalone.
@@ -23,8 +24,6 @@ def simulate_plecs(
         Path of the model file.
     t_eval : ndarray
         Output times (s).
-    url : str, optional
-        URL of the RPC interface, defaults to "http://localhost:1080/RPC2".
     mdl_outputs, ctrl_outputs : list[str]
         Names of the signals in the output ports "mdl" and "ctrl".
 
@@ -37,7 +36,7 @@ def simulate_plecs(
 
     """
     path = Path(path).resolve()
-    server = xmlrpc.client.ServerProxy(url)
+    server = xmlrpc.client.ServerProxy(URL)
     # Close the model first, since loading a model that is already open (e.g., in
     # the PLECS window) does not reload it from the file
     try:
@@ -52,10 +51,9 @@ def simulate_plecs(
         server.plecs.close(path.stem)
     t = np.array(res["Time"])
     values = np.array(res["Values"])
-    mdl_names, ctrl_names = mdl_outputs or [], ctrl_outputs or []
-    n_mdl = len(mdl_names)
-    if values.shape[0] != n_mdl + len(ctrl_names):
+    n_mdl = len(mdl_outputs)
+    if values.shape[0] != n_mdl + len(ctrl_outputs):
         raise RuntimeError(f"Unexpected number of output signals: {values.shape}")
-    mdl = {"t": t, **dict(zip(mdl_names, values[:n_mdl], strict=True))}
-    ctrl = {"t": t, **dict(zip(ctrl_names, values[n_mdl:], strict=True))}
+    mdl = {"t": t, **dict(zip(mdl_outputs, values[:n_mdl], strict=True))}
+    ctrl = {"t": t, **dict(zip(ctrl_outputs, values[n_mdl:], strict=True))}
     return mdl, ctrl

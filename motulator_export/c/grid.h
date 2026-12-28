@@ -5,7 +5,7 @@
  * Python counterparts:
  *   motulator/grid/model/_converter_system.py  GridConverterSystem
  *   motulator/grid/model/_ac_filter.py         LFilter, LCLFilter
- *   motulator/grid/model/_ac_source.py         ThreePhaseSource
+ *   motulator/common/model/_ac_source.py       ThreePhaseSource
  *
  * The AC filter is an L filter or an LCL filter with an inductive-resistive grid
  * impedance, and the grid is a three-phase voltage source, whose angular frequency

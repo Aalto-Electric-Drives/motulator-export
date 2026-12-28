@@ -6,22 +6,21 @@
  *   motulator/common/model/_simulation.py  Simulation
  *   motulator/common/model/_base.py        ControlledConverter.modulate
  *   motulator/common/model/_pwm.py         Modulator, ZOH, CarrierComparison
- *   motulator/common/utils/_dead_time.py   averaged_gate_signals
  *   motulator/common/model/_converter.py   VoltageSourceConverter, DCBus
  *   motulator/common/model/_ac_port.py     ACPort, derivative, jacobian,
- *                                          leg_voltages, diode_margin, update_diodes
- *   motulator_export/plecs/_common.py      StepSignal
+ *                                          leg_voltages, rectified_current,
+ *                                          diode_margin, update_diodes
+ *   motulator_export/_common.py            StepSignal
  *   scipy/integrate/_ivp/rk.py             RK45 (used by solve_ivp in Simulation)
  *
  * A model (Model) consists of a voltage-source converter, its modulator (the
  * computational delay and the PWM model), optionally a DC-bus model feeding the
  * converter, and the continuous-time subsystems, whose state derivatives are given by
- * the function rhs. The control system
- * (ControlSystem) is run at its sampling instants. The switching state of the
- * converter is held constant between the sampling and switching instants, and the
- * states are integrated over these intervals using the Dormand-Prince method of
- * scipy (RK45). As in motulator, the states are complex, the real-valued states
- * having zero imaginary parts.
+ * the function rhs. The control system (ControlSystem) is run at its sampling
+ * instants. The switching state of the converter is held constant between the sampling
+ * and switching instants, and the states are integrated over these intervals using the
+ * Dormand-Prince method of scipy (RK45). As in motulator, the states are complex, the
+ * real-valued states having zero imaginary parts.
  *
  * The control system can block the gates of the converter (its gate enable), in
  * which case the diodes of the converter conduct according to the currents, and the
@@ -55,7 +54,7 @@
 /* Status codes of the simulation */
 #define SIM_OK 0
 #define SIM_ERROR_STEP_SIZE 1  /* The solver step size became too small */
-#define SIM_ERROR_NOT_FINITE 2 /* A state is not finite (e.g., NaN) */
+#define SIM_ERROR_NOT_FINITE 2 /* A state or a duty ratio is not finite */
 #define SIM_ERROR_SAMPLING 3   /* The sampling period is not positive */
 #define SIM_ERROR_MEMORY 4     /* The memory for the logs could not be allocated */
 #define SIM_ERROR_SWITCHING 5  /* Too many switching intervals in a sampling period */
@@ -68,7 +67,7 @@
 typedef double (*SignalFunction)(double t);
 
 /* Signal of time: steps from the value `before` to the values after[k] at t > time[k]
- * (StepSignal; a constant if there are no steps), or the function fcn if not NULL */
+ * (StepSignal, or a constant without steps), or the function fcn if not NULL */
 typedef struct {
     double before;
     int n;
@@ -170,7 +169,7 @@ static int modulator_modulate(Modulator *self, double T_s, const double d_abc[3]
 typedef struct {
     double complex i; /* Current (A) */
     double complex e; /* Voltage (V) at which the current derivative is zero */
-    double Y[2][2];   /* Inverse differential inductance matrix (1/H) */
+    double Y[2][2];   /* Inverse incremental inductance matrix (1/H) */
 } ACPort;
 
 /* Complex-valued function of a real or complex variable x, with its data */
@@ -192,12 +191,13 @@ static void jacobian(ComplexFunction f, const void *data, double complex x, doub
 /* Three-phase voltage-source converter with a constant DC-bus voltage, the dead time
  * resolved by the current directions given by the signum function, a current within
  * the tolerance of the diode-state transitions having no direction (current_direction
- * of _ac_port.py). With the gates
- * blocked, the diode state of each leg is 1 if its lower diode conducts, -1 if its
- * upper diode conducts, and 0 if the leg floats (see leg_voltages). */
+ * of _ac_port.py). With the gates blocked, the diode state of each leg is 1 if its
+ * lower diode conducts, -1 if its upper diode conducts, and 0 if the leg floats (see
+ * leg_voltages). */
 typedef struct {
     double u_dc;           /* DC-bus voltage (V) */
-    double u_th;           /* Threshold voltage (V) of the power devices */
+    double u_th;           /* Threshold voltage (V) of the power semiconductor
+                            * devices */
     double complex q_c_ab; /* Switching state */
     double complex s_c_ab; /* Current-direction vector at the latest switching */
     int enabled;           /* Gate enable (else the gates are blocked) */
@@ -324,7 +324,7 @@ struct Model {
 static double model_dc_voltage(const Model *self, const double complex *x);
 /* Converter voltage (V) at the time t and the states x (VoltageSourceConverter
  * .set_outputs), given by the AC port of the load with the gates blocked, and the
- * margin of the diode states (if margin is not NULL; infinite with the gates
+ * margin of the diode states if margin is not NULL (infinite with the gates
  * enabled) */
 static double complex model_converter_voltage(const Model *self, double t,
                                               const double complex *x, double *margin);

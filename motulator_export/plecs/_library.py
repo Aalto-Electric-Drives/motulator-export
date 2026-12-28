@@ -2,11 +2,11 @@
 Library of the blocks of motulator for PLECS (`motulator_lib.plecs`).
 
 The library has the blocks of the control systems of the PLECS models
-(`CONTROL_BLOCKS`), whose masks refer to the structs of the arguments of their
-top-level classes in the model initialization (e.g., `vector_ctrl`, `speed_ctrl`,
-and `pwm`), and the synchronous machine with a GradNet current map, which refers to
-the structs `machine` and `mechanics`. Its C-Script blocks include the C sources of
-the package by a path relative to the library. The models written with
+(`CONTROL_BLOCKS`), whose masks refer to the structs of the parts of the control
+system in the model initialization (e.g., `vector_ctrl`, `speed_ctrl`, and `pwm`),
+and the synchronous machine with a GradNet current map, which refers to the structs
+`machine` and `mechanics`. Its C-Script blocks include the C sources of the package by
+a path relative to the library. The models written with
 ``library=True`` refer to it by Model References. The library is part of the
 package, and `tests/test_library.py` checks that it is up to date: run
 ``python -m motulator_export.plecs._library`` after changing the blocks.
@@ -72,12 +72,11 @@ def library_text(path: Path = LIBRARY) -> str:
     return _model_text(path, "", 1.0, 1e-4, sch, (440, 800), False)
 
 
-def write_library(path: str | Path = LIBRARY) -> Path:
-    """Write the library file (by default, that of the package)."""
-    path = Path(path)
-    path.write_text(library_text(path), encoding="utf-8")
-    return path
+def write_library() -> None:
+    """Write the library file of the package."""
+    LIBRARY.write_text(library_text(LIBRARY), encoding="utf-8")
 
 
 if __name__ == "__main__":
-    print(f"Wrote {write_library()}")
+    write_library()
+    print(f"Wrote {LIBRARY}")

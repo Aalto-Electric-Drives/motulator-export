@@ -4,9 +4,8 @@
 % (mfun_*.m) by motulator_export.simulink.
 %
 % Python counterparts:
-%   motulator/grid/control/_common.py            PLL
-%   motulator/grid/control/_gfl_current_vector.py  CurrentController,
-%                                                CurrentVectorController
+%   motulator/grid/control/_gfl_current_vector.py  PLL, CurrentReferenceGenerator,
+%                                                  CurrentController
 
 function self = pll_init(u_nom, w_nom, alpha_pll)
 %PLL_INIT Phase-locked loop including the PCC voltage filtering (PLL).
@@ -15,15 +14,14 @@ self = struct('k_p', 2*alpha_pll, 'k_i', alpha_pll*alpha_pll, 'w_g', w_nom, ...
 end
 
 function out = pll_compute_output(self, i_c_ab, u_g_ab)
-%PLL_COMPUTE_OUTPUT Feedback signals (PLLOutputs) from the converter current and the
+%PLL_COMPUTE_OUTPUT Feedback signals (ObserverOutputs) from the converter current and the
 %   PCC voltage in stationary coordinates (the field u_c is zero, and u_dc is not
 %   included).
 theta_c = self.theta_c;
 w_g = self.w_g;
 % Coordinate transformations
-rot = exp(-1i*theta_c);
-i_c = rot*i_c_ab;
-u_g_meas = rot*u_g_ab;
+i_c = exp(-1i*theta_c)*i_c_ab;
+u_g_meas = exp(-1i*theta_c)*u_g_ab;
 % Filtered d component of the PCC voltage
 u_g = self.u_g;
 % Error signal and the angular speed of the coordinate system
@@ -60,24 +58,19 @@ k_p = (alpha_c + alpha_i)*L;
 ctrl = complex_pi_init(k_p, k_i, k_t);
 end
 
-function i_c_ref = gfl_current_reference(p_g_ref, q_g_ref, u_g)
-%GFL_CURRENT_REFERENCE Current reference from the power references and the filtered
-%   d component u_g of the PCC voltage (CurrentVectorController.compute_output,
-%   before the CurrentLimiter), the voltage bounded away from zero.
+function [p_g, q_g, i_c] = gfl_compute_current_ref(i_max, p_g_ref, q_g_ref, u_g)
+%GFL_COMPUTE_CURRENT_REF Current reference limited to i_max and the power references
+%   corresponding to it (CurrentReferenceGenerator), u_g being the filtered d
+%   component of the PCC voltage.
+% Reference current, with the voltage bounded away from zero
 if u_g < 0
-    u_g = -max(-u_g, 1e-6);
+    u_g_lim = -max(-u_g, 1e-6);
 else
-    u_g = max(u_g, 1e-6);
+    u_g_lim = max(u_g, 1e-6);
 end
-i_c_ref = (p_g_ref - 1i*q_g_ref)/(1.5*u_g);
-end
-
-function [p_g_ref, q_g_ref] = gfl_power_references(i_c_ref, u_g)
-%GFL_POWER_REFERENCES Power references corresponding to the limited current
-%   reference i_c_ref (CurrentVectorController.compute_output, after the
-%   CurrentLimiter), which are also used for the anti-windup of the DC-bus voltage
-%   controller.
-s_g_ref = 1.5*u_g*conj(i_c_ref);
-p_g_ref = real(s_g_ref);
-q_g_ref = imag(s_g_ref);
+i_c = current_limiter(i_max, (p_g_ref - 1i*q_g_ref)/(1.5*u_g_lim));
+% Power references corresponding to the limited current
+s_g = 1.5*u_g*conj(i_c);
+p_g = real(s_g);
+q_g = imag(s_g);
 end

@@ -3,23 +3,23 @@ Blocks of the control systems shared by the control methods.
 
 In the control systems, each class of motulator is a block with a mask of its
 arguments, in the hierarchy of motulator. The masks of the composite classes
-pass the parameters to the blocks inside them as the constructors of motulator do.
-The mask of the top-level class (e.g., VectorControlSystem) has the arguments of its
-class as structs (`TOP_ARGS`), which the model initialization (`init_script` of the
-modules of the control methods) defines as in the motulator API. The blocks of the
-classes are C-Script blocks (S-functions in Simulink), which initialize their states
-from their own parameters with the C port of the control method (`Signals`).
+pass the parameters to the blocks inside them. The mask of the control system has
+its parts as structs (`TOP_ARGS`), named as in the examples of motulator and nested
+as its classes, which the model initialization (`init_script`) defines. The
+blocks of the classes are C-Script blocks (S-functions in Simulink), which initialize
+their states from their own parameters with the C port of the control method
+(`Signals`).
 
 The measurements, the feedback signals, and the references are signal vectors
 (meas, fbk, and ref, defined in the C header of the control method), whose fields
 are selected by Selector blocks where motulator accesses them.
 
 This module contains the classes common to the control methods (`PWM`,
-`SpeedController`, `SpeedObserver`, and `CurrentLimiter`) and the top levels
-`VectorControlSystem` and `GridConverterControlSystem` with the blocks of their
-methods (`get_measurement` and `modulate`) and of the monitored signals. The
-classes of the control methods are in `_sm_control`, `_im_control`, and
-`_grid_control`.
+`SpeedController`, `SpeedObserver`, `RateLimiter`, and `CurrentLimiter`) and the top
+levels `VectorControlSystem`, `VHzControlSystem`, and `GridConverterControlSystem`
+with the blocks of their methods (`get_measurement` and `modulate`) and of the
+monitored signals. The classes of the control methods are in the other control
+modules (e.g., `_sm_control`).
 
 """
 
@@ -29,7 +29,7 @@ from dataclasses import dataclass
 from typing import Any, cast
 
 import numpy as np
-from motulator.common.control._pwm import PWM, InverterNonlinearity
+from motulator.common.control import PWM, InverterNonlinearity
 
 from motulator_export._common import C_SOURCES, c_define
 from motulator_export.plecs._common import (
@@ -274,23 +274,69 @@ class Signals:
 # %%
 # Blocks of the common classes
 T_S = Param("T_s", "T_s: Sampling period (s)", "T_s")
-# The initial state of the observer of a vector controller (the attribute observer
-# of motulator) as a struct in the model initialization, and the initial speed
-# estimate of its SpeedFluxObserver (SpeedFluxObserver.w_M)
-OBSERVER = Param(
-    "observer",
-    "observer: Initial state of the observer as a struct: w_M, the speed estimate",
-    "vector_ctrl.observer",
-)
+
+
+def part(name: str, title: str, ctrl: str = "vector_ctrl") -> Param:
+    """A part of the inner controller `ctrl` as a struct of its arguments."""
+    return Param(name, f"{name}: {title} as a struct", f"{ctrl}.{name}")
+
+
+# Parts of the vector controllers, the observer having also the initial speed estimate
+# (SpeedFluxObserver.w_M), and the current controller a field marking its class
+OBSERVER = part("observer", "Observer (SpeedFluxObserver)")
 OBSERVER_W_M = Param("w_M", "w_M: Initial speed estimate (rad/s)", "observer.w_M")
+FLUX_TORQUE_CTRL = part(
+    "flux_torque_ctrl", "Flux and torque controller (FluxTorqueController)"
+)
+CURRENT_CTRL = part(
+    "current_ctrl",
+    "Current controller (CurrentController, or DiscreteCurrentController if discrete "
+    "= 1)",
+)
+# Arguments of the FluxTorqueController from its struct
+FLUX_TORQUE_CTRL_PARAMS = [
+    Param(
+        "alpha_tau",
+        "alpha_tau: Torque-control bandwidth (rad/s)",
+        "flux_torque_ctrl.alpha_tau",
+    ),
+    Param(
+        "alpha_psi",
+        "alpha_psi: Flux-control bandwidth (rad/s), [] = alpha_tau",
+        "flux_torque_ctrl.alpha_psi",
+    ),
+    Param(
+        "alpha_i",
+        "alpha_i: Integral-action bandwidth (rad/s), [] = alpha_tau",
+        "flux_torque_ctrl.alpha_i",
+    ),
+]
+# Arguments of the CurrentController of a drive from its struct
+CURRENT_CTRL_PARAMS = [
+    Param(
+        "alpha_c",
+        "alpha_c: Reference-tracking bandwidth (rad/s)",
+        "current_ctrl.alpha_c",
+    ),
+    Param(
+        "alpha_i",
+        "alpha_i: Integral-action bandwidth (rad/s), [] = alpha_c, not used if "
+        "discrete",
+        "current_ctrl.alpha_i",
+    ),
+    Param(
+        "discrete",
+        "discrete: DiscreteCurrentController (1) or CurrentController (0)",
+        "current_ctrl.discrete",
+    ),
+]
 SAMPLING = "static double T_s; /* Sampling period */\n"
 
-# Update of the current controllers of current-vector control
-# (CurrentVectorController.update), with the inputs i_s_ref, fbk, u_c_lim_ab (the
-# limited voltage reference of the PWM in stationary coordinates), and enable (the
-# gate enable): the voltage of the update. In the MATLAB code, the update is done at
-# the next call (u_c_lim_ab and enable come through unit delays), so the feedback
-# signals are stored in the state.
+# Update of the current controllers of current-vector control, with the inputs
+# i_s_ref, fbk, u_c_lim_ab (the limited voltage reference of the PWM in stationary
+# coordinates), and enable (the gate enable): the voltage of the update. In the MATLAB
+# code, the update is done at the next call (u_c_lim_ab and enable come through unit
+# delays), so the feedback signals are stored in the state.
 CURRENT_CTRL_UPDATE = (
     "/* The discrete-time controller takes its limited output, except with blocked\n"
     " * gates, when the open-circuit voltage of the observer is the realized one */\n"
@@ -409,9 +455,11 @@ def speed_controller(sig: Signals) -> CBlock:
 
 
 def pwm(
-    sig: Signals, standby: tuple[str, str] = ("NAN", "complex(NaN, NaN)"),
-    standby_input: bool = False, limited: bool = False
-) -> Subsystem:  # fmt: skip
+    sig: Signals,
+    standby: tuple[str, str] = ("NAN", "complex(NaN, NaN)"),
+    standby_input: bool = False,
+    limited: bool = False,
+) -> Subsystem:
     """
     PWM: the duty ratios (compute_output) and the realized voltage.
 
@@ -433,7 +481,7 @@ def pwm(
         "error (MME) overmodulation (PWM), with the duty-ratio error model d_err = "
         "InverterNonlinearity(t_d, u_th, sign) and its compensation, the minimum "
         "pulses, and the single update. The blocks inside are its methods "
-        "compute_output and get_realized_voltage. "
+        "compute_output and get_realized_voltages. "
         + (
             "In standby of the control system (the input standby nonzero)"
             if standby_input
@@ -557,7 +605,7 @@ def pwm(
         + "pwm_update(&self, T_s, d_abc);\n"
     )
     realized = CBlock(
-        "get_realized_voltage",
+        "get_realized_voltages",
         [Port(ctrl, 1), meas, Port("d_abc", 3)],
         [Port("u_c_ab", 2), Port("u_c_zoh_ab", 2)],
         sig.class_code("PWM", start, output, update, SAMPLING),
@@ -593,11 +641,11 @@ def pwm(
     d_abc_to_realized = (
         [
             ("compute_output:d_abc", "Goto d_abc"),
-            ("From d_abc", "get_realized_voltage:d_abc"),
+            ("From d_abc", "get_realized_voltages:d_abc"),
             ("compute_output:u_c_lim_ab", "u_c_lim_ab"),
         ]
         if limited
-        else [("compute_output:d_abc", "get_realized_voltage:d_abc")]
+        else [("compute_output:d_abc", "get_realized_voltages:d_abc")]
     )
     return Subsystem(
         "PWM",
@@ -614,39 +662,39 @@ def pwm(
         ],
         [compute, realized, *(d_abc_tags if limited else [])],
         [
-            (ctrl, f"get_realized_voltage:{ctrl}"),
+            (ctrl, f"get_realized_voltages:{ctrl}"),
             ("meas", "compute_output:meas"),
-            ("meas", "get_realized_voltage:meas"),
+            ("meas", "get_realized_voltages:meas"),
             ("u_c_ref_ab", "compute_output:u_c_ref_ab"),
             ("w", "compute_output:w"),
             ("compute_output:d_abc", "d_abc"),
             *d_abc_to_realized,
-            ("get_realized_voltage:u_c_ab", "u_c_ab"),
-            ("get_realized_voltage:u_c_zoh_ab", "u_c_zoh_ab"),
+            ("get_realized_voltages:u_c_ab", "u_c_ab"),
+            ("get_realized_voltages:u_c_zoh_ab", "u_c_zoh_ab"),
         ],
         columns=[
             ["meas", ctrl, "u_c_ref_ab", "w"]
             if standby_input
             else ["meas", "u_c_ref_ab", "w", ctrl],
             ["From d_abc", "compute_output"] if limited else ["compute_output"],
-            ["get_realized_voltage", "Goto d_abc"]
+            ["get_realized_voltages", "Goto d_abc"]
             if limited
-            else ["get_realized_voltage"],
+            else ["get_realized_voltages"],
             ["u_c_ab", "u_c_zoh_ab", *(["u_c_lim_ab"] if limited else []), "d_abc"],
         ],
         align=(
             {
-                "From d_abc": "get_realized_voltage:d_abc",
-                "compute_output:meas": "get_realized_voltage:d_abc+2",
+                "From d_abc": "get_realized_voltages:d_abc",
+                "compute_output:meas": "get_realized_voltages:d_abc+2",
                 "Goto d_abc": "compute_output:d_abc+1",
                 "u_c_lim_ab": "compute_output:u_c_lim_ab",
             }
             if limited
-            else {"get_realized_voltage:d_abc": "compute_output:d_abc-1"}
+            else {"get_realized_voltages:d_abc": "compute_output:d_abc-1"}
         )
         | {
-            "meas": "get_realized_voltage:meas",
-            "u_c_ab": "get_realized_voltage:u_c_ab",
+            "meas": "get_realized_voltages:meas",
+            "u_c_ab": "get_realized_voltages:u_c_ab",
             "d_abc": "compute_output:d_abc",
         },
         tags=[ctrl],
@@ -804,81 +852,13 @@ def standby(sig: Signals) -> CBlock:
     )
 
 
-def compute_standby_output(
-    sig: Signals, ports: list[Port], standby: list[str]
-) -> CBlock:
-    """
-    References of compute_output of a controller, or while the gates are blocked (the
-    input enable is zero), those of its compute_standby_output.
-
-    The references `ports` of compute_output (e.g., the flux and torque references of
-    the reference generator), the inputs named with the suffix "_in", are passed
-    through to the outputs, or replaced by the C expressions `standby` (an element
-    of the outputs each) of the feedback signals fbk (e.g., the estimated flux and
-    torque), which the controller then tracks.
-
-    """
-    if len(standby) != sum(p.width for p in ports):
-        raise ValueError("The standby references must match the widths of the ports")
-    inputs = [Port(ENABLE, 1), *(Port(f"{p.name}_in", p.width) for p in ports)]
-    inputs.append(sig.port("fbk"))
-    passed, replaced, m_passed, m_replaced = "", "", "", ""
-    values = iter(standby)
-    for k, p in enumerate(ports):
-        exprs = [next(values) for _ in range(p.width)]
-        passed += "".join(
-            f"    OutputSignal({k}, {j}) = InputSignal({k + 1}, {j});\n"
-            for j in range(p.width)
-        )
-        replaced += "".join(
-            f"    OutputSignal({k}, {j}) = {e};\n" for j, e in enumerate(exprs)
-        )
-        m_passed += f"    {p.name} = {p.name}_in;\n"
-        m_exprs = "; ".join(c_to_matlab(e, inputs) for e in exprs)
-        m_replaced += f"    {p.name} = " + (
-            f"[{m_exprs}];\n" if p.width > 1 else f"{m_exprs};\n"
-        )
-    comment = (
-        "References of compute_output, or while the gates are blocked, of\n"
-        "compute_standby_output"
-    )
-    output = (
-        sig.read(len(ports) + 1, "fbk")
-        + "/* "
-        + comment.replace("\n", "\n * ")
-        + " */\n"
-        "if (InputSignal(0, 0) > 0.0) {\n" + passed + "} else {\n" + replaced + "}\n"
-    )
-    mcode = MCode(
-        output="% "
-        + comment.replace("\n", "\n% ")
-        + "\n"
-        + "if enable > 0\n"
-        + m_passed
-        + "else\n"
-        + m_replaced
-        + "end\n",
-        inputs={"fbk": sig.vector("fbk")},
-    )
-    return CBlock(
-        "compute_standby_output",
-        inputs,
-        [Port(p.name, p.width) for p in ports],
-        sig.function_code(output),
-        [],
-        sig.sfunction("standby_output"),
-        sample_time=None,
-        mcode=mcode,
-    )
-
-
 def current_limiter(sig: Signals) -> CBlock:
     """Current limiter (CurrentLimiter)."""
     mask = Mask(
         "CurrentLimiter (motulator)",
         "Current limiter (CurrentLimiter): the magnitude of the current reference is "
         "limited to i_max.",
-        [Param("i_max", "i_max: Maximum current (A), peak value", "cfg.i_max")],
+        [Param("i_max", "i_max: Maximum current (A), peak value", "i_max")],
     )
     start = checks(["i_max"], ["i_max"]) + "i_max = P(0, 0);\n"
     output = (
@@ -943,9 +923,33 @@ def rate_limiter(sig: Signals) -> CBlock:
     )
 
 
+# Arguments of the observer-based V/Hz controllers of synchronous and induction
+# machines, and the FluxTorqueController that their mask initializations define from
+# them, without the integral action
+VHZ_PARAMS = [
+    Param(
+        "alpha_tau", "alpha_tau: Torque-control bandwidth (rad/s)", "vhz_ctrl.alpha_tau"
+    ),
+    Param(
+        "alpha_psi", "alpha_psi: Flux-control bandwidth (rad/s)", "vhz_ctrl.alpha_psi"
+    ),
+    Param(
+        "alpha_f",
+        "alpha_f: Low-pass-filter bandwidth of the torque estimate (rad/s)",
+        "vhz_ctrl.alpha_f",
+    ),
+]
+FLUX_TORQUE_CTRL_INIT = (
+    "% Flux and torque controller without the integral action\n"
+    "flux_torque_ctrl.alpha_tau = alpha_tau;\n"
+    "flux_torque_ctrl.alpha_psi = alpha_psi;\n"
+    "flux_torque_ctrl.alpha_i = 0;\n"
+)
+
+
 def torque_filter(sig: Signals) -> CBlock:
     """Low-pass filter of the torque estimate (tau_M_lpf of a V/Hz controller)."""
-    params = ["cfg.alpha_f", "cfg.T_s"]
+    params = ["alpha_f", "T_s"]
     start = (
         checks(params, params) + "/* Low-pass-filtered torque estimate */\n"
         "self = 0.0;\n"
@@ -966,7 +970,7 @@ def torque_filter(sig: Signals) -> CBlock:
         params,
         sig.sfunction("torque_filter"),
         feedthrough=[0],
-        sample_time="cfg.T_s",
+        sample_time="T_s",
         mcode=MCode(
             start="% Low-pass-filtered torque estimate\nself = 0;\n",
             output="tau_M_lpf = self;\n",
@@ -978,8 +982,7 @@ def torque_filter(sig: Signals) -> CBlock:
 
 def pwm_values(pwm: PWM) -> dict[str, Any]:
     """
-    Get the parameter values of the PWM (the struct pwm of the model
-    initialization).
+    Get the arguments of the PWM (the struct pwm of the model initialization).
 
     Only the duty-ratio error model `d_err = InverterNonlinearity(t_d, u_th, sign)`
     with `sign = np.sign` (the default) or `sign = lambda i: np.tanh(i/i_0)` is
@@ -1002,13 +1005,13 @@ def pwm_values(pwm: PWM) -> dict[str, Any]:
             raise NotImplementedError("Only t_d >= 0 and u_th >= 0 supported")
         i_0 = _sign_scale(model.sign)
     return {
-        "pwm_t_d": t_d,
-        "pwm_u_th": u_th,
-        "pwm_i_0": i_0,
-        "pwm_feedforward": int(pwm.feedforward),
-        "pwm_d_min": float(pwm.d_min),
-        "pwm_single_update": int(pwm.single_update),
-        "pwm_overmodulation": pwm.overmodulation,
+        "t_d": t_d,
+        "u_th": u_th,
+        "i_0": i_0,
+        "feedforward": int(pwm.feedforward),
+        "d_min": float(pwm.d_min),
+        "single_update": int(pwm.single_update),
+        "overmodulation": pwm.overmodulation,
     }
 
 
@@ -1423,7 +1426,7 @@ def grid_converter_control_system(
     The inputs are `enable`, the two references, and the inputs of the measurements.
     The inner controller has the inputs `enable`, the references, `meas`, `u_c_ab`,
     and optionally `u_c_zoh_ab`, and the outputs `fbk` and `ref`. The inputs of the
-    monitored signals are `enable`, `fbk`, and `ref`.
+    monitored signals are `fbk` and `ref`.
 
     """
     ic = inner_ctrl.name
@@ -1510,14 +1513,12 @@ def vhz_control_system(
     The inputs are `enable`, the speed reference `w_M_ref`, and the inputs of the
     measurements. The speed reference is limited by the rate limiter. The V/Hz
     controller has the inputs `w_M` (the rate-limited speed reference), `meas`,
-    `u_c_ab`, and optionally `enable` and `u_c_zoh_ab`, and the outputs `fbk` and
-    `ref`. The inputs of the monitored signals are `enable`, `fbk`, `ref`, and
-    `w_M_ref` (the rate-limited speed reference).
+    `u_c_ab`, and optionally `u_c_zoh_ab`, and the outputs `fbk` and `ref`. The inputs
+    of the monitored signals are `fbk`, `ref`, and `w_M_ref`.
 
     """
     vc = vhz_ctrl.name
-    names = [p.name for p in vhz_ctrl.inputs]
-    zoh = "u_c_zoh_ab" in names
+    zoh = "u_c_zoh_ab" in [p.name for p in vhz_ctrl.inputs]
     fbk, ref = sig.width("fbk"), sig.width("ref")
     # The feedback signals, the references, and the rate-limited speed reference to
     # the monitored signals by tags
@@ -1545,7 +1546,6 @@ def vhz_control_system(
         ],
         [
             (ENABLE, "PWM:enable"),
-            *([(ENABLE, f"{vc}:enable")] if ENABLE in names else []),
             ("w_M_ref", "RateLimiter:u"),
             ("RateLimiter:y", f"{vc}:w_M"),
             ("RateLimiter:y", "Goto w_M"),
@@ -1592,60 +1592,46 @@ def vhz_control_system(
     )
 
 
-# Arguments of the top-level classes of the control systems, the mask parameters of
-# the control-system blocks: the variable and the prompt ({} the class of the inner
-# controller), and the mask initialization computing the sampling period (and the
-# mode of a vector controller) from the configuration of the inner controller
+# Parts of the control systems, the mask parameters of the control-system blocks: the
+# variable (named as in the examples of motulator) and the prompt ({} the class of the
+# inner controller), and the mask initialization taking the sampling period (and the
+# mode of a vector controller) from the inner controller
 TOP_ARGS = {
     "VectorControlSystem": (
         [
-            (
-                "vector_ctrl",
-                "vector_ctrl: Vector controller ({}) as a struct: par, cfg, observer",
-            ),
+            ("vector_ctrl", "vector_ctrl: Vector controller ({}) as a struct"),
             (
                 "speed_ctrl",
                 "speed_ctrl: Speed controller (SpeedController) as a struct",
             ),
             ("pwm", "pwm: PWM as a struct"),
         ],
-        "T_s = vector_ctrl.cfg.T_s;\nsensorless = vector_ctrl.cfg.sensorless;\n"
+        "T_s = vector_ctrl.T_s;\nsensorless = vector_ctrl.observer.sensorless;\n"
         "% Angle-advance factor (k_comp of the vector controller), zero with the\n"
-        "% direct discrete-time current controller\n"
+        "% DiscreteCurrentController\n"
         "k_comp = 1.5;\n"
-        "if isfield(vector_ctrl.cfg, 'discrete') && vector_ctrl.cfg.discrete\n"
+        "if isfield(vector_ctrl, 'current_ctrl') && "
+        "vector_ctrl.current_ctrl.discrete\n"
         "  k_comp = 0;\n"
-        "end\n"
-        "% Initial speed estimate of the observer, zero if not given (e.g., in a\n"
-        "% model written before the initial state of the observer was exported)\n"
-        "if ~isfield(vector_ctrl, 'observer') || "
-        "~isfield(vector_ctrl.observer, 'w_M')\n"
-        "  vector_ctrl.observer.w_M = 0;\n"
         "end\n",
     ),
     "VHzControlSystem": (
         [
-            ("vhz_ctrl", "vhz_ctrl: V/Hz controller ({}) as a struct of its arguments"),
+            ("vhz_ctrl", "vhz_ctrl: V/Hz controller ({}) as a struct"),
             (
                 "slew_rate",
                 "slew_rate: Slew rate of the speed reference (mechanical rad/s²)",
             ),
             ("pwm", "pwm: PWM as a struct"),
         ],
-        "% Sampling period (cfg.T_s of ObserverBasedVHzController, or T_s of\n"
-        "% OpenLoopVHzController)\n"
-        "if isfield(vhz_ctrl, 'cfg')\n"
-        "  T_s = vhz_ctrl.cfg.T_s;\n"
-        "else\n"
-        "  T_s = vhz_ctrl.T_s;\n"
-        "end\n",
+        "T_s = vhz_ctrl.T_s;\n",
     ),
     "GridConverterControlSystem": (
         [
-            ("inner_ctrl", "inner_ctrl: Inner controller ({}) as a struct: cfg"),
+            ("inner_ctrl", "inner_ctrl: Inner controller ({}) as a struct"),
             ("pwm", "pwm: PWM as a struct"),
         ],
-        "T_s = inner_ctrl.cfg.T_s;\n",
+        "T_s = inner_ctrl.T_s;\n",
     ),
 }
 
@@ -1672,16 +1658,15 @@ def control_block(
     args, init = TOP_ARGS[cls]
     if torque:
         args = [(v, p) for v, p in args if v != "speed_ctrl"]
-    params = [MaskParam(v, p.format(inner), cls, "", True) for v, p in args]
+    params = [MaskParam(v, p.format(inner), cls) for v, p in args]
     return ControlBlock(
         name=name,
         mask_type=f"{name} (motulator)",
         description=description
         + " Each class of motulator is a block with a mask of its arguments, nested as "
         f"in motulator: the arguments of {cls} are structs of the arguments of its "
-        "parts, from which the blocks inside get their parameters as in the "
-        "constructors of motulator. The sampling period is cfg.T_s of the inner "
-        "controller." + ENABLE_DESCRIPTION,
+        "parts, from which the blocks inside get their parameters."
+        + ENABLE_DESCRIPTION,
         mask_params=params,
         inputs=[p.name for p in inputs],
         input_widths=[p.width for p in inputs],
@@ -1715,18 +1700,22 @@ def torque_outputs(outputs: dict[str, list[str]]) -> dict[str, list[str]]:
 # classes in the model initialization, named as the arguments
 VALUES = {v: v for args, _ in TOP_ARGS.values() for v, _ in args}
 
-# Sampling period in the model initialization (the configuration of the inner
-# controller)
-T_S_EXPR = "cfg.T_s"
 
-
-def mask_values(block: ControlBlock) -> dict[str, str]:
-    """Mask values of a control-system block, those of VALUES that it has."""
-    return {m.variable: VALUES[m.variable] for m in block.mask_params}
+def sampling_period(block: ControlBlock) -> str:
+    """
+    Sampling period in the model initialization: that of the inner controller, the
+    first argument of the control system.
+    """
+    return f"{block.mask_params[0].variable}.T_s"
 
 
 # %%
 # Model initialization
+def arguments(obj: Any, *names: str) -> dict[str, Any]:
+    """Arguments of a part of the control system, its attributes of the same names."""
+    return {name: getattr(obj, name) for name in names}
+
+
 def _value(value: Any) -> str:
     """Value in the model initialization: an integer without the decimal point."""
     if isinstance(value, str):
@@ -1741,71 +1730,54 @@ def assign(name: str, value: Any) -> str:
     return f"{name} = {_value(value)};\n"
 
 
-def init_header(variables: list[tuple[str, Any]], comment: str) -> str:
-    """The comment and the variables of the system model."""
+# Comments of the structs of the control system in the model initialization
+STRUCT_COMMENTS = {
+    "vector_ctrl": "% Vector controller\n",
+    "vhz_ctrl": "% V/Hz controller\n",
+    "inner_ctrl": "% Inner controller\n",
+    "par": "% Machine model of the control system\n",
+    "psi_s_dq_fcn": "% GradNet flux map of the machine model\n",
+    "reference_gen": "% Reference generator\n",
+    "current_ctrl": "% Current controller\n",
+    "flux_torque_ctrl": "% Flux and torque controller\n",
+    "observer": "% Observer\n",
+    "u_s_ref": "% V/Hz curve u_0 + k*w_s\n",
+    "speed_ctrl": "% Speed controller\n",
+    "slew_rate": "% Slew rate of the speed reference (mechanical rad/s^2)\n",
+    "pwm": "% PWM: the duty-ratio error model d_err = InverterNonlinearity(t_d, u_th,\n"
+    "% sign) with sign = tanh(i/i_0) (np.sign if i_0 = 0, no error model if\n"
+    "% t_d = u_th = 0), its compensation, the minimum duty ratio of a switching\n"
+    "% leg, the single update (1) or the double update (0) of the duty ratios,\n"
+    "% and the overmodulation ('MPE' or 'MME')\n",
+}
+
+
+def _assign_struct(name: str, value: Any) -> str:
+    """Assignments of a struct: the structs in it, and its other fields."""
+    comment = STRUCT_COMMENTS[name.rpartition(".")[2]]
+    if not isinstance(value, dict):
+        return comment + assign(name, value)
+    structs = {n: v for n, v in value.items() if isinstance(v, dict)}
+    fields = "".join(
+        assign(f"{name}.{n}", v) for n, v in value.items() if n not in structs
+    )
+    return "".join(_assign_struct(f"{name}.{n}", v) for n, v in structs.items()) + (
+        comment + fields if fields else ""
+    )
+
+
+def init_script(
+    variables: list[tuple[str, Any]], values: dict[str, Any], comment: str
+) -> str:
+    """
+    Model initialization: the variables of the system model, and the structs of the
+    control system from its arguments `values`, nested as in motulator.
+    """
     return (
         comment + "\n"
         "%% System model\n" + "".join(assign(n, v) for n, v in variables) + "\n"
         "%% Control system ([] = None, the default)\n"
-    )
-
-
-# Arguments of the inner controllers of the drives (the machine model and the
-# configuration)
-PAR_CFG = ["par", "cfg"]
-
-
-def inner_ctrl_init(name: str, cls: str, title: str, fields: list[str]) -> str:
-    """
-    The struct `name` of the inner controller of the class `cls` in the model
-    initialization, composed of the structs `fields` above it (e.g., par and cfg).
-    """
-    return f"% {title} ({cls})\n" + "".join(f"{name}.{f} = {f};\n" for f in fields)
-
-
-def observer_init(values: dict[str, Any]) -> str:
-    """
-    The initial speed estimate of the observer of the vector controller in the model
-    initialization (`vector_ctrl.observer.w_M`, as in motulator).
-    """
-    return "% Initial speed estimate of the observer (SpeedFluxObserver.w_M)\n" + (
-        assign("vector_ctrl.observer.w_M", values["observer_w_M"])
-    )
-
-
-def speed_ctrl_init(values: dict[str, Any]) -> str:
-    """
-    The struct speed_ctrl of the model initialization, none in the torque-control
-    mode (without the values of the speed controller).
-    """
-    if "speed_J" not in values:
-        return ""
-    return "% Speed controller (SpeedController)\n" + "".join(
-        assign(f"speed_ctrl.{n}", values[f"speed_{n}"])
-        for n in ("J", "alpha_s", "alpha_i", "tau_M_max")
-    )
-
-
-def pwm_init(values: dict[str, Any]) -> str:
-    """The struct pwm of the model initialization."""
-    return (
-        "% PWM: the duty-ratio error model d_err = InverterNonlinearity(t_d, u_th,\n"
-        "% sign) with sign = tanh(i/i_0) (np.sign if i_0 = 0, no error model if\n"
-        "% t_d = u_th = 0), its compensation, the minimum duty ratio of a switching\n"
-        "% leg, the single update (1) or the double update (0) of the duty ratios,\n"
-        "% and the overmodulation ('MPE' or 'MME')\n"
-        + "".join(
-            assign(f"pwm.{n}", values[f"pwm_{n}"])
-            for n in (
-                "t_d",
-                "u_th",
-                "i_0",
-                "feedforward",
-                "d_min",
-                "single_update",
-                "overmodulation",
-            )
-        )
+        + "".join(_assign_struct(n, v) for n, v in values.items())
     )
 
 

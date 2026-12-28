@@ -65,13 +65,11 @@ def build_system(
             n_p=2, u_s_ref=lambda w_s: 1j * w_s * base.psi
         )
         return mdl, control.VHzControlSystem(vhz_ctrl, slew_rate=2 * pi * 60)
-    est_par = control.InductionMachineInvGammaPars(
-        n_p=2, R_s=3.7, R_R=2.1, L_sgm=0.021, L_M=0.224
+    est_par = par  # Assume accurate model parameter estimates
+    reference_gen = control.FluxReferenceGenerator(
+        est_par, psi_s_nom=base.psi, i_s_max=1.5 * base.i
     )
-    cfg = control.ObserverBasedVHzControllerCfg(
-        psi_s_nom=base.psi, i_s_max=1.5 * base.i
-    )
-    vhz_ctrl = control.ObserverBasedVHzController(est_par, cfg)
+    vhz_ctrl = control.ObserverBasedVHzController(est_par, reference_gen)
     return mdl, control.VHzControlSystem(vhz_ctrl, slew_rate=2 * pi * 120)
 
 

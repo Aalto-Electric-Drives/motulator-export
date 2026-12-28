@@ -3,7 +3,7 @@
  * motulator.
  *
  * Python counterparts:
- *   motulator/grid/control/_gfm_observer.py  Observer,
+ *   motulator/grid/control/_gfm_observer.py  DisturbanceObserver,
  *                                            ObserverBasedGridFormingController
  *   motulator/grid/control/_common.py        CurrentLimiter
  *   motulator/grid/control/_base.py          GridConverterControlSystem
@@ -19,8 +19,7 @@
 
 #include "common.h"
 
-/* Configuration (ObserverBasedGridFormingControllerCfg). As in motulator, the
- * optional parameters default to None, represented here by NAN. */
+/* Arguments of the controller (ObserverBasedGridFormingController), NAN for None */
 typedef struct {
     double i_max;   /* Maximum current (A), peak value */
     double L;       /* Total inductance estimate (H) */
@@ -34,9 +33,7 @@ typedef struct {
     double T_s;     /* Sampling period (s) */
 } GFMControllerCfg;
 
-/* Configuration with the defaults of motulator for a given maximum current and
- * total inductance */
-static GFMControllerCfg gfm_controller_cfg(double i_max, double L);
+/* The defaults of motulator for a given maximum current and total inductance */
 
 /* Measurements */
 typedef struct {
@@ -45,7 +42,7 @@ typedef struct {
     double complex u_g_ab; /* PCC voltage (V), used only with blocked gates */
 } GFMMeasurements;
 
-/* Feedback signals (ObserverOutputs) */
+/* Feedback signals (DisturbanceObserverOutputs) */
 typedef struct {
     double complex i_c;     /* Converter current in controller coordinates */
     double complex u_c;     /* Converter voltage (set by the control system) */
@@ -67,10 +64,9 @@ typedef struct {
     double complex i_c;    /* Converter current reference */
     double complex u_c;    /* Converter voltage reference */
     double d_abc[3];       /* Duty ratios */
-    double complex u_c_ab; /* Limited converter voltage in stator coordinates */
 } GFMReferences;
 
-/* Disturbance observer (Observer), designed directly in discrete time using the
+/* Disturbance observer (DisturbanceObserver), designed directly in discrete time using the
  * hold-equivalent model in coordinates rotating at the nominal grid angular
  * frequency. The grid-voltage estimate is corrected with the prediction error of the
  * current, after which the current is predicted using the realized converter voltage
@@ -79,7 +75,7 @@ typedef struct {
 typedef struct {
     double L, R, w_g;
     /* Coefficients of the hold-equivalent model and the observer gain */
-    double complex phi, gamma_c, gamma_g, k_o;
+    double complex Phi, gamma_c, gamma_g, k_o;
     /* States */
     double theta_c;
     double complex u_g; /* Predicted grid voltage */
@@ -87,7 +83,7 @@ typedef struct {
 } GFMObserver;
 
 static void gfm_observer_init(GFMObserver *self, double u_nom, double w_nom, double L,
-                              double alpha_o, double T_s, double R);
+                              double R, double alpha_o, double T_s);
 /* Feedback signals from the realized converter voltage of the ongoing sampling
  * period and the converter current in stationary coordinates (the fields u_c and
  * u_dc are not set) */
@@ -106,8 +102,7 @@ typedef struct {
     double i_max, R_a, k_v, k_c;
 } GFMController;
 
-/* Initialize from the configuration, resolving the defaults as
- * ObserverBasedGridFormingController.__init__ */
+/* Initialize, resolving the defaults as ObserverBasedGridFormingController.__init__ */
 static void gfm_controller_init(GFMController *self, const GFMControllerCfg *cfg);
 /* The converter current with the reactive-current correction, in the coordinates
  * aligned with v_c */

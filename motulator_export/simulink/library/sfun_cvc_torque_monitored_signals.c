@@ -119,16 +119,16 @@ static void mdlOutputs(SimStruct *S, int_T tid)
     im_references_unpack(ref_u, &ref);
     /* Monitored signals */
     /* The currents in estimated rotor flux coordinates */
-    double complex rot = cexp(-I * carg(fbk.psi_r));
+    double complex exp_j_theta = cexp(I * carg(fbk.psi_r));
     OutputSignal(0, 0) = fbk.w_M;
     OutputSignal(1, 0) = ref.tau_M;
     OutputSignal(1, 1) = fbk.tau_M;
     OutputSignal(2, 0) = cabs(fbk.psi_s);
     OutputSignal(2, 1) = cabs(fbk.psi_r);
-    OutputSignal(3, 0) = creal(rot * ref.i_s);
-    OutputSignal(3, 1) = creal(rot * fbk.i_s);
-    OutputSignal(3, 2) = cimag(rot * ref.i_s);
-    OutputSignal(3, 3) = cimag(rot * fbk.i_s);
+    OutputSignal(3, 0) = creal(conj(exp_j_theta) * ref.i_s);
+    OutputSignal(3, 1) = creal(conj(exp_j_theta) * fbk.i_s);
+    OutputSignal(3, 2) = cimag(conj(exp_j_theta) * ref.i_s);
+    OutputSignal(3, 3) = cimag(conj(exp_j_theta) * fbk.i_s);
 }
 
 static void mdlTerminate(SimStruct *S)

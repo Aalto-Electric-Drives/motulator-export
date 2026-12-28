@@ -3,15 +3,12 @@ MATLAB scripts that build the Simulink models of motulator systems.
 
 A script builds the system with the MATLAB classes of motulator (the package
 `+motulator` of this folder), as a motulator script does, and the Simulink model
-(`Simulation.build`). The arguments are
-written only where they differ from the defaults of the classes, which are those of
-motulator, and the references are the constants or the step signals of the motulator
-objects (the model samples the references of the control system at its sampling
-instants).
+(`Simulation.build`). The arguments are written only where they differ from the
+defaults of the classes, which are those of motulator. The references are the constants
+or the step signals of the motulator objects.
 
 """
 
-import dataclasses
 import inspect
 import os
 from collections.abc import Sequence
@@ -20,43 +17,42 @@ from pathlib import Path
 from typing import Any, cast
 
 import numpy as np
-from motulator.common.control._pwm import PWM
-from motulator.common.utils._utils import wrap
+from motulator.common.control import PWM
+from motulator.common.utils import wrap
 from motulator.drive.control import im as im_control
-from motulator.drive.control import sm as sm_control
-from motulator.drive.control._base import VectorControlSystem, VHzControlSystem
-from motulator.drive.control._common import SpeedController
+from motulator.drive.control._sm_observers import default_sensorless_k_o
+from motulator.drive.control.im import (
+    InductionMachineInvGammaPars,
+    InductionMachinePars,
+    OpenLoopVHzController,
+)
+from motulator.drive.control.sm import (
+    SpeedController,
+    SpeedFluxObserver,
+    VectorControlSystem,
+    VHzControlSystem,
+)
 from motulator.drive.model import (
     Drive,
     ExternalRotorSpeed,
     InductionMachine,
     MechanicalSystem,
-)
-from motulator.drive.utils._parameters import (
-    InductionMachineInvGammaPars,
-    InductionMachinePars,
     SpatialSaturatedSynchronousMachinePars,
-    SynchronousMachinePars,
 )
 from motulator.grid import control as grid_control
 from motulator.grid import model as grid_model
-from motulator.grid.control import GridConverterControlSystem
+from motulator.grid.control import (
+    GridConverterControlSystem,
+    ObserverBasedGridFormingController,
+)
 from motulator.grid.model import GridConverterSystem, LCLFilter, ThreePhaseSource
 
 from motulator_export._common import StepSignal, reference, system_type
 from motulator_export.plecs import _grid, _im, _sm
 from motulator_export.plecs._common import GRADNET_FIELDS, _fmt_mask
-from motulator_export.plecs._control import assign
+from motulator_export.plecs._control import arguments, assign
 from motulator_export.plecs._drive import torque_control
-from motulator_export.plecs._grid_control import GFL_CFG_FIELDS, GFM_CFG_FIELDS
-from motulator_export.plecs._im_control import CFG_FIELDS as CVC_CFG_FIELDS
 from motulator_export.plecs._im_control import PAR_FIELDS as IM_PAR_FIELDS
-from motulator_export.plecs._im_fvc_control import CFG_FIELDS as IM_FVC_CFG_FIELDS
-from motulator_export.plecs._im_vhz_control import CFG_FIELDS as VHZ_CFG_FIELDS
-from motulator_export.plecs._sm_control import CFG_FIELDS as FVC_CFG_FIELDS
-from motulator_export.plecs._sm_control import PAR_FIELDS as SM_PAR_FIELDS
-from motulator_export.plecs._sm_cvc_control import CFG_FIELDS as SM_CVC_CFG_FIELDS
-from motulator_export.plecs._sm_vhz_control import CFG_FIELDS as SM_VHZ_CFG_FIELDS
 
 SIMULINK = Path(__file__).parent
 
@@ -66,10 +62,6 @@ IMPORTS = {
     "im": ["drive.model", "drive.control.im", "drive.utils"],
     "grid": ["grid.model", "grid.control", "grid.utils"],
 }
-
-
-# Positional arguments of VectorControlSystem in the scripts
-VECTOR_ARGS = ["vector_ctrl", "speed_ctrl"]
 
 
 # %%
@@ -126,11 +118,11 @@ def _call(
     """
     defaults = defaults or {}
     args = [*positional]
-    args += [
-        f"{n}={v if isinstance(v, _Code) else _value(v)}"
-        for n, v in named
-        if n not in defaults or not _equal(v, defaults[n])
-    ]
+    for n, v in named:
+        if n in defaults and _equal(v, defaults[n]):
+            continue
+        value = bool(v) if isinstance(defaults.get(n), bool) else v
+        args.append(f"{n}={v if isinstance(v, _Code) else _value(value)}")
     return f"{cls}({', '.join(args)})"
 
 
@@ -139,13 +131,7 @@ class _Code(str):
 
 
 def _defaults(cls: Any) -> dict[str, Any]:
-    """Defaults of the arguments of a motulator class (a dataclass or a class)."""
-    if dataclasses.is_dataclass(cls):
-        return {
-            f.name: f.default
-            for f in dataclasses.fields(cls)
-            if f.default is not dataclasses.MISSING
-        }
+    """Defaults of the arguments of a motulator class."""
     return {
         n: p.default
         for n, p in inspect.signature(cls).parameters.items()
@@ -166,7 +152,7 @@ def _pwm(values: dict[str, Any], default_overmodulation: str = "MPE") -> str | N
     default PWM of the control system, with the overmodulation
     `default_overmodulation`.
     """
-    t_d, u_th, i_0 = (values[f"pwm_{n}"] for n in ("t_d", "u_th", "i_0"))
+    t_d, u_th, i_0 = (values[n] for n in ("t_d", "u_th", "i_0"))
     d_err = None
     if t_d != 0 or u_th != 0:
         d_err = _Code(
@@ -178,11 +164,11 @@ def _pwm(values: dict[str, Any], default_overmodulation: str = "MPE") -> str | N
             )
         )
     named = [
-        ("overmodulation", values["pwm_overmodulation"]),
+        ("overmodulation", values["overmodulation"]),
         ("d_err", d_err),
-        ("feedforward", bool(values["pwm_feedforward"])),
-        ("d_min", values["pwm_d_min"]),
-        ("single_update", bool(values["pwm_single_update"])),
+        ("feedforward", values["feedforward"]),
+        ("d_min", values["d_min"]),
+        ("single_update", values["single_update"]),
     ]
     defaults = _defaults(PWM)
     if all(_equal(v, defaults[n]) for n, v in named[1:]) and _equal(
@@ -192,12 +178,49 @@ def _pwm(values: dict[str, Any], default_overmodulation: str = "MPE") -> str | N
     return _call("PWM", [], named, defaults)
 
 
-def _speed_ctrl(values: dict[str, Any]) -> str:
-    """Speed controller (the values of `speed_ctrl_values`)."""
-    named = [
-        (n, values[f"speed_{n}"]) for n in ("J", "alpha_s", "alpha_i", "tau_M_max")
-    ]
-    return _call("SpeedController", [], named, _defaults(SpeedController))
+def _controller(
+    var: str,
+    ctrl: Any,
+    values: dict[str, Any],
+    derived: dict[str, Any],
+    est: str | None = None,
+) -> list[str]:
+    """
+    The inner controller `var` and its parts, all with the machine model `est` in
+    machine drives.
+
+    The arguments `values` are nested as in motulator (see `export_values`), as are
+    the defaults `derived` that depend on the machine model or on the other arguments
+    (None in the signatures). The control law and the observer are written only if
+    they are not the defaults.
+    """
+    model = [] if est is None else [est]
+    optional = _defaults(type(ctrl))
+    positional, named = [*model], []
+    lines = []
+    for name, value in values.items():
+        if name == "par":
+            continue
+        if not isinstance(value, dict):
+            named.append((name, value))
+            continue
+        cls = type(getattr(ctrl, name))
+        args = value | {"T_s": values["T_s"]}
+        # The other bandwidths of a control law equal its first one by default
+        alpha = value.get("alpha_tau", value.get("alpha_c"))
+        defaults = _defaults(cls) | {"alpha_psi": alpha, "alpha_i": alpha}
+        defaults |= derived.get(name, {})
+        names = [n for n in args if n in inspect.signature(cls).parameters]
+        part = _call(cls.__name__, model, [(n, args[n]) for n in names], defaults)
+        if name not in optional:
+            positional.append(name)
+        elif part == _call(cls.__name__, model, []) and not value.get("discrete"):
+            continue
+        else:
+            named.append((name, _Code(name)))
+        lines.append(f"{name} = {part};")
+    call = _call(type(ctrl).__name__, positional, named, optional | derived)
+    return [*lines, f"{var} = {call};"]
 
 
 def _drive_model(mdl: Drive, machine: list[str]) -> list[str]:
@@ -247,48 +270,47 @@ def _drive_references(
     return lines
 
 
-def _vector_control_system(
-    ctrl: VectorControlSystem, est: str, values: dict[str, Any]
+def _drive_control(
+    ctrl: VectorControlSystem | VHzControlSystem,
+    values: dict[str, Any],
+    derived: dict[str, Any],
+    est: str,
 ) -> list[str]:
     """
-    The vector control system of the vector controller of the machine model `est`
-    (with the initial speed estimate of its observer, if not zero), with the speed
-    controller or in the torque-control mode.
+    The control system of a drive with the machine model `est`: V/Hz control, or
+    vector control (with the initial speed estimate of its observer, if not zero)
+    with the speed controller or in the torque-control mode.
     """
-    lines = [f"vector_ctrl = {type(ctrl.inner_ctrl).__name__}({est}, cfg);"]
-    if values["observer_w_M"] != 0:
-        lines.append(f"vector_ctrl.observer.w_M = {_value(values['observer_w_M'])};")
-    if torque_control(ctrl):
-        return [*lines, _control_system("VectorControlSystem", VECTOR_ARGS[:1], values)]
-    return [
-        *lines,
-        f"speed_ctrl = {_speed_ctrl(values)};",
-        _control_system("VectorControlSystem", VECTOR_ARGS, values),
-    ]
-
-
-def _par_call(cls: str, par: Any, fields: Sequence[str]) -> str:
-    """Machine model parameters (all of them)."""
-    return _call(cls, [], [(f, getattr(par, f)) for f in fields])
+    if isinstance(ctrl, VHzControlSystem):
+        vhz_ctrl = values["vhz_ctrl"]
+        return [
+            *_controller("vhz_ctrl", ctrl.inner_ctrl, vhz_ctrl, derived, est),
+            _vhz_control_system(values),
+        ]
+    vector_ctrl = values["vector_ctrl"]
+    lines = _controller("vector_ctrl", ctrl.inner_ctrl, vector_ctrl, derived, est)
+    w_M = vector_ctrl["observer"]["w_M"]
+    if w_M != 0:
+        lines.append(f"vector_ctrl.observer.w_M = {_value(w_M)};")
+    args = ["vector_ctrl"]
+    if not torque_control(ctrl):
+        speed_ctrl = _call(
+            "SpeedController",
+            [],
+            list(values["speed_ctrl"].items()),
+            _defaults(SpeedController),
+        )
+        lines.append(f"speed_ctrl = {speed_ctrl};")
+        args.append("speed_ctrl")
+    return [*lines, _control_system("VectorControlSystem", args, values)]
 
 
 def _sm_script(
     mdl: Drive, ctrl: VectorControlSystem | VHzControlSystem
 ) -> tuple[list[str], list[str]]:
     """The system model and the control system of a synchronous machine drive."""
-    if isinstance(ctrl, VHzControlSystem):
-        values, flux_map = _sm.export_vhz_values(ctrl)
-        cfg_cls, cfg_fields = (
-            sm_control.ObserverBasedVHzControllerCfg,
-            SM_VHZ_CFG_FIELDS,
-        )
-    elif isinstance(ctrl.inner_ctrl, sm_control.CurrentVectorController):
-        values, flux_map = _sm.export_values(ctrl)
-        cfg_cls, cfg_fields = sm_control.CurrentVectorControllerCfg, SM_CVC_CFG_FIELDS
-    else:
-        values, flux_map = _sm.export_values(ctrl)
-        cfg_cls, cfg_fields = sm_control.FluxVectorControllerCfg, FVC_CFG_FIELDS
     model: list[str] = []
+    plant = None
     if _sm.has_gradnet_plant(mdl):
         par = cast(SpatialSaturatedSynchronousMachinePars, mdl.machine.par)
         g = _sm.export_gradnet(par.magnetic_map_fcn)
@@ -300,44 +322,42 @@ def _sm_script(
             f"par = SpatialSaturatedSynchronousMachinePars(n_p={_value(par.n_p)}, "
             f"R_s={_value(par.R_s)}, magnetic_map_fcn=current_map);",
         ]
-        plant_values = None
     else:
-        par = cast(SynchronousMachinePars, mdl.machine.par)
-        model.append(
-            f"par = {_par_call('SynchronousMachinePars', par, SM_PAR_FIELDS)};"
-        )
-        plant_values = [getattr(par, f) for f in SM_PAR_FIELDS]
+        plant = _sm.par_values(mdl.machine.par)
+        call = _call("SynchronousMachinePars", [], list(plant.items()))
+        model.append(f"par = {call};")
     model = _drive_model(mdl, [*model, "machine = SynchronousMachine(par);"])
+
+    # Control system, with the defaults given by its machine model
+    values = _sm.export_values(ctrl)
+    inner_ctrl = cast(Any, ctrl.inner_ctrl)
+    derived: dict[str, Any] = {"reference_gen": {"psi_s_min": inner_ctrl.par.psi_f}}
+    if isinstance(ctrl, VHzControlSystem):
+        est_par = values["vhz_ctrl"]["par"]
+        derived["k_o"] = _sm.fit_speed_dependent_gain(
+            default_sensorless_k_o(inner_ctrl.par), "k_o"
+        )
+    else:
+        est_par = values["vector_ctrl"]["par"]
+        obs = inner_ctrl.observer
+        default = SpeedFluxObserver(inner_ctrl.par, obs.sensorless, J=obs.J)
+        derived["observer"] = {
+            "alpha_o": default.alpha_o,
+            "k_o": _sm.fit_speed_dependent_gain(default.k_o, "k_o"),
+        }
     control: list[str] = []
-    if flux_map is not None:
+    est = "par" if est_par == plant else "est_par"
+    if "psi_s_dq_fcn" in est_par:
         control += [
             "% GradNet flux map of the control system",
-            *_struct("flux_map", {f: flux_map[f] for f in GRADNET_FIELDS}),
-            f"est_par = SaturatedSynchronousMachinePars(n_p={_value(values['n_p'])}, "
-            f"R_s={_value(values['R_s'])}, psi_s_dq_fcn=flux_map);",
+            *_struct("flux_map", est_par["psi_s_dq_fcn"]),
+            f"est_par = SaturatedSynchronousMachinePars(n_p={_value(est_par['n_p'])}, "
+            f"R_s={_value(est_par['R_s'])}, psi_s_dq_fcn=flux_map);",
         ]
-        est = "est_par"
-    elif [values[f] for f in SM_PAR_FIELDS] == plant_values:
-        est = "par"
-    else:
-        control.append(
-            "est_par = "
-            + _call(
-                "SynchronousMachinePars", [], [(f, values[f]) for f in SM_PAR_FIELDS]
-            )
-            + ";"
-        )
-        est = "est_par"
-    cfg_values = [(f, values[f]) for f in cfg_fields]
-    cfg = _call(cfg_cls.__name__, [], cfg_values, _defaults(cfg_cls))
-    control.append(f"cfg = {cfg};")
-    if isinstance(ctrl, VHzControlSystem):
-        control += [
-            f"vhz_ctrl = ObserverBasedVHzController({est}, cfg);",
-            _vhz_control_system(values),
-        ]
-    else:
-        control += _vector_control_system(ctrl, est, values)
+    elif est == "est_par":
+        call = _call("SynchronousMachinePars", [], list(est_par.items()))
+        control.append(f"est_par = {call};")
+    control += _drive_control(ctrl, values, derived, est)
     return model, [*control, *_drive_references(mdl, ctrl)]
 
 
@@ -346,8 +366,9 @@ def _im_script(
 ) -> tuple[list[str], list[str]]:
     """The system model and the control system of an induction machine drive."""
     im = cast(InductionMachine, mdl.machine)
+    # The Γ-model parameters of the model, which the controllers take from par
     if isinstance(im.par, InductionMachinePars):
-        gamma = {f: getattr(im.par, f) for f in IM_PAR_FIELDS}
+        gamma = arguments(im.par, *IM_PAR_FIELDS)
         # The rotor resistance of the cage of the model, as in plant_pars
         gamma["R_r"] = float(im.cage.R[0])
         machine = f"par = {_call('InductionMachinePars', [], list(gamma.items()))};"
@@ -355,58 +376,48 @@ def _im_script(
         plant = _im.plant_pars(im)
         call = _call("InductionMachineInvGammaPars", [], list(plant.items()))
         machine = f"par = {call};"
-        g = InductionMachineInvGammaPars(**plant).gamma_pars()
-        gamma = {f: getattr(g, f) for f in IM_PAR_FIELDS}
-    # The Γ-model parameters of the model, which the controllers take from par
-    plant_values = [gamma[f] for f in IM_PAR_FIELDS]
-    model = _drive_model(mdl, [machine, "machine = InductionMachine(par);"])
-    if isinstance(ctrl, VHzControlSystem) and isinstance(
-        ctrl.inner_ctrl, im_control.OpenLoopVHzController
-    ):
-        return model, [*_open_loop_vhz_script(ctrl), *_drive_references(mdl, ctrl)]
-    if isinstance(ctrl, VHzControlSystem):
-        values = _im.export_vhz_values(ctrl)
-        cls, fields = im_control.ObserverBasedVHzControllerCfg, VHZ_CFG_FIELDS
-    elif isinstance(ctrl.inner_ctrl, im_control.FluxVectorController):
-        values = _im.export_values(ctrl)
-        cls, fields = im_control.FluxVectorControllerCfg, IM_FVC_CFG_FIELDS
-    else:
-        values = _im.export_values(ctrl)
-        cls, fields = im_control.CurrentVectorControllerCfg, CVC_CFG_FIELDS
-    control: list[str] = []
-    if [values[f] for f in IM_PAR_FIELDS] == plant_values:
-        est = "par"
-    else:
-        est_call = _call(
-            "InductionMachinePars", [], [(f, values[f]) for f in IM_PAR_FIELDS]
+        gamma = arguments(
+            InductionMachineInvGammaPars(**plant).gamma_pars(), *IM_PAR_FIELDS
         )
-        control.append(f"est_par = {est_call};")
-        est = "est_par"
-    cfg = _call(cls.__name__, [], [(f, values[f]) for f in fields], _defaults(cls))
-    control.append(f"cfg = {cfg};")
+    model = _drive_model(mdl, [machine, "machine = InductionMachine(par);"])
+
+    values = _im.export_values(ctrl)
+    inner_ctrl = cast(Any, ctrl.inner_ctrl)
+    if isinstance(inner_ctrl, OpenLoopVHzController):
+        control = _open_loop_vhz_script(inner_ctrl, values)
+        return model, [*control, *_drive_references(mdl, ctrl)]
+    derived: dict[str, Any] = {}
     if isinstance(ctrl, VHzControlSystem):
-        control += [
-            f"vhz_ctrl = ObserverBasedVHzController({est}, cfg);",
-            _vhz_control_system(values),
-        ]
+        est_par = values["vhz_ctrl"]["par"]
     else:
-        control += _vector_control_system(ctrl, est, values)
+        est_par = values["vector_ctrl"]["par"]
+        obs = inner_ctrl.observer
+        default = im_control.SpeedFluxObserver(inner_ctrl.par, obs.sensorless, J=obs.J)
+        derived["observer"] = {"alpha_o": default.alpha_o}
+    control = []
+    est = "par"
+    if est_par != gamma:
+        call = _call("InductionMachinePars", [], list(est_par.items()))
+        control.append(f"est_par = {call};")
+        est = "est_par"
+    control += _drive_control(ctrl, values, derived, est)
     return model, [*control, *_drive_references(mdl, ctrl)]
 
 
-def _open_loop_vhz_script(ctrl: VHzControlSystem) -> list[str]:
+def _open_loop_vhz_script(
+    vhz: OpenLoopVHzController, values: dict[str, Any]
+) -> list[str]:
     """
     The control system with the open-loop V/Hz controller, whose affine V/Hz curve
     (`_im.vhz_curve`) is an anonymous function.
     """
-    values = _im.export_vhz_values(ctrl)
-    u_0, k = _im.vhz_curve(cast(im_control.OpenLoopVHzController, ctrl.inner_ctrl))
+    u_0, k = _im.vhz_curve(vhz)
     curve = f"{_value(k)}*w_s" if u_0 == 0 else f"{_value(u_0)} + {_value(k)}*w_s"
     vhz_ctrl = _call(
         "OpenLoopVHzController",
-        [_value(values["n_p"]), f"@(w_s) {curve}"],
-        [("T_s", values["T_s"])],
-        _defaults(im_control.OpenLoopVHzController),
+        [_value(vhz.n_p), f"@(w_s) {curve}"],
+        [("T_s", vhz.T_s)],
+        _defaults(OpenLoopVHzController),
     )
     return [f"vhz_ctrl = {vhz_ctrl};", _vhz_control_system(values)]
 
@@ -437,25 +448,25 @@ def _grid_script(
         "mdl = GridConverterSystem(converter, ac_filter, ac_source);",
     ]
     values = _grid.export_values(ctrl)
-    gfl = isinstance(ctrl.inner_ctrl, grid_control.CurrentVectorController)
-    if gfl:
-        cls, fields = grid_control.CurrentVectorControllerCfg, GFL_CFG_FIELDS
-        inner = "CurrentVectorController"
-    else:
-        cls, fields = grid_control.ObserverBasedGridFormingControllerCfg, GFM_CFG_FIELDS
-        inner = "ObserverBasedGridFormingController"
+    inner_ctrl = values["inner_ctrl"]
     ext = ctrl.ext_ref
     refs = [("set_power_ref", reference(ext.p_g, "active power reference"))]
-    if gfl:
+    derived: dict[str, Any] = {}
+    if isinstance(ctrl.inner_ctrl, grid_control.CurrentVectorController):
         refs.append(
             ("set_reactive_power_ref", reference(ext.q_g, "reactive power reference"))
         )
     else:
         refs.append(("set_ac_voltage_ref", reference(ext.v_c, "AC voltage reference")))
-    cfg = _call(cls.__name__, [], [(n, values[n]) for n in fields], _defaults(cls))
+        i_max, L, R, u_nom, w_nom = (
+            inner_ctrl[n] for n in ("i_max", "L", "R", "u_nom", "w_nom")
+        )
+        default = ObserverBasedGridFormingController(
+            i_max, L, R, u_nom, w_nom, alpha_o=inner_ctrl["alpha_o"]
+        )
+        derived = arguments(default, "R_a", "k_v")
     control = [
-        f"cfg = {cfg};",
-        f"inner_ctrl = {inner}(cfg);",
+        *_controller("inner_ctrl", ctrl.inner_ctrl, inner_ctrl, derived),
         _control_system("GridConverterControlSystem", ["inner_ctrl"], values),
         *(f"ctrl.{setter}({_value(r)});" for setter, r in refs),
     ]
@@ -471,7 +482,7 @@ def _control_system(
     overmodulation: str = "MPE",
 ) -> str:
     """The control system, with its PWM if not the default."""
-    pwm = _pwm(values, overmodulation)
+    pwm = _pwm(values["pwm"], overmodulation)
     args = [*named, *([("pwm", _Code(pwm))] if pwm is not None else [])]
     return f"ctrl = {_call(cls, positional, args, defaults)};"
 

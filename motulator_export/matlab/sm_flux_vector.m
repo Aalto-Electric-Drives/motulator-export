@@ -1,7 +1,7 @@
-% Sensorless flux-vector control of synchronous machine drives, ported from
-% motulator (MATLAB port of the classes of ../c/sm_flux_vector.c used by the blocks
-% of the control system). The functions are copied into the MATLAB functions of the
-% blocks (mfun_*.m) by motulator_export.simulink.
+% Flux-vector control of synchronous machine drives, ported from motulator (MATLAB
+% port of the classes of ../c/sm_flux_vector.c used by the blocks of the control
+% system). The functions are copied into the MATLAB functions of the blocks
+% (mfun_*.m) by motulator_export.simulink.
 %
 % Python counterparts:
 %   motulator/drive/control/_sm_observers.py      FluxObserver
@@ -159,12 +159,12 @@ end
 
 function self = reference_gen_init(par, psi_s_min, psi_s_max, k_u, k_mtpv, luts)
 %REFERENCE_GEN_INIT Flux and torque reference generator based on precomputed lookup
-%   tables (ReferenceGenerator); psi_s_min = NaN means psi_f. The tables luts are
+%   tables (ReferenceGenerator), psi_s_min = NaN being psi_f. The tables luts are
 %   the 111-by-6 matrix of compute_reference_luts (sm_control_loci.m), computed
-%   outside the block by sm_reference_luts.m in the mask initialization.
+%   outside the block by sm_reference_luts.m.
 %   The current reference of current-vector control is a state, initialized at the
 %   zero-torque operating point of the minimum flux (zero current with PMs), and
-%   tracked with the bandwidth alpha (zero, i.e., not tracked, unless set).
+%   tracked with the bandwidth alpha_ref (zero, i.e., not tracked, unless set).
 if isnan(psi_s_min)
     psi_s_min = par.psi_f;
 end
@@ -173,7 +173,7 @@ if par.psi_f == 0
     L0 = incr_ind_mat(par, complex(0));
     i_s_ref = complex(psi_s_min/L0.L_dd);
 end
-self = struct('par', par, 'k_u', k_u, 'k_mtpv', k_mtpv, 'alpha', 0, ...
+self = struct('par', par, 'k_u', k_u, 'k_mtpv', k_mtpv, 'alpha_ref', 0, ...
     'psi_s_min', psi_s_min, 'psi_s_max', psi_s_max, ...
     'psi_s_mtpa', struct('x', luts(:, 1), 'y', luts(:, 2)), ...
     'tau_M_cl', struct('x', luts(:, 3), 'y', luts(:, 4)), ...
@@ -241,13 +241,20 @@ if psi_s_abs > 0
         err_tau = (abs(self.tau_M_ref) - tau_M)/(1.5*par.n_p);
         err_psi = self.psi_s_ref - psi_s_abs;
         err = (1i*ell*err_tau + psi_a*err_psi)/den;
-        self.i_s_ref = self.i_s_ref + T_s*self.alpha*err;
+        self.i_s_ref = self.i_s_ref + T_s*self.alpha_ref*err;
     end
 end
 end
 
-function self = flux_torque_ctrl_init(par, alpha_psi, alpha_tau, alpha_i)
-%FLUX_TORQUE_CTRL_INIT Flux and torque controller (FluxTorqueController).
+function self = flux_torque_ctrl_init(par, alpha_tau, alpha_psi, alpha_i)
+%FLUX_TORQUE_CTRL_INIT Flux and torque controller (FluxTorqueController), alpha_psi =
+%   NaN and alpha_i = NaN meaning alpha_tau.
+if isnan(alpha_psi)
+    alpha_psi = alpha_tau;
+end
+if isnan(alpha_i)
+    alpha_i = alpha_tau;
+end
 self = struct('par', par, 'alpha_psi', alpha_psi, 'alpha_tau', alpha_tau, ...
     'alpha_i', alpha_i, 'x_psi', alpha_i*par.psi_f, 'x_tau', 0, ...
     'i_a', complex(0), 'u_ff', complex(0));

@@ -75,9 +75,9 @@ def build_system(
         ),
         dc_bus=DCBus(C_dc=235e-6, u_dc=sqrt(2) * 400) if diode else None,
     )
-    cfg = control.FluxVectorControllerCfg(i_s_max=6.5, sensorless=True)
+    reference_gen = control.ReferenceGenerator(par, i_s_max=6.5)
     ctrl = control.VectorControlSystem(
-        control.FluxVectorController(par, cfg),
+        control.FluxVectorController(par, reference_gen),
         control.SpeedController(J=0.015, alpha_s=25.0),
     )
     return mdl, ctrl

@@ -15,8 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from motulator.common.model._base import Model
-from motulator.common.model._converter import DCBus
+from motulator.common.model import DCBus, Model
 from motulator.grid.model import GridConverterSystem, LFilter
 
 from motulator_export._common import C_SOURCES, StepSignal, c_define
@@ -74,8 +73,6 @@ class MaskParam:
     variable: str  # Variable name in the mask workspace
     prompt: str  # Prompt in the mask dialog
     tab: str  # Tab in the mask dialog
-    target: str  # C assignment target, or "" if handled separately
-    required: bool = False  # Whether an empty value is an error
 
 
 @dataclass
@@ -85,8 +82,7 @@ class ControlBlock:
     the control system (see `_control`).
 
     The inputs are `enable`, the gate enable of motulator (see `ENABLE_DESCRIPTION`),
-    the references, and the measurements, including the line-to-line converter
-    voltages used while the gates are blocked. The duty ratios of the C block
+    the references, and the measurements. The duty ratios of the C block
     "PWM/compute_output" are the only output of the block. The monitored signals are
     the outputs of the C block "Monitored signals", available as mask probes of the
     block.
@@ -126,7 +122,7 @@ C_U_DC_MIN = (
     "#define U_DC_MIN 1.0\n"
 )
 
-# C-Script declarations for reading a GradNet from the parameters (_sm.py only)
+# C-Script declarations for reading a GradNet from the parameters
 C_GRADNET_PARAMS = (
     "/* Check that a GradNet in the parameters i0, i0 + 1, ... (GRADNET_FIELDS) fits\n"
     " * in the arrays of the C port (in the start function only, returns on error) */\n"
@@ -171,8 +167,8 @@ ENABLE = "enable"
 MONITOR = "Monitored signals"
 ENABLE_DESCRIPTION = (
     " The input enable is the gate enable (ControlSystem.set_enable): while it is "
-    "zero, the control system runs in standby for the blocked gates, computing its "
-    "standby output without measuring the converter voltage, as in motulator."
+    "zero, the gates are blocked, and the control system runs in standby, as in "
+    "motulator."
 )
 
 
@@ -219,15 +215,13 @@ BRIDGE_DX = 370
 SRC = {"DiscretizationBehavior": "2", "StateSpaceInlining": "1"}  # Controlled sources
 
 
-def _jogs(
-    y_src: list[int], y_dst: list[int], x0: int, step: int, fan_in: bool = True
-) -> list[int]:
+def _jogs(y_src: list[int], y_dst: list[int], x0: int, step: int) -> list[int]:
     """
     Positions of the vertical segments of wires from `y_src` to `y_dst` (same order).
 
-    The wires do not cross when the longest vertical segment is the outermost for a
-    fan-in (sources spread wider than the destinations) and the innermost for a
-    fan-out. Among equal lengths, the wire farther from the destinations is outer.
+    The sources are spread wider than the destinations, so the wires do not cross when
+    the longest vertical segment is the outermost. Among equal lengths, the wire
+    farther from the destinations is outer.
 
     """
 
@@ -235,7 +229,7 @@ def _jogs(
         up = y_dst[k] < y_src[k]
         return abs(y_dst[k] - y_src[k]), y_src[k] if up else -y_src[k]
 
-    order = sorted(range(len(y_src)), key=key, reverse=not fan_in)
+    order = sorted(range(len(y_src)), key=key)
     x = [0] * len(y_src)
     for rank, k in enumerate(order):
         x[k] = x0 + step * rank
@@ -561,7 +555,7 @@ def _add_diode_bridge(sch: _Schematic, front: GridConverterSystem) -> None:
 
 # %%
 def _step(sig: StepSignal) -> dict[str, str]:
-    """Parameters of a Step block; several steps as vectors, to be summed."""
+    """Parameters of a Step block, several steps as vectors to be summed."""
     if np.isscalar(sig.time):
         params = {"Time": sig.time, "Before": sig.before, "After": sig.after}
     else:
@@ -634,7 +628,7 @@ def _control_subsystem(block: ControlBlock, values: dict[str, Any]) -> tuple[str
         "      MaskIconRotates on\n"
         + "".join(_mask_parameter(m, values[m.variable]) for m in block.mask_params)
     )
-    # The duty ratios are the only output; the monitored signals are mask probes
+    # The duty ratios are the only output, and the monitored signals are mask probes
     inner, size = schematic(block.netlist())
     # The probe signal of the only output of a C-Script block is "Output", and those
     # of several outputs are "Output 1", "Output 2", ...

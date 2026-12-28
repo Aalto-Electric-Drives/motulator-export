@@ -2,7 +2,8 @@
  * Grid-following current-vector control of grid converters, ported from motulator.
  *
  * Python counterparts:
- *   motulator/grid/control/_gfl_current_vector.py  PLL, CurrentController,
+ *   motulator/grid/control/_gfl_current_vector.py  PLL, CurrentReferenceGenerator,
+ *                                                  CurrentController,
  *                                                  CurrentVectorController
  *   motulator/grid/control/_common.py              CurrentLimiter, References
  *   motulator/grid/control/_base.py                GridConverterControlSystem
@@ -19,7 +20,8 @@
 
 #include "common.h"
 
-/* Configuration (CurrentVectorControllerCfg) */
+/* Arguments of the parts of the controller (CurrentReferenceGenerator,
+ * CurrentController, and PLL) and its sampling period */
 typedef struct {
     double i_max;     /* Maximum current (A), peak value */
     double L;         /* Filter inductance (H) */
@@ -31,9 +33,7 @@ typedef struct {
     double T_s;       /* Sampling period (s) */
 } GFLControllerCfg;
 
-/* Configuration with the defaults of motulator for a given maximum current and
- * filter inductance */
-static GFLControllerCfg gfl_controller_cfg(double i_max, double L);
+/* The defaults of motulator for a given maximum current and filter inductance */
 
 /* Measurements */
 typedef struct {
@@ -42,7 +42,7 @@ typedef struct {
     double u_dc;           /* DC-bus voltage (V) */
 } GridMeasurements;
 
-/* Feedback signals (PLLOutputs) */
+/* Feedback signals (ObserverOutputs) */
 typedef struct {
     double complex i_c;      /* Converter current in controller coordinates */
     double complex u_c;      /* Converter voltage (set by the control system) */
@@ -65,7 +65,6 @@ typedef struct {
     double complex i_c;    /* Converter current reference */
     double complex u_c;    /* Converter voltage reference */
     double d_abc[3];       /* Duty ratios */
-    double complex u_c_ab; /* Limited converter voltage in stator coordinates */
 } GFLReferences;
 
 /* Phase-locked loop including the PCC voltage filtering (PLL) */
@@ -86,21 +85,17 @@ static void pll_update(PLL *self, double T_s, const GFLFeedbacks *out);
 static ComplexPIController gfl_current_controller(double L, double alpha_c,
                                                   double alpha_i);
 
-/* Current reference from the power references and the filtered d component u_g of
- * the PCC voltage, bounded away from zero (CurrentVectorController.compute_output,
- * before the CurrentLimiter) */
-static double complex gfl_current_reference(double p_g_ref, double q_g_ref,
-                                            double u_g);
-/* Power references corresponding to the limited current reference i_c_ref
- * (CurrentVectorController.compute_output, after the CurrentLimiter), which are also
- * used for the anti-windup of the DC-bus voltage controller */
-static void gfl_power_references(double complex i_c_ref, double u_g, double *p_g_ref,
-                                 double *q_g_ref);
+/* Current reference generator (CurrentReferenceGenerator): the current reference
+ * ref->i_c from the power references and the filtered d component u_g of the PCC
+ * voltage, limited to i_max, and the power references ref->p_g and ref->q_g
+ * corresponding to it */
+static void gfl_compute_current_ref(double i_max, double p_g_ref, double q_g_ref,
+                                    double u_g, GFLReferences *ref);
 
 /* Control system (GridConverterControlSystem with CurrentVectorController). While
  * the gates are blocked, the feedback voltage is the measured PCC voltage, which the
- * converter voltage equals once the current has decayed, and the controller
- * computes its standby output. */
+ * converter voltage equals once the current has decayed, and the power references are
+ * zero. */
 typedef struct {
     GFLControllerCfg cfg;
     ComplexPIController current_ctrl;

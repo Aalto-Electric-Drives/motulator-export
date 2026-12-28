@@ -5,9 +5,10 @@
  *   motulator/drive/utils/_parameters.py          InductionMachinePars,
  *                                                 InductionMachineInvGammaPars,
  *                                                 inv_gamma_pars
- *   motulator/drive/control/_im_observers.py      FluxObserver, SpeedFluxObserver,
- *                                                 create_speed_flux_observer
+ *   motulator/drive/control/_im_observers.py      FluxObserver, SpeedFluxObserver
  *   motulator/drive/control/_im_current_vector.py CurrentReferenceGenerator,
+ *                                                 CurrentController,
+ *                                                 DiscreteCurrentController,
  *                                                 CurrentVectorController
  *   motulator/drive/control/_base.py              DriveControlSystem,
  *                                                 VectorControlSystem
@@ -89,7 +90,7 @@ typedef struct {
     double complex psi_s;
     double theta_c;
     /* Other memory variables */
-    double T_s_old;
+    double T_s_prev;
     double complex psi_r_pred; /* Rotor flux predicted by the current model */
     int u_s_known;             /* Voltage known over the previous sampling period */
     /* Workspace variables for the update function */
@@ -113,9 +114,9 @@ typedef struct {
     double i_sd_ref; /* Integral state */
 } IMCurrentReferenceGenerator;
 
-/* Current-vector controller configuration (CurrentVectorControllerCfg). As in
- * motulator, the optional parameters default to None, represented here by NAN. The
- * observer gain k_o is the default of motulator. */
+/* Arguments of the parts of the current-vector controller (CurrentReferenceGenerator,
+ * the current controller, and SpeedFluxObserver) and its sampling period, NAN for
+ * None */
 typedef struct {
     double psi_s_nom;
     double i_s_max;
@@ -131,11 +132,11 @@ typedef struct {
     int discrete;
 } IMCurrentVectorControllerCfg;
 
-/* Current controller (current_ctrl of CurrentVectorController): the currents are
- * mapped at the rotor flux estimate to the stator flux linkages relative to that at
- * zero current, which are controlled by the 2DOF PI controller (ComplexPIController)
- * or, if discrete is nonzero, by the direct discrete-time controller
- * (DiscreteComplexController) */
+/* Current controller (CurrentController, or DiscreteCurrentController if discrete is
+ * nonzero): the currents are mapped at the rotor flux estimate to the stator flux
+ * linkages relative to that at zero current, which are controlled by the 2DOF PI
+ * controller (ComplexPIController) or the direct discrete-time controller
+ * (DiscreteComplexController). The default of alpha_i (NAN) is alpha_c. */
 typedef struct {
     InductionMachinePars par;
     int discrete;
@@ -197,8 +198,6 @@ typedef struct {
     int release_step; /* First sampling instant after the release */
 } IMVectorControlSystem;
 
-static IMCurrentVectorControllerCfg im_current_vector_controller_cfg(double psi_s_nom,
-                                                                     double i_s_max);
 
 static void im_vector_control_system_init(IMVectorControlSystem *self,
                                           InductionMachinePars par,

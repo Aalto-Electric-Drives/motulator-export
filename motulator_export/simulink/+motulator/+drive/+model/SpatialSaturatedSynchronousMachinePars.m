@@ -12,14 +12,12 @@ classdef SpatialSaturatedSynchronousMachinePars < motulator.internal.Object
         n_p                    % Number of pole pairs
         R_s                    % Stator resistance (Ohm)
         magnetic_map_fcn = []  % GradNet current map i_s_dq(psi_s_dq, theta_m)
-        G_c = 0                % Core-loss conductance (S), only 0
     end
 
     methods
         function obj = SpatialSaturatedSynchronousMachinePars(varargin)
             args = {'n_p', 'R_s', 'magnetic_map_fcn'};
-            obj.set_args(varargin, [args, {'G_c'}], args);
-            motulator.internal.check_zero(obj, 'G_c', 'Core losses');
+            obj.set_args(varargin, args, args);
         end
     end
 end

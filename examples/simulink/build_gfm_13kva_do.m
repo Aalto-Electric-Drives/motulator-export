@@ -15,8 +15,7 @@ ac_source = ThreePhaseSource();
 mdl = GridConverterSystem(converter, ac_filter, ac_source);
 
 %% Control system ([] = None, the default)
-cfg = ObserverBasedGridFormingControllerCfg(i_max=33.09259735953043, L=0.014293712103527936, R=0.6415002990995841, R_a=2.5660011963983362);
-inner_ctrl = ObserverBasedGridFormingController(cfg);
+inner_ctrl = ObserverBasedGridFormingController(i_max=33.09259735953043, L=0.014293712103527936, R=0.6415002990995841, R_a=2.5660011963983362);
 ctrl = GridConverterControlSystem(inner_ctrl);
 ctrl.set_power_ref(StepSignal(time=[0.2 0.5 0.8 1.2], after=[4166.666666666667 8333.333333333334 12500 -12500]));
 ctrl.set_ac_voltage_ref(326.5986323710904);

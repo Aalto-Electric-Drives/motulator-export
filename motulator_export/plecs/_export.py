@@ -6,9 +6,9 @@ from typing import cast
 
 import numpy as np
 from motulator.common.model import CompositeModel
-from motulator.drive.control._base import VectorControlSystem, VHzControlSystem
+from motulator.drive.control.sm import VectorControlSystem, VHzControlSystem
 from motulator.drive.model import Drive
-from motulator.grid.control._base import GridConverterControlSystem
+from motulator.grid.control import GridConverterControlSystem
 from motulator.grid.model import GridConverterSystem
 
 from motulator_export._common import add_space_vectors, split_system, system_type
@@ -72,10 +72,8 @@ def write_model(
     mdl, ctrl, front = split_system(mdl, ctrl)
     kind = system_type(mdl, ctrl)
     if kind == "grid":
-        grid, grid_ctrl = (
-            cast(GridConverterSystem, mdl),
-            cast(GridConverterControlSystem, ctrl),
-        )
+        grid = cast(GridConverterSystem, mdl)
+        grid_ctrl = cast(GridConverterControlSystem, ctrl)
         return _grid.write_model(path, grid, grid_ctrl, t_stop, outputs, library)
     return _MODULES[kind].write_model(path, mdl, ctrl, t_stop, outputs, library, front)
 
@@ -126,19 +124,20 @@ def simulate(
     space vectors (e.g., `psi_s`) and the components of the currents in the
     coordinates of the controller (e.g., `i_d`):
 
-    - Flux-vector control: `w_M_ref`, `w_M`, `tau_M_ref`, `tau_M`, `psi_s_ref`,
-      `psi_s`, `theta_m`, `i_d`, and `i_q`.
+    - Flux-vector control of a synchronous machine: `w_M_ref`, `w_M`, `tau_M_ref`,
+      `tau_M`, `psi_s_ref`, `psi_s`, `theta_m`, `i_d`, and `i_q`.
     - Current-vector control of a synchronous machine: `w_M_ref`, `w_M`,
       `tau_M_ref`, `tau_M`, `psi_s_ref`, `psi_s`, `i_d_ref`, `i_d`, `i_q_ref`, and
       `i_q`.
-    - Current-vector control: `w_M_ref`, `w_M`, `tau_M_ref`, `tau_M`, `psi_s`,
-      `psi_r`, `i_sd_ref`, `i_sd`, `i_sq_ref`, and `i_sq`.
+    - Current-vector control of an induction machine: `w_M_ref`, `w_M`, `tau_M_ref`,
+      `tau_M`, `psi_s`, `psi_r`, `i_sd_ref`, `i_sd`, `i_sq_ref`, and `i_sq`.
     - Flux-vector control of an induction machine: `w_M_ref`, `w_M`, `tau_M_ref`,
       `tau_M`, `psi_s_ref`, `psi_s`, `psi_r`, `i_sd`, and `i_sq`.
     - Observer-based V/Hz control of an induction machine: `w_M_ref`, `w_s`,
       `tau_M_ref`, `tau_M`, `psi_s_ref`, `psi_s`, `psi_r`, `i_sd`, and `i_sq`.
     - Observer-based V/Hz control of a synchronous machine: `w_M_ref`, `w_c`,
       `tau_M_ref`, `tau_M`, `psi_s_ref`, `psi_s`, `theta_m`, `i_d`, and `i_q`.
+    - Open-loop V/Hz control: `w_M_ref`, `w_s`, `u_s_ref`, `u_s`, `i_sd`, and `i_sq`.
     - Grid-following control: `p_g_ref`, `p_g`, `q_g_ref`, `q_g`, `i_c_d_ref`,
       `i_c_d`, `i_c_q_ref`, `i_c_q`, `u_g`, `w_g`, and `theta_c`.
     - Grid-forming control: `p_g_ref`, `p_g`, `q_g`, `v_c_ref`, `v_c`, `i_c_d_ref`,

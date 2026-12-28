@@ -14,14 +14,12 @@ differences are printed.
 import time
 from math import pi
 
+import matplotlib.pyplot as plt
 import motulator.drive.control.sm as control
 import numpy as np
 from motulator.drive import model, utils
 
 from motulator_export import native
-
-# %%
-# Compute base values based on the nominal values.
 
 nom = utils.NominalValues(U=370, I=4.3, f=75, P=2.2e3, tau=14)
 base = utils.BaseValues.from_nominal(nom, n_p=3)
@@ -43,8 +41,8 @@ def build_system() -> tuple[model.Drive, control.VectorControlSystem]:
     mdl = model.Drive(machine, mechanics, converter)
 
     est_par = par  # Assume accurate model parameter estimates
-    cfg = control.FluxVectorControllerCfg(i_s_max=1.5 * base.i, sensorless=True)
-    vector_ctrl = control.FluxVectorController(est_par, cfg)
+    reference_gen = control.ReferenceGenerator(est_par, i_s_max=1.5 * base.i)
+    vector_ctrl = control.FluxVectorController(est_par, reference_gen)
     speed_ctrl = control.SpeedController(J=0.015, alpha_s=2 * pi * 4)
     ctrl = control.VectorControlSystem(vector_ctrl, speed_ctrl)
 
@@ -65,6 +63,7 @@ start = time.perf_counter()
 res = sim.simulate(t_stop=1.6)
 t_native = time.perf_counter() - start
 utils.plot(res, base)
+plt.show()
 
 # %%
 # Simulate the same system in *motulator*. The native simulation takes the same solver

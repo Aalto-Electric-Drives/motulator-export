@@ -5,8 +5,8 @@
  *   motulator/drive/gradnet/_maps.py  GradNetFunction, FluxMap, CurrentMap,
  *                                     CurrentMapWithHarmonics
  *
- * Only the inference is ported (the networks are trained in motulator). The
- * computations use double precision, as in motulator.
+ * Only the inference is ported (the networks are trained in the related package
+ * motulator-gradnet). The computations use double precision, as in motulator.
  */
 
 #ifndef MOTULATOR_GRADNET_H

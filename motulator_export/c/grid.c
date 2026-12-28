@@ -20,7 +20,7 @@ static double complex source_voltage(const ThreePhaseSource *self, double t,
 
 /* exp(1j*theta_g) of the angle state of the source, wrapped as the angle states of
  * ThreePhaseSource (ThreePhaseSource.angles) */
-static double complex source_rotation(double complex theta_g)
+static double complex source_exp_j_theta(double complex theta_g)
 {
     return cexp(I * wrap(creal(theta_g)));
 }
@@ -32,7 +32,7 @@ static int filter_states(const ACFilter *self)
 }
 
 /* PCC voltage (V) between the filter and the grid impedance
- * (LFilter.pcc_voltage or LCLFilter.pcc_voltage), at the states x_f of the filter
+ * (LFilter._pcc_voltage or LCLFilter._pcc_voltage), at the states x_f of the filter
  * with the converter voltage u_c_ab and the grid voltage e_g_ab */
 static double complex pcc_voltage(const ACFilter *self, const double complex *x_f,
                                   double complex u_c_ab, double complex e_g_ab)
@@ -67,7 +67,7 @@ static void grid_rhs(const Model *base, double t, const double complex *x,
     const double complex *x_f = x + k;
     double complex *dx_f = dx + k;
     int k_s = filter_states(f);
-    double complex exp_j_theta_g = source_rotation(x_f[k_s]);
+    double complex exp_j_theta_g = source_exp_j_theta(x_f[k_s]);
     double complex u_c_ab = model_converter_voltage(base, t, x, NULL);
     double complex e_g_ab = source_voltage(&self->ac_source, t, exp_j_theta_g);
 
@@ -108,8 +108,8 @@ static void grid_ac_port(const Model *base, double t, const double complex *x,
         port->e = x_f[GRID_u_f_ab] + f->R_fc * i_c_ab;
         L = f->L_fc;
     } else {
-        double complex e_g_ab = source_voltage(&self->ac_source, t,
-                                               source_rotation(x_f[filter_states(f)]));
+        double complex exp_j_theta_g = source_exp_j_theta(x_f[filter_states(f)]);
+        double complex e_g_ab = source_voltage(&self->ac_source, t, exp_j_theta_g);
         port->e = e_g_ab + (f->R_f + f->R_g) * i_c_ab;
         L = f->L_f + f->L_g;
     }
@@ -175,7 +175,7 @@ static double complex grid_meas_pcc_voltage(const GridConverterSystem *self, dou
     const Model *base = &self->base;
     const double complex *x_f = x + dc_bus_states(&base->dc_bus);
     int k_s = filter_states(&self->ac_filter);
-    double complex exp_j_theta_g = source_rotation(x_f[k_s]);
+    double complex exp_j_theta_g = source_exp_j_theta(x_f[k_s]);
     double complex u_c_ab = model_converter_voltage(base, t, x, NULL);
     double complex e_g_ab = source_voltage(&self->ac_source, t, exp_j_theta_g);
     double complex u_g_ab = pcc_voltage(&self->ac_filter, x_f, u_c_ab, e_g_ab);

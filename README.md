@@ -1,6 +1,6 @@
 # motulator-export
 
-**Export of [motulator](https://github.com/Aalto-Electric-Drives/motulator) drive and grid converter systems to PLECS and Simulink, and their native simulation in C**
+**Export of [*motulator*](https://github.com/Aalto-Electric-Drives/motulator) drive and grid converter systems to PLECS and Simulink, and their native simulation in C**
 
 [![PyPI version](https://img.shields.io/pypi/v/motulator-export.svg)](https://pypi.org/project/motulator-export/)
 
@@ -27,7 +27,7 @@ res = native.Simulation(mdl, ctrl).simulate(t_stop=1.2)  # Native simulation
 - **The structure of *motulator*.** Each class of the control system is a block, nested as in *motulator*, by default with a mask of the arguments of its class. The parameters are set as in a *motulator* script, and they can be changed without Python. The blocks are also in libraries for PLECS and Simulink, and the Simulink models are built from the library by MATLAB scripts that read as *motulator* scripts.
 - **Self-contained Simulink models.** With MATLAB Function blocks, a Simulink model needs no C compiler, no library, and not even this package, only the m-files of its functions and parameters saved next to it: the model, or a single subsystem of its control system, can be copied with them, e.g., to a model of a real-time target in the laboratory.
 - **Verified.** In the comparisons of the examples, the PLECS and Simulink models agree with *motulator* to about 1e-6 relative to the signal magnitudes, and the native simulation to the rounding errors.
-- **Fast.** The native simulation is 30 to 40 times faster than *motulator*, which is useful, e.g., for parameter sweeps.
+- **Fast.** The native simulation is 40 to 55 times faster than *motulator*, which is useful, e.g., for parameter sweeps.
 
 ## Installation
 
@@ -41,7 +41,7 @@ pip install motulator-export
 
 On Windows, the environment is created and activated with `py -m venv .venv` and `.venv\Scripts\activate`. The requirements of PLECS, Simulink, and the native simulation, e.g., a C compiler, and the examples of the repository are described in [Getting started](https://aalto-electric-drives.github.io/motulator-export/guide/getting_started.html).
 
-For development, clone the repository and install the package with `pip install -e ".[dev]"`; see [Development](https://aalto-electric-drives.github.io/motulator-export/guide/development.html).
+For development, clone the repository and install the package with `pip install -e ".[dev]"`, see [Development](https://aalto-electric-drives.github.io/motulator-export/guide/development.html).
 
 ## Contributors
 

@@ -45,7 +45,9 @@ static double wrap(double theta)
 
 static double clip(double value, double min_value, double max_value)
 {
-    return fmax(fmin(value, max_value), min_value);
+    /* A NaN value is not limited, as in motulator, so that it stops the simulation */
+    double y = (max_value < value) ? max_value : value;
+    return (min_value > y) ? min_value : y;
 }
 
 static double sign(double x)
@@ -364,21 +366,29 @@ static void rate_limiter_update(RateLimiter *self, double y)
 
 /* Inverter nonlinearity ------------------------------------------------------ */
 
-static void inverter_nonlinearity(double t_d, double u_th, double i_0,
-                                  const double i_abc[3], const double d_abc[3],
-                                  double u_dc, double T_half, double d_err[3])
+static void averaged_gate_signals(const double d_abc[3], double t_d, double T_half,
+                                  double q_abc[3], double b_abc[3])
 {
     for (int k = 0; k < 3; k++) {
-        /* Switching-cycle averaged on-times of the upper and lower switches
-         * (averaged_gate_signals) */
         double d = d_abc[k];
         double delta = (d > 0.0 && d < 1.0) ? t_d / (2.0 * T_half) : 0.0;
         double q_hi = fmax(d - delta, 0.0);
         double q_lo = fmax(1.0 - d - delta, 0.0);
-        double b = 1.0 - q_hi - q_lo;
+        q_abc[k] = q_hi;
+        b_abc[k] = 1.0 - q_hi - q_lo;
+    }
+}
+
+static void inverter_nonlinearity(double t_d, double u_th, double i_0,
+                                  const double i_abc[3], const double d_abc[3],
+                                  double u_dc, double T_half, double d_err[3])
+{
+    double q_abc[3], b_abc[3];
+    averaged_gate_signals(d_abc, t_d, T_half, q_abc, b_abc);
+    for (int k = 0; k < 3; k++) {
         /* Current direction: tanh(i/i_0), or the signum function if i_0 = 0 */
         double s = (i_0 > 0.0) ? tanh(i_abc[k] / i_0) : sign(i_abc[k]);
-        d_err[k] = d - q_hi - 0.5 * b * (1.0 - s) + s * u_th / u_dc;
+        d_err[k] = d_abc[k] - q_abc[k] - 0.5 * b_abc[k] * (1.0 - s) + s * u_th / u_dc;
     }
 }
 
@@ -524,7 +534,7 @@ static void pwm_duty_ratios(double complex u_c_ref_ab, double u_dc, int mme,
 
     /* Duty ratios */
     for (int k = 0; k < 3; k++) {
-        d_abc[k] = fmax(fmin(u_abc[k] / u_dc + 0.5, 1.0), 0.0);
+        d_abc[k] = clip(u_abc[k] / u_dc + 0.5, 0.0, 1.0);
     }
 }
 
@@ -574,6 +584,17 @@ static double complex pwm_compute_output(const PWM *self, double T_s,
         *u_lim_ab = abc2complex(d_realized) * u_dc;
     }
     return abc2complex(d_abc) * u_dc;
+}
+
+static double complex converter_control_modulate(
+    const PWM *pwm, double k_comp, double T_s, double complex u_ref, double theta_c,
+    double w_c, double u_dc, double complex i_c_ab, double d_abc[3])
+{
+    double complex advance = cexp(I * k_comp * T_s * w_c);
+    double complex u_ref_ab = cexp(I * theta_c) * u_ref * advance;
+    double complex u_lim_ab;
+    pwm_compute_output(pwm, T_s, u_ref_ab, u_dc, w_c, i_c_ab, d_abc, &u_lim_ab);
+    return cexp(-I * theta_c) * conj(advance) * u_lim_ab;
 }
 
 static void pwm_update(PWM *self, double T_s, const double d_abc[3])

@@ -3,11 +3,12 @@ Export of motulator systems to Simulink, for all the supported system types.
 
 The model is built in MATLAB by a script that builds the system with the MATLAB
 classes of motulator (see `_script`).
-The supported systems are those of the PLECS export (which supports a superset,
-see `plecs._sm`, `plecs._im`, and `plecs._grid`) with the converter modeled by the
-carrier comparison with a stiff DC bus, without the dead time, the threshold
-voltage, and the gate blocking of the converter. The control systems may compensate
-for the dead time and the threshold voltage, as on the hardware.
+
+The supported systems are those of the PLECS export (see `plecs._sm`, `plecs._im`,
+and `plecs._grid`), but only with the carrier comparison and a stiff DC bus, without
+the dead time, the threshold voltage, and the gate blocking of the converter. The
+control systems may compensate for the dead time and the threshold voltage, as on
+the hardware.
 
 """
 
@@ -15,11 +16,10 @@ from pathlib import Path
 from typing import Any, cast
 
 import numpy as np
-from motulator.common.model._converter import VoltageSourceConverter
-from motulator.common.model._pwm import CarrierComparison
-from motulator.drive.control._base import VectorControlSystem, VHzControlSystem
+from motulator.common.model import CarrierComparison
+from motulator.drive.control.sm import VectorControlSystem, VHzControlSystem
 from motulator.drive.model import Drive
-from motulator.grid.control._base import GridConverterControlSystem
+from motulator.grid.control import GridConverterControlSystem
 from motulator.grid.model import GridConverterSystem
 
 from motulator_export._common import add_space_vectors, system_type
@@ -43,8 +43,6 @@ def check_supported_converter(
     per carrier period, and its gates are not blocked (see `check_supported_model`).
 
     """
-    if type(mdl.converter) is not VoltageSourceConverter:
-        raise NotImplementedError("Only VoltageSourceConverter supported")
     if mdl.dc_bus is not None:
         raise NotImplementedError("DC-bus model not supported, only a stiff DC bus")
     if cast(CarrierComparison, mdl.converter.modulator).t_d != 0 or mdl.converter.u_th:

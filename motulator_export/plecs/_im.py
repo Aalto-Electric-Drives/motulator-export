@@ -8,11 +8,8 @@ synchronous machine drives. In the control system, each class of motulator is a
 block with a mask of its arguments (see `_im_control`, `_im_fvc_control`,
 `_im_vhz_control`, and `_im_open_loop_vhz_control`), with the C port in
 `c/im_current_vector.c`, `c/im_flux_vector.c`, and `c/im_open_loop_vhz.c`. The
-parameters are defined in the initialization commands of the PLECS model as the
-structs par (`InductionMachinePars`), cfg (`CurrentVectorControllerCfg`,
-`FluxVectorControllerCfg`, or `ObserverBasedVHzControllerCfg`) or vhz_ctrl (the
-arguments of `OpenLoopVHzController`), speed_ctrl (`SpeedController`) or slew_rate
-(of `VHzControlSystem`), and pwm (`PWM`).
+parameters are defined in the initialization commands of the PLECS model as in
+`motulator_export.plecs._sm`.
 The machine is the PLECS squirrel-cage induction machine, parametrized as the T
 model equivalent to the inverse-Γ model of motulator.
 
@@ -50,45 +47,54 @@ from pathlib import Path
 from typing import Any, cast
 
 import numpy as np
-from motulator.common.model._pwm import CarrierComparison
-from motulator.drive.control._base import VectorControlSystem, VHzControlSystem
-from motulator.drive.control._im_current_vector import CurrentVectorController
-from motulator.drive.control._im_flux_vector import (
+from motulator.drive.control._im_observers import _sensored_k_o, sensorless_k_o
+from motulator.drive.control.im import (
+    CurrentController,
+    CurrentReferenceGenerator,
+    CurrentVectorController,
+    DiscreteCurrentController,
+    FluxReferenceGenerator,
+    FluxTorqueController,
     FluxVectorController,
-    ObserverBasedVHzController,
-)
-from motulator.drive.control._im_open_loop_vhz import OpenLoopVHzController
-from motulator.drive.model import Drive, InductionMachine
-from motulator.drive.utils._parameters import (
     InductionMachineInvGammaPars,
     InductionMachinePars,
+    ObserverBasedVHzController,
+    OpenLoopVHzController,
+    SpeedFluxObserver,
+    VectorControlSystem,
+    VHzControlSystem,
 )
+from motulator.drive.model import Drive, InductionMachine
 from motulator.grid.model import GridConverterSystem
 
-from motulator_export._common import StepSignal, check_mechanical_sensor, gate_enable
+from motulator_export._common import (
+    StepSignal,
+    check_mechanical_sensor,
+    check_parts,
+    gate_enable,
+)
 from motulator_export.plecs._common import (
-    BLANKING_DX,
-    BRIDGE_DX,
-    DC_DX,
     ENABLE,
-    GATE_DX,
     MACH,
     ControlBlock,
-    _add_blanking_time,
     _add_control_system,
-    _add_converter,
-    _add_dc_bus,
     _add_delay,
-    _add_pwm,
     _write_model,
 )
-from motulator_export.plecs._control import INIT_COMMENT, T_S_EXPR, VALUES, pwm_values
+from motulator_export.plecs._control import (
+    INIT_COMMENT,
+    VALUES,
+    arguments,
+    init_script,
+    sampling_period,
+)
 from motulator_export.plecs._drive import (
     EXTERNAL_SPEED_J,
     MACHINE_FRAME,
     MACHINE_PROBES,
     MACHINE_TERMINALS,
     MDL_OUTPUTS,
+    _add_converter_and_dc_bus,
     _add_drive_outputs,
     _add_mechanics,
     _add_phase_lines,
@@ -98,28 +104,15 @@ from motulator_export.plecs._drive import (
     drive_references,
     external_speed,
     mechanics_and_converter_variables,
-    speed_ctrl_values,
+    system_values,
     torque_control,
 )
-from motulator_export.plecs._im_control import (
-    CFG_FIELDS,
-    CVC_BLOCK,
-    CVC_TORQUE_BLOCK,
-    PAR_FIELDS,
-    init_script,
-)
-from motulator_export.plecs._im_fvc_control import CFG_FIELDS as FVC_CFG_FIELDS
+from motulator_export.plecs._im_control import CVC_BLOCK, CVC_TORQUE_BLOCK, PAR_FIELDS
 from motulator_export.plecs._im_fvc_control import FVC_BLOCK, FVC_TORQUE_BLOCK
-from motulator_export.plecs._im_fvc_control import init_script as fvc_init_script
 from motulator_export.plecs._im_open_loop_vhz_control import (
     VHZ_BLOCK as OPEN_LOOP_VHZ_BLOCK,
 )
-from motulator_export.plecs._im_open_loop_vhz_control import (
-    init_script as open_loop_vhz_init_script,
-)
-from motulator_export.plecs._im_vhz_control import CFG_FIELDS as VHZ_CFG_FIELDS
 from motulator_export.plecs._im_vhz_control import VHZ_BLOCK
-from motulator_export.plecs._im_vhz_control import init_script as vhz_init_script
 from motulator_export.plecs._rpc import simulate_plecs
 from motulator_export.plecs._schematic import _probe, _Schematic, _terminals
 
@@ -138,7 +131,7 @@ def check_supported(
     check_supported_machine(mdl.machine)
     if mdl.machine.par.G_c != 0:
         raise NotImplementedError("Core losses not supported")
-    _check_supported_plant(mdl, dead_time=True, front=front)
+    _check_supported_plant(mdl, front)
     _check_supported_control(ctrl)
     check_mechanical_sensor(mdl, ctrl)
 
@@ -173,40 +166,36 @@ def _check_supported_control(ctrl: VectorControlSystem | VHzControlSystem) -> No
         _check_supported_vhz_control(ctrl)
         return
     check_supported_vector_ctrl(ctrl.inner_ctrl)
-    _check_supported_speed_control(ctrl, dead_time=True)
+    _check_supported_speed_control(ctrl)
 
 
 def check_supported_vector_ctrl(vector_ctrl: Any) -> None:
     """
-    Raise an error if the vector controller (current-vector or flux-vector control)
-    is not supported.
+    Raise an error if the vector controller is not supported: the parts of motulator,
+    an observer with the default gain `k_o` and without stator resistance adaptation,
+    and the machine models of `check_supported_control_pars`.
     """
     if type(vector_ctrl) is FluxVectorController:
-        check_supported_fvc(vector_ctrl)
+        parts = {
+            "reference_gen": (FluxReferenceGenerator,),
+            "flux_torque_ctrl": (FluxTorqueController,),
+        }
+    elif type(vector_ctrl) is CurrentVectorController:
+        parts = {
+            "reference_gen": (CurrentReferenceGenerator,),
+            "current_ctrl": (CurrentController, DiscreteCurrentController),
+        }
     else:
-        check_supported_cvc(vector_ctrl)
-
-
-def check_supported_fvc(fvc: Any) -> None:
-    """Raise an error if the flux-vector controller is not supported."""
-    if type(fvc) is not FluxVectorController:
-        raise NotImplementedError("Only FluxVectorController supported")
-    if fvc.cfg.k_o is not None:
+        raise NotImplementedError(
+            "Only FluxVectorController and CurrentVectorController supported"
+        )
+    check_parts(vector_ctrl, observer=(SpeedFluxObserver,), **parts)
+    observer = cast(SpeedFluxObserver, vector_ctrl.observer)
+    if observer.k_o is not (sensorless_k_o if observer.sensorless else _sensored_k_o):
         raise NotImplementedError("Only the default observer gain k_o supported")
-    if fvc.cfg.R_s_adaptation is not None:
+    if observer.R_s_adaptation is not None:
         raise NotImplementedError("Stator resistance adaptation not supported")
-    check_supported_control_pars(fvc.par)
-
-
-def check_supported_cvc(cvc: Any) -> None:
-    """Raise an error if the current-vector controller is not supported."""
-    if type(cvc) is not CurrentVectorController:
-        raise NotImplementedError("Only CurrentVectorController supported")
-    if cvc.cfg.k_o is not None:
-        raise NotImplementedError("Only the default observer gain k_o supported")
-    if cvc.cfg.R_s_adaptation is not None:
-        raise NotImplementedError("Stator resistance adaptation not supported")
-    check_supported_control_pars(cvc.par)
+    check_supported_control_pars(vector_ctrl.par)
 
 
 def check_supported_control_pars(par: Any) -> None:
@@ -239,7 +228,8 @@ def check_supported_vhz_ctrl(vhz: Any) -> None:
         raise NotImplementedError(
             "Only ObserverBasedVHzController and OpenLoopVHzController supported"
         )
-    if vhz.cfg.k_o is not None:
+    check_parts(vhz, reference_gen=(FluxReferenceGenerator,))
+    if vhz.k_o is not sensorless_k_o:
         raise NotImplementedError("Only the default observer gain k_o supported")
     check_supported_control_pars(vhz.par)
 
@@ -257,22 +247,6 @@ def control_block(ctrl: VectorControlSystem | VHzControlSystem) -> ControlBlock:
     if isinstance(ctrl.inner_ctrl, FluxVectorController):
         return FVC_TORQUE_BLOCK if torque else FVC_BLOCK
     return CVC_TORQUE_BLOCK if torque else CVC_BLOCK
-
-
-def export_vhz_values(ctrl: VHzControlSystem) -> dict[str, Any]:
-    """
-    Get the parameter values of the V/Hz control system in the motulator API (see
-    `_im_vhz_control.init_script` and `_im_open_loop_vhz_control.init_script`).
-    """
-    if isinstance(ctrl.inner_ctrl, OpenLoopVHzController):
-        u_0, k = vhz_curve(ctrl.inner_ctrl)
-        values = {"n_p": ctrl.inner_ctrl.n_p, "T_s": ctrl.inner_ctrl.T_s}
-        values |= {"u_0": [u_0.real, u_0.imag], "k": [k.real, k.imag]}
-    else:
-        vhz = cast(ObserverBasedVHzController, ctrl.inner_ctrl)
-        values = _fields(vhz.par, PAR_FIELDS) | _fields(vhz.cfg, VHZ_CFG_FIELDS)
-    values["slew_rate"] = ctrl.rate_limiter.rate_limit
-    return values | pwm_values(ctrl.pwm)
 
 
 # Stator angular frequencies (rad/s) at which the V/Hz curve is checked to be affine
@@ -296,47 +270,62 @@ def vhz_curve(vhz: OpenLoopVHzController) -> tuple[complex, complex]:
     return u_0, k
 
 
-def export_values(ctrl: VectorControlSystem) -> dict[str, Any]:
+def export_values(ctrl: VectorControlSystem | VHzControlSystem) -> dict[str, Any]:
     """
-    Get the parameter values of the control system in the motulator API, None for
-    the defaults (see `_im_control.init_script` and `_im_fvc_control.init_script`).
+    Get the arguments of the control system, nested as in motulator (see
+    `_control.init_script`).
     """
-    if isinstance(ctrl.inner_ctrl, FluxVectorController):
-        values = fvc_values(ctrl.inner_ctrl)
+    if isinstance(ctrl, VHzControlSystem):
+        return system_values(ctrl, vhz_ctrl_values(ctrl.inner_ctrl))
+    return system_values(ctrl, vector_ctrl_values(ctrl.inner_ctrl))
+
+
+def vector_ctrl_values(vector_ctrl: Any) -> dict[str, Any]:
+    """
+    Get the arguments of the vector controller. The initial speed estimate `w_M` is
+    added to those of the observer, and `discrete` to those of the current controller,
+    1 being `DiscreteCurrentController`.
+    """
+    values = {"par": arguments(vector_ctrl.par, *PAR_FIELDS)}
+    gen, observer = vector_ctrl.reference_gen, vector_ctrl.observer
+    if isinstance(vector_ctrl, CurrentVectorController):
+        law = vector_ctrl.current_ctrl
+        values["reference_gen"] = arguments(
+            gen, "psi_s_nom", "i_s_max", "w_s_nom", "k_u", "k_fw"
+        )
+        values["current_ctrl"] = {
+            **arguments(law, "alpha_c"),
+            "alpha_i": law.alpha_i if isinstance(law, CurrentController) else None,
+            "discrete": int(isinstance(law, DiscreteCurrentController)),
+        }
     else:
-        values = cvc_values(cast(CurrentVectorController, ctrl.inner_ctrl))
-    return values | speed_ctrl_values(ctrl) | pwm_values(ctrl.pwm)
+        law = vector_ctrl.flux_torque_ctrl
+        values["reference_gen"] = _flux_reference_gen_values(gen)
+        values["flux_torque_ctrl"] = arguments(law, "alpha_tau", "alpha_psi", "alpha_i")
+    values["observer"] = {
+        "sensorless": int(observer.sensorless),
+        **arguments(observer, "alpha_o", "J"),
+        "w_M": float(observer.w_M),
+    }
+    return values | {"T_s": vector_ctrl.T_s}
 
 
-def fvc_values(fvc: FluxVectorController) -> dict[str, Any]:
-    """
-    Get the parameter values of the flux-vector controller (see `export_values`):
-    its machine model (`PAR_FIELDS`), its configuration (`FVC_CFG_FIELDS`), and the
-    initial speed estimate of its observer (`observer_w_M`).
-    """
-    values = _fields(fvc.par, PAR_FIELDS)
-    values |= _fields(fvc.cfg, FVC_CFG_FIELDS)
-    values["sensorless"] = int(fvc.cfg.sensorless)
-    values["observer_w_M"] = float(fvc.observer.w_M)
-    return values
+def vhz_ctrl_values(vhz: Any) -> dict[str, Any]:
+    """Get the arguments of the observer-based or open-loop V/Hz controller."""
+    if isinstance(vhz, OpenLoopVHzController):
+        u_0, k = vhz_curve(vhz)
+        curve = {"u_0": [u_0.real, u_0.imag], "k": [k.real, k.imag]}
+        return {"n_p": vhz.n_p, "u_s_ref": curve, "T_s": vhz.T_s}
+    return {
+        "par": arguments(vhz.par, *PAR_FIELDS),
+        "reference_gen": _flux_reference_gen_values(vhz.reference_gen),
+        **arguments(vhz, "alpha_tau", "alpha_psi", "alpha_f", "T_s"),
+    }
 
 
-def cvc_values(cvc: CurrentVectorController) -> dict[str, Any]:
-    """
-    Get the parameter values of the current-vector controller (see `export_values`):
-    its machine model (`PAR_FIELDS`), its configuration (`CFG_FIELDS`), and the
-    initial speed estimate of its observer (`observer_w_M`).
-    """
-    values = _fields(cvc.par, PAR_FIELDS) | _fields(cvc.cfg, CFG_FIELDS)
-    values["sensorless"] = int(cvc.cfg.sensorless)
-    values["discrete"] = int(cvc.cfg.discrete)
-    values["observer_w_M"] = float(cvc.observer.w_M)
-    return values
-
-
-def _fields(obj: Any, names: list[str]) -> dict[str, Any]:
-    """Values of the fields of an object."""
-    return {name: getattr(obj, name) for name in names}
+def _flux_reference_gen_values(gen: Any) -> dict[str, Any]:
+    """Get the arguments of the reference generator of the flux and the torque."""
+    return arguments(gen, "psi_s_nom", "i_s_max", "tau_M_max", "k_u", "k_b")
 
 
 def plant_pars(machine: InductionMachine) -> dict[str, Any]:
@@ -415,57 +404,35 @@ def write_model(
     Write a PLECS model of the induction machine drive, see `plecs.write_model`.
 
     The control system is current-vector or flux-vector control
-    (`VectorControlSystem`) or observer-based or open-loop V/Hz control
-    (`VHzControlSystem`),
-    whose inputs are `enable` (the gate enable of `ctrl`), the speed reference, the
-    phase currents, the DC-bus voltage, and in vector control the measured rotor
+    (`VectorControlSystem`), whose inputs are `enable` (the gate enable of `ctrl`),
+    the speed reference, the phase currents, the DC-bus voltage, and the rotor speed,
+    or observer-based or open-loop V/Hz control (`VHzControlSystem`) without the rotor
     speed.
 
     """
     path = Path(path)
     check_supported(mdl, ctrl, front)
     block = control_block(ctrl)
-    variables = export_plant_variables(mdl, front)
-    T_s = T_S_EXPR
-    if isinstance(ctrl, VHzControlSystem):
-        values = export_vhz_values(ctrl)
-        if block is OPEN_LOOP_VHZ_BLOCK:
-            init = open_loop_vhz_init_script(variables, values, INIT_COMMENT)
-            T_s = "vhz_ctrl.T_s"
-        else:
-            init = vhz_init_script(variables, values, INIT_COMMENT)
-    elif isinstance(ctrl.inner_ctrl, FluxVectorController):
-        values = export_values(ctrl)
-        init = fvc_init_script(variables, values, INIT_COMMENT)
-    else:
-        values = export_values(ctrl)
-        init = init_script(variables, values, INIT_COMMENT)
-    ref, mech_signal = drive_references(mdl, ctrl, values["T_s"])
+    init = init_script(
+        export_plant_variables(mdl, front), export_values(ctrl), INIT_COMMENT
+    )
+    T_s = sampling_period(block)
+    inner_ctrl = cast(Any, ctrl.inner_ctrl)
+    ref, mech_signal = drive_references(mdl, ctrl, inner_ctrl.T_s)
     sch = _Schematic()
     sources: list[tuple[str, StepSignal | float | str]] = [
-        (ENABLE, gate_enable(ctrl, values["T_s"])),
+        (ENABLE, gate_enable(ctrl, inner_ctrl.T_s)),
         ("tau_M_ref" if torque_control(ctrl) else "w_M_ref", ref),
         ("i_s_abc", _probe("Machine", MACHINE_PROBES[:1])),
         ("u_dc meas", _probe("u_dc", ["Measured voltage"])),
     ]
-    # The measured speed only from a speed sensor of the system model; without the
-    # sensor, the input of the sensorless control system is not connected
+    # The measured speed comes from the speed sensor of the system model. Without the
+    # sensor, the input of the sensorless control system is not connected.
     if not isinstance(ctrl, VHzControlSystem) and mdl.sensors.w_M is not None:
         sources += [("w_M", _probe("Machine", MACHINE_PROBES[1:2]))]
     y_sources = _add_control_system(sch, block, sources, VALUES, library)
     _add_delay(sch, T_s, block)
-    modulator = cast(CarrierComparison, mdl.converter.modulator)
-    _add_pwm(sch, T_s, modulator.single_update)
-    t_d = modulator.t_d
-    if t_d > 0:
-        _add_blanking_time(sch)
-    # The diode bridge and its grid, and the blanking time need space between the PWM
-    # and the DC bus
-    sch.dx = BRIDGE_DX if front is not None else 0
-    sch.dx += BLANKING_DX if t_d > 0 else 0
-    sch.dx += DC_DX + GATE_DX
-    _add_converter(sch, T_s, t_d, mdl.converter.u_th)
-    _add_dc_bus(sch, mdl.dc_bus, front)
+    _add_converter_and_dc_bus(sch, T_s, mdl, front)
     external = external_speed(mdl)
     _add_im(sch, EXTERNAL_SPEED_J if external else "mechanics.J")
     _add_phase_lines(sch)
@@ -485,6 +452,4 @@ def simulate(
     Simulate the PLECS model of an induction machine drive, see `plecs.simulate`.
     The control system `ctrl` defines the monitored signals.
     """
-    return simulate_plecs(
-        path, t_eval, mdl_outputs=MDL_OUTPUTS, ctrl_outputs=control_block(ctrl).signals
-    )
+    return simulate_plecs(path, t_eval, MDL_OUTPUTS, control_block(ctrl).signals)

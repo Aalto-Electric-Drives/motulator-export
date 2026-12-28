@@ -11,13 +11,11 @@ classdef SaturatedSynchronousMachinePars < motulator.internal.Object
         n_p                % Number of pole pairs
         R_s                % Stator resistance (Ohm)
         psi_s_dq_fcn = []  % GradNet flux map psi_s_dq(i_s_dq) (struct)
-        G_c = 0            % Core-loss conductance (S), only 0
     end
 
     methods
         function obj = SaturatedSynchronousMachinePars(varargin)
             obj.set_args(varargin, {'n_p', 'R_s'}, {'n_p', 'R_s', 'psi_s_dq_fcn'});
-            motulator.internal.check_zero(obj, 'G_c', 'Core losses');
         end
     end
 end

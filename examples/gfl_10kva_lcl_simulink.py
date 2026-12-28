@@ -11,7 +11,7 @@ blocks of the control system are MATLAB Function blocks instead of S-functions
 
 Run from the repository root:
 
-    python examples/gfl_10kva_lcl_simulink.py
+    python examples/gfl_10kva_lcl_simulink.py [--matlab]
 
 Without the MATLAB Engine API, run the generated script in MATLAB.
 

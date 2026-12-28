@@ -18,7 +18,7 @@ import motulator.grid.control as grid_control
 import motulator.grid.model as grid_model
 import numpy as np
 from motulator.drive import model, utils
-from motulator.drive.control._base import VectorControlSystem, VHzControlSystem
+from motulator.drive.control.sm import VectorControlSystem, VHzControlSystem
 from motulator.grid import utils as grid_utils
 
 
@@ -82,9 +82,8 @@ def sm_system(
 ) -> tuple[Build, Signals]:
     """
     Synchronous machine drive with flux-vector control, optionally with the gates
-    blocked at the start and during the operation (`blocked`) and with the q-axis
-    factor `c_q` of the observer.
-    Also in the torque-control mode (`torque`, see `set_references`).
+    blocked at the start and during the operation (`blocked`), with the q-axis factor
+    `c_q` of the observer, and in the torque-control mode (`torque`).
     """
 
     def build() -> tuple[model.Drive, VectorControlSystem]:
@@ -95,8 +94,10 @@ def sm_system(
             model.VoltageSourceConverter(u_dc=540, modulator=model.ZOH(t_d=t_d)),
             sensors=None if sensorless else model.DriveSensors(theta_M=model.Sensor()),
         )
-        cfg = sm_control.FluxVectorControllerCfg(
-            i_s_max=6.5, sensorless=sensorless, c_q=c_q
+        fvc = sm_control.FluxVectorController(
+            par,
+            sm_control.ReferenceGenerator(par, i_s_max=6.5),
+            observer=sm_control.SpeedFluxObserver(par, sensorless, c_q=c_q),
         )
         pwm = sm_control.PWM()
         if t_d > 0:
@@ -104,9 +105,7 @@ def sm_system(
                 d_err=sm_control.InverterNonlinearity(t_d, sign=smooth_sign)
             )
         ctrl = VectorControlSystem(
-            sm_control.FluxVectorController(par, cfg),
-            None if torque else sm_control.SpeedController(**SM_SPEED),
-            pwm,
+            fvc, None if torque else sm_control.SpeedController(**SM_SPEED), pwm
         )
         set_references(mdl, ctrl, 10.0, 0.05)
         if blocked:
@@ -140,8 +139,8 @@ def sm_cvc_system(
     Synchronous machine drive of `sm_system` with current-vector control, optionally
     with the gates blocked at the start and during the operation (`blocked`), with
     the direct discrete-time current controller (`discrete`), with the minimum duty
-    ratio `d_min`, and with the q-axis factor `c_q` of the observer.
-    Also in the torque-control mode (`torque`, see `set_references`).
+    ratio `d_min`, with the q-axis factor `c_q` of the observer, and in the
+    torque-control mode (`torque`).
     """
 
     def build() -> tuple[model.Drive, VectorControlSystem]:
@@ -152,14 +151,22 @@ def sm_cvc_system(
             model.VoltageSourceConverter(u_dc=540, modulator=model.ZOH(t_d=t_d)),
             sensors=None if sensorless else model.DriveSensors(theta_M=model.Sensor()),
         )
-        cfg = sm_control.CurrentVectorControllerCfg(
-            i_s_max=6.5, sensorless=sensorless, discrete=discrete, c_q=c_q
+        law = (
+            sm_control.DiscreteCurrentController
+            if discrete
+            else sm_control.CurrentController
+        )
+        cvc = sm_control.CurrentVectorController(
+            par,
+            sm_control.ReferenceGenerator(par, i_s_max=6.5),
+            law(par),
+            sm_control.SpeedFluxObserver(par, sensorless, c_q=c_q),
         )
         d_err = None
         if t_d > 0:
             d_err = sm_control.InverterNonlinearity(t_d, sign=smooth_sign)
         ctrl = VectorControlSystem(
-            sm_control.CurrentVectorController(par, cfg),
+            cvc,
             None if torque else sm_control.SpeedController(**SM_SPEED),
             sm_control.PWM(d_err=d_err, d_min=d_min),
         )
@@ -210,9 +217,8 @@ def im_system(
 ) -> tuple[Build, Signals]:
     """
     Induction machine drive with current-vector control, see `sm_system`, optionally
-    with the direct discrete-time current controller (`discrete`) and the minimum
-    duty ratio `d_min`.
-    Also in the torque-control mode (`torque`, see `set_references`).
+    with the direct discrete-time current controller (`discrete`), the minimum duty
+    ratio `d_min`, and the torque-control mode (`torque`).
     """
     par = model.InductionMachineInvGammaPars(**IM_PAR)
 
@@ -227,15 +233,23 @@ def im_system(
             ),
             sensors=None if sensorless else model.DriveSensors(w_M=model.Sensor()),
         )
-        cfg = im_control.CurrentVectorControllerCfg(
-            psi_s_nom=1.04, i_s_max=10.6, sensorless=sensorless, discrete=discrete
+        law = (
+            im_control.DiscreteCurrentController
+            if discrete
+            else im_control.CurrentController
+        )
+        cvc = im_control.CurrentVectorController(
+            par,
+            im_control.CurrentReferenceGenerator(par, psi_s_nom=1.04, i_s_max=10.6),
+            law(par),
+            im_control.SpeedFluxObserver(par, sensorless),
         )
         sign = np.sign if i_0 == 0 else lambda i: np.tanh(i / i_0)
         d_err = None
         if t_d > 0 or u_th > 0:
             d_err = im_control.InverterNonlinearity(t_d, u_th, sign)
         ctrl = VectorControlSystem(
-            im_control.CurrentVectorController(par, cfg),
+            cvc,
             None if torque else im_control.SpeedController(**IM_SPEED),
             im_control.PWM(d_err=d_err, d_min=d_min, single_update=single_update),
         )
@@ -263,9 +277,9 @@ def im_fvc_system(
     """
     Induction machine drive of `im_system` with flux-vector control, optionally with
     the dead time and its compensation (`smooth_sign`), the gates blocked at the
-    start and during the operation (`blocked`), the minimum duty ratio `d_min`, and
-    the integral action (`alpha_i`, None for its default).
-    Also in the torque-control mode (`torque`, see `set_references`).
+    start and during the operation (`blocked`), the minimum duty ratio `d_min`, the
+    integral action (`alpha_i`, None for its default), and the torque-control mode
+    (`torque`).
     """
     par = model.InductionMachineInvGammaPars(**IM_PAR)
 
@@ -276,14 +290,17 @@ def im_fvc_system(
             model.VoltageSourceConverter(u_dc=540, modulator=model.ZOH(t_d=t_d)),
             sensors=None if sensorless else model.DriveSensors(w_M=model.Sensor()),
         )
-        cfg = im_control.FluxVectorControllerCfg(
-            psi_s_nom=1.04, i_s_max=10.6, alpha_i=alpha_i, sensorless=sensorless
+        fvc = im_control.FluxVectorController(
+            par,
+            im_control.FluxReferenceGenerator(par, psi_s_nom=1.04, i_s_max=10.6),
+            im_control.FluxTorqueController(par, alpha_i=alpha_i),
+            im_control.SpeedFluxObserver(par, sensorless),
         )
         d_err = None
         if t_d > 0:
             d_err = im_control.InverterNonlinearity(t_d, sign=smooth_sign)
         ctrl = VectorControlSystem(
-            im_control.FluxVectorController(par, cfg),
+            fvc,
             None if torque else im_control.SpeedController(**IM_SPEED),
             im_control.PWM(d_err=d_err, d_min=d_min),
         )
@@ -357,10 +374,12 @@ def vhz_system(
 
             vhz_ctrl: Any = im_control.OpenLoopVHzController(par.n_p, u_s_ref)
         else:
-            cfg = im_control.ObserverBasedVHzControllerCfg(
-                psi_s_nom=IM_BASE.psi, i_s_max=1.5 * IM_BASE.i
+            vhz_ctrl = im_control.ObserverBasedVHzController(
+                par,
+                im_control.FluxReferenceGenerator(
+                    par, psi_s_nom=IM_BASE.psi, i_s_max=1.5 * IM_BASE.i
+                ),
             )
-            vhz_ctrl = im_control.ObserverBasedVHzController(par, cfg)
         d_err = None
         if t_d > 0:
             d_err = im_control.InverterNonlinearity(t_d, sign=smooth_sign)
@@ -411,16 +430,14 @@ def sm_vhz_system(
             model.VoltageSourceConverter(u_dc=540, modulator=model.ZOH(t_d=t_d)),
         )
         mdl.mechanics.set_external_load_torque(lambda t: (t > 0.6) * 0.5 * SM_NOM.tau)
-        cfg = sm_control.ObserverBasedVHzControllerCfg(i_s_max=1.5 * SM_BASE.i)
+        vhz_ctrl = sm_control.ObserverBasedVHzController(
+            par, sm_control.ReferenceGenerator(par, i_s_max=1.5 * SM_BASE.i)
+        )
         d_err = None
         if t_d > 0:
             d_err = sm_control.InverterNonlinearity(t_d, sign=smooth_sign)
         pwm = sm_control.PWM(overmodulation="MME", d_err=d_err, d_min=d_min)
-        ctrl = VHzControlSystem(
-            sm_control.ObserverBasedVHzController(par, cfg),
-            slew_rate=2 * pi * 120,
-            pwm=pwm,
-        )
+        ctrl = VHzControlSystem(vhz_ctrl, slew_rate=2 * pi * 120, pwm=pwm)
         ctrl.set_speed_ref(lambda t: (t > 0.1) * 0.8 * SM_BASE.w_M)
         if blocked:
             ctrl.set_enable(lambda t: 0.02 <= t < 0.7 or t >= 0.72)
@@ -453,12 +470,12 @@ def gfl_system(blocked: bool = False) -> tuple[Build, Signals]:
             ac_filter,
             grid_model.ThreePhaseSource(w_g=BASE.w, e_g=BASE.u),
         )
-        cfg = grid_control.CurrentVectorControllerCfg(
-            i_max=1.5 * BASE.i, L=0.073 * BASE.L, T_s=100e-6
+        cvc = grid_control.CurrentVectorController(
+            grid_control.CurrentReferenceGenerator(i_max=1.5 * BASE.i),
+            grid_control.CurrentController(L=0.073 * BASE.L),
+            T_s=100e-6,
         )
-        ctrl = grid_control.GridConverterControlSystem(
-            grid_control.CurrentVectorController(cfg)
-        )
+        ctrl = grid_control.GridConverterControlSystem(cvc)
         ctrl.set_power_ref(lambda t: (t > 0.02) * 5e3)
         ctrl.set_reactive_power_ref(lambda t: (t > 0.04) * 4e3)
         if blocked:
@@ -492,17 +509,15 @@ def gfm_system(sag: bool, blocked: bool = False) -> tuple[Build, Signals]:
             ac_filter,
             grid_model.ThreePhaseSource(w_g=BASE.w, e_g=e_g if sag else BASE.u),
         )
-        cfg = grid_control.ObserverBasedGridFormingControllerCfg(
+        gfm = grid_control.ObserverBasedGridFormingController(
             i_max=1.3 * BASE.i,
             L=0.35 * BASE.L,
             R=0.05 * BASE.Z,
-            R_a=0.2 * BASE.Z,
             u_nom=BASE.u,
             w_nom=BASE.w,
+            R_a=0.2 * BASE.Z,
         )
-        ctrl = grid_control.GridConverterControlSystem(
-            grid_control.ObserverBasedGridFormingController(cfg)
-        )
+        ctrl = grid_control.GridConverterControlSystem(gfm)
         ctrl.set_power_ref(lambda t: (t > 0.05) * NOM.P - (t > 0.15) * 2 * NOM.P)
         ctrl.set_ac_voltage_ref(BASE.u)
         if blocked:
@@ -553,9 +568,8 @@ SM_VHZ_IDS = ["smvhz", "smvhz_dead_time", "smvhz_min_pulse", "smvhz_blocked"]
 VHZ_RTOL = {"tau_M_ref": 1e-6}
 
 
-MODEL_DIR = Path(__file__).parents[1] / "examples" / "trained_models"
-FLUX_MAP = MODEL_DIR / "baldor_fem_flux_map_pnorm_d12_sub20.npz"
-CURRENT_MAP = MODEL_DIR / "baldor_fem_curr_map_harm_softmax_d48_sub10.npz"
+FLUX_MAP = utils.example_data("baldor_fem_flux_map_pnorm_d12_sub20.npz")
+CURRENT_MAP = utils.example_data("baldor_fem_curr_map_harm_softmax_d48_sub10.npz")
 
 
 # Machine parameters and maximum currents of the tests of the lookup tables. The IPMSM
@@ -604,14 +618,15 @@ def gradnet_control_system() -> VectorControlSystem:
     par = sm_control.SaturatedSynchronousMachinePars(
         n_p=2, R_s=0.63, psi_s_dq_fcn=flux_map
     )
-    cfg = sm_control.FluxVectorControllerCfg(
-        i_s_max=17.6, alpha_i=0, alpha_o=2 * pi * 8, J=0.05, sensorless=False
+    fvc = sm_control.FluxVectorController(
+        par,
+        sm_control.ReferenceGenerator(par, i_s_max=17.6),
+        sm_control.FluxTorqueController(par, alpha_i=0),
+        sm_control.SpeedFluxObserver(par, False, alpha_o=2 * pi * 8, J=0.05),
     )
-    ctrl = VectorControlSystem(
-        sm_control.FluxVectorController(par, cfg),
-        sm_control.SpeedController(J=0.05, alpha_s=2 * pi * 4),
+    return VectorControlSystem(
+        fvc, sm_control.SpeedController(J=0.05, alpha_s=2 * pi * 4)
     )
-    return ctrl
 
 
 # %%

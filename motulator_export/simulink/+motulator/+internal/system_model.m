@@ -1,10 +1,10 @@
 function [variables, builder, signals] = system_model(mdl)
 %SYSTEM_MODEL Parameters, builder, and signals of a system model.
 %   [VARIABLES, BUILDER, SIGNALS] = SYSTEM_MODEL(MDL) gives the parameters
-%   VARIABLES of the system model MDL (its parts, named as in motulator, to which
-%   the masks of their blocks refer), the function BUILDER that adds its blocks to
-%   a model (build_drive or build_grid), and the names of the signals of the
-%   output port mdl of the model.
+%   VARIABLES of the system model MDL (its parts, named as in the examples of
+%   motulator, to which the masks of their blocks refer), the function BUILDER that
+%   adds its blocks to a model (build_drive or build_grid), and the names of the
+%   signals of the output port mdl of the model.
 if isa(mdl, 'motulator.drive.model.Drive')
     variables = struct('machine', mdl.machine.params(), ...
         'mechanics', mdl.mechanics.params(), 'converter', mdl.converter.params());

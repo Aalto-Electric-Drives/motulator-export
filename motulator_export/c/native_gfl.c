@@ -7,7 +7,7 @@
  * converter system (grid.h), and the control system: GridConverterControlSystem with
  * CurrentVectorController (gfl_current_vector.h) in the power-control mode, with the
  * active and reactive power references. The API functions mirror the constructors of
- * motulator; those of the model are in sim.c and grid.c. The control system is
+ * motulator, and those of the model are in sim.c and grid.c. The control system is
  * constructed from its parameters when the simulation starts (start), after which
  * sim_run of sim.c runs the simulation.
  */
@@ -21,7 +21,7 @@
 /* Signals logged at each step (the signal groups of ControlSystem.save), see
  * log_fields_width */
 #define GFL_FIELDS                                                                     \
-    "ref.T_s ref.p_g ref.q_g ref.v_c ref.u_c:c ref.i_c:c ref.u_dc:n ref.d_abc:3 "      \
+    "ref.T_s ref.p_g ref.q_g ref.v_c ref.u_c:c ref.i_c:c ref.u_dc ref.d_abc:3 "        \
     "ref.enabled:b fbk.i_c:c fbk.u_c:c fbk.u_g fbk.u_g_meas:c fbk.theta_c fbk.w_g "    \
     "fbk.w_c fbk.p_g fbk.q_g fbk.eps fbk.u_dc"
 
@@ -49,9 +49,10 @@ static int gfl_save(GFLSystemControl *self)
     log_put(&p, ref->T_s);
     log_put(&p, ref->p_g);
     log_put(&p, ref->q_g);
-    log_put(&p, 0.0); /* Converter voltage magnitude reference, not used */
+    log_put(&p, NAN); /* Converter voltage magnitude reference, not used */
     log_put_complex(&p, ref->u_c);
     log_put_complex(&p, ref->i_c);
+    log_put(&p, NAN); /* DC-bus voltage reference, not used */
     for (int k = 0; k < 3; k++) {
         log_put(&p, ref->d_abc[k]);
     }
@@ -102,7 +103,7 @@ static int gfl_run(ControlSystem *base, const Model *mdl, double t,
     }
     gfl_control_system_update(&self->ctrl);
     *T_s = self->ctrl.ref.T_s;
-    self->t = fmod(self->t + *T_s, 1e9); /* Avoid overflow, as ControlSystem.update */
+    self->t += *T_s;
     for (int k = 0; k < 3; k++) {
         d_abc[k] = self->ctrl.ref.d_abc[k];
     }
@@ -117,7 +118,7 @@ typedef struct {
     GFLSystemControl ctrl;
     /* Parameters of the control system, from which it is constructed at the start */
     GFLControllerCfg cfg;
-    PWM pwm; /* Settings of the PWM */
+    PWM pwm; /* PWM of the control system */
 } System;
 
 /* API for Python (motulator_export.native._grid) --------------------------- */
@@ -153,13 +154,15 @@ void system_free(System *self)
     }
 }
 
-/* CurrentVectorControllerCfg, NAN for None */
+/* CurrentVectorController by the arguments of its parts (CurrentReferenceGenerator,
+ * CurrentController, and PLL), NAN for None */
 void set_controller(System *self, double i_max, double L, double alpha_c,
                     double alpha_i, double u_nom, double w_nom, double alpha_pll,
                     double T_s)
 {
     GFLControllerCfg *cfg = &self->cfg;
-    *cfg = gfl_controller_cfg(i_max, L);
+    cfg->i_max = i_max;
+    cfg->L = L;
     cfg->alpha_c = alpha_c;
     cfg->alpha_i = alpha_i;
     cfg->u_nom = u_nom;
@@ -196,15 +199,15 @@ Signal *enable_signal(System *self)
 }
 
 /* Construct the control system and start the simulation at the time t0 with the
- * states x0 (real and imaginary parts) of the model, the first sampling instant
- * t_start, and the controller time t_ctrl */
-void start(System *self, double t0, const double *x0, double t_start, double t_ctrl,
-           double max_step, double rtol, double atol)
+ * states x0 (real and imaginary parts) of the model and the first sampling instant
+ * t_start */
+void start(System *self, double t0, const double *x0, double t_start, double max_step,
+           double rtol, double atol)
 {
     GFLSystemControl *ctrl = &self->ctrl;
     gfl_control_system_init(&ctrl->ctrl, &self->cfg);
-    native_pwm_copy_settings(&ctrl->ctrl.pwm, &self->pwm);
-    ctrl->t = t_ctrl;
+    ctrl->ctrl.pwm = self->pwm;
+    ctrl->t = t_start;
 
     double complex x[SIM_MAX_STATES];
     for (int i = 0; i < self->mdl.base.n; i++) {

@@ -7,37 +7,28 @@ with a mask of the arguments of its class (see `_control`):
 - VectorControlSystem (the masked subsystem of the control system), containing the
   blocks of its methods (`get_measurement` and `modulate`), the monitored signals,
   the `PWM`, the `SpeedController`, and the `FluxVectorController`
-- FluxVectorController(par, cfg), containing the `ReferenceGenerator` and the
-  `FluxTorqueController` (with the integral action) of observer-based V/Hz control,
-  and the `SpeedFluxObserver` of current-vector control
+- FluxVectorController, containing the `FluxReferenceGenerator` and the
+  `FluxTorqueController` of observer-based V/Hz control, and the `SpeedFluxObserver`
+  of current-vector control
 
-The mask initialization of the FluxVectorController resolves the defaults of
-`FluxVectorController`. The mask of the VectorControlSystem has its arguments from
-the model initialization (`init_script`): the vector controller `vector_ctrl` (the
-machine model `par` and the configuration `cfg`), the speed controller
-`speed_ctrl`, and the PWM `pwm`. The measurements and the feedback signals are those
-of current-vector control (`im_current_vector.h`), and the references those of V/Hz
-control (`im_flux_vector.h`).
+The measurements and the feedback signals are those of current-vector control
+(`im_current_vector.h`), and the references those of V/Hz control
+(`im_flux_vector.h`).
 
 """
 
 from functools import partial
-from typing import Any
 
 from motulator_export.plecs._control import (
+    FLUX_TORQUE_CTRL,
     OBSERVER,
-    PAR_CFG,
+    T_S,
     Signals,
     abc_input,
-    assign,
     control_block,
     drive_monitor,
     get_measurement,
-    init_header,
-    inner_ctrl_init,
-    observer_init,
-    pwm_init,
-    speed_ctrl_init,
+    part,
     torque_inputs,
     torque_outputs,
     vector_control_system,
@@ -45,13 +36,12 @@ from motulator_export.plecs._control import (
 from motulator_export.plecs._im_control import CTRL_INPUTS as CVC_INPUTS
 from motulator_export.plecs._im_control import (
     PAR_DESCRIPTION,
-    PAR_FIELDS,
     PAR_PROMPT,
     _speed_flux_observer,
 )
 from motulator_export.plecs._im_vhz_control import (
+    _flux_reference_generator,
     _flux_torque_controller,
-    _reference_generator,
 )
 from motulator_export.plecs._netlist import Mask, Mux, Param, Port, Subsystem
 
@@ -82,20 +72,6 @@ CTRL_OUTPUTS = {
 
 
 # %%
-# Mask initialization of the FluxVectorController: FluxVectorController.__init__
-FVC_INIT = (
-    "% Defaults of alpha_psi and alpha_i (FluxVectorController.__init__)\n"
-    "alpha_psi = cfg.alpha_psi;\n"
-    "if isempty(alpha_psi)\n"
-    "  alpha_psi = cfg.alpha_tau;\n"
-    "end\n"
-    "alpha_i = cfg.alpha_i;\n"
-    "if isempty(alpha_i)\n"
-    "  alpha_i = cfg.alpha_tau;\n"
-    "end\n"
-)
-
-
 def _flux_vector_controller() -> Subsystem:
     """Flux-vector controller (FluxVectorController)."""
     layout = [SIGNALS.index("ref", n) for n in ("psi_s", "tau_M", "u_s")]
@@ -103,22 +79,16 @@ def _flux_vector_controller() -> Subsystem:
         raise RuntimeError("The layout of ref does not match its multiplexer")
     mask = Mask(
         "FluxVectorController (motulator)",
-        "Flux-vector controller (FluxVectorController). The configuration cfg is a "
-        "struct with the fields of FluxVectorControllerCfg ([] = None, i.e., the "
-        "default; the default observer gain k_o only). The mask initialization "
-        "resolves the defaults and passes the parameters to the blocks inside it, as "
-        "FluxVectorController, and the SpeedFluxObserver resolves the defaults of "
-        "create_speed_flux_observer." + PAR_DESCRIPTION,
+        "Flux-vector controller (FluxVectorController). Its parts are structs of "
+        "their arguments ([] = None, i.e., the default), passed to the blocks inside "
+        "it." + PAR_DESCRIPTION,
         [
             Param("par", PAR_PROMPT, "vector_ctrl.par"),
-            Param(
-                "cfg",
-                "cfg: Configuration (FluxVectorControllerCfg) as a struct",
-                "vector_ctrl.cfg",
-            ),
+            part("reference_gen", "Reference generator (FluxReferenceGenerator)"),
+            FLUX_TORQUE_CTRL,
             OBSERVER,
+            T_S,
         ],
-        init=FVC_INIT,
     )
     return Subsystem(
         "FluxVectorController",
@@ -132,8 +102,8 @@ def _flux_vector_controller() -> Subsystem:
         [
             _speed_flux_observer(SIGNALS),
             SIGNALS.selector("meas", "u_dc"),
-            _reference_generator(SIGNALS, fvc=True),
-            _flux_torque_controller(SIGNALS, fvc=True),
+            _flux_reference_generator(SIGNALS),
+            _flux_torque_controller(SIGNALS),
             Mux("Mux ref", [Port("ref", 2), Port("u_s", 2)]),
         ],
         [
@@ -141,13 +111,13 @@ def _flux_vector_controller() -> Subsystem:
             ("u_c_ab", "SpeedFluxObserver:u_s_ab"),
             ("u_c_zoh_ab", "SpeedFluxObserver:u_s_zoh_ab"),
             ("meas", "meas.u_dc:u"),
-            ("SpeedFluxObserver:out", "ReferenceGenerator:fbk"),
+            ("SpeedFluxObserver:out", "FluxReferenceGenerator:fbk"),
             ("SpeedFluxObserver:out", "FluxTorqueController:fbk"),
             ("SpeedFluxObserver:out", "fbk"),
-            ("tau_M_ref", "ReferenceGenerator:tau_M_ref"),
-            ("meas.u_dc:y", "ReferenceGenerator:u_dc"),
-            ("ReferenceGenerator:ref", "FluxTorqueController:ref"),
-            ("ReferenceGenerator:ref", "Mux ref:ref"),
+            ("tau_M_ref", "FluxReferenceGenerator:tau_M_ref"),
+            ("meas.u_dc:y", "FluxReferenceGenerator:u_dc"),
+            ("FluxReferenceGenerator:ref", "FluxTorqueController:ref"),
+            ("FluxReferenceGenerator:ref", "Mux ref:ref"),
             ("FluxTorqueController:u_s", "Mux ref:u_s"),
             ("Mux ref:y", "ref"),
         ],
@@ -155,23 +125,23 @@ def _flux_vector_controller() -> Subsystem:
             ["tau_M_ref", "meas", "u_c_ab", "u_c_zoh_ab"],
             ["SpeedFluxObserver"],
             ["meas.u_dc"],
-            ["ReferenceGenerator"],
+            ["FluxReferenceGenerator"],
             ["FluxTorqueController"],
             ["Mux ref"],
             ["ref", "fbk"],
         ],
         align={
-            "meas.u_dc:y": "ReferenceGenerator:u_dc",
-            "SpeedFluxObserver:out": "ReferenceGenerator:fbk+1",
+            "meas.u_dc:y": "FluxReferenceGenerator:u_dc",
+            "SpeedFluxObserver:out": "FluxReferenceGenerator:fbk+1",
             "meas": "SpeedFluxObserver:meas",
-            "FluxTorqueController:ref": "ReferenceGenerator:ref",
+            "FluxTorqueController:ref": "FluxReferenceGenerator:ref",
             "Mux ref:u_s": "FluxTorqueController:u_s",
             "ref": "Mux ref:y",
             "fbk": "SpeedFluxObserver:out",
         },
         lanes={"Mux ref:ref": "over:FluxTorqueController:0", "meas.u_dc:u": "early"},
         # The torque reference by tags, since the DC-bus voltage enters the
-        # ReferenceGenerator above it
+        # FluxReferenceGenerator above it
         tags=["tau_M_ref"],
         mask=mask,
     )
@@ -186,8 +156,8 @@ MONITORED = {
     "psi_s_ref": "ref.psi_s",
     "psi_s": "cabs(fbk.psi_s)",
     "psi_r": "cabs(fbk.psi_r)",
-    "i_sd": "creal(rot * fbk.i_s)",
-    "i_sq": "cimag(rot * fbk.i_s)",
+    "i_sd": "creal(conj(exp_j_theta) * fbk.i_s)",
+    "i_sq": "cimag(conj(exp_j_theta) * fbk.i_s)",
 }
 
 
@@ -212,7 +182,7 @@ def control_system(torque: bool = False) -> Subsystem:
         MONITORED,
         torque,
         "/* The current in estimated rotor flux coordinates */\n"
-        "double complex rot = cexp(-I * carg(fbk.psi_r));\n",
+        "double complex exp_j_theta = cexp(I * carg(fbk.psi_r));\n",
     )
     return vector_control_system(
         SIGNALS,
@@ -244,33 +214,3 @@ FVC_TORQUE_BLOCK = control_block(
     "FluxVectorController",
     torque=True,
 )
-
-
-# %%
-# Fields of the configuration of flux-vector control (FluxVectorControllerCfg,
-# without k_o), in the order of the model initialization and of the native library
-CFG_FIELDS = ["psi_s_nom", "i_s_max", "alpha_tau", "alpha_psi", "alpha_i", "alpha_o"]
-CFG_FIELDS += ["tau_M_max", "k_u", "k_b", "J", "sensorless", "T_s"]
-
-
-def init_script(
-    variables: list[tuple[str, Any]], values: dict[str, Any], comment: str
-) -> str:
-    """
-    Model initialization: the variables of the system model, and the structs of the
-    control system (par, cfg, vector_ctrl, speed_ctrl, and pwm) from the parameter
-    values of the control system (`_im.export_fvc_values`).
-    """
-    return (
-        init_header(variables, comment)
-        + "% Machine model of the control system (InductionMachinePars)\n"
-        + "".join(assign(f"par.{n}", values[n]) for n in PAR_FIELDS)
-        + "% Flux-vector control (FluxVectorControllerCfg)\n"
-        + "".join(assign(f"cfg.{n}", values[n]) for n in CFG_FIELDS)
-        + inner_ctrl_init(
-            "vector_ctrl", "FluxVectorController", "Flux-vector controller", PAR_CFG
-        )
-        + observer_init(values)
-        + speed_ctrl_init(values)
-        + pwm_init(values)
-    )

@@ -5,20 +5,6 @@
 
 #include "gfl_current_vector.h"
 
-static GFLControllerCfg gfl_controller_cfg(double i_max, double L)
-{
-    GFLControllerCfg cfg;
-    cfg.i_max = i_max;
-    cfg.L = L;
-    cfg.alpha_c = 2.0 * M_PI * 400.0;
-    cfg.alpha_i = NAN;
-    cfg.u_nom = sqrt(2.0 / 3.0) * 400.0;
-    cfg.w_nom = 2.0 * M_PI * 50.0;
-    cfg.alpha_pll = 2.0 * M_PI * 20.0;
-    cfg.T_s = 125e-6;
-    return cfg;
-}
-
 /* PLL ---------------------------------------------------------------------- */
 
 static void pll_init(PLL *self, double u_nom, double w_nom, double alpha_pll)
@@ -37,9 +23,8 @@ static void pll_compute_output(const PLL *self, double complex i_c_ab,
     out->w_g = self->w_g;
 
     /* Coordinate transformations */
-    double complex rot = cexp(-I * out->theta_c);
-    out->i_c = rot * i_c_ab;
-    out->u_g_meas = rot * u_g_ab;
+    out->i_c = cexp(-I * out->theta_c) * i_c_ab;
+    out->u_g_meas = cexp(-I * out->theta_c) * u_g_ab;
     /* Filtered d component of the PCC voltage */
     out->u_g = self->u_g;
 
@@ -60,7 +45,7 @@ static void pll_update(PLL *self, double T_s, const GFLFeedbacks *out)
     self->u_g += T_s * self->k_p * (creal(out->u_g_meas) - self->u_g);
 }
 
-/* CurrentController and CurrentVectorController ---------------------------- */
+/* CurrentReferenceGenerator and CurrentController -------------------------- */
 
 static ComplexPIController gfl_current_controller(double L, double alpha_c,
                                                   double alpha_i)
@@ -74,20 +59,16 @@ static ComplexPIController gfl_current_controller(double L, double alpha_c,
     return ctrl;
 }
 
-static double complex gfl_current_reference(double p_g_ref, double q_g_ref,
-                                            double u_g)
+static void gfl_compute_current_ref(double i_max, double p_g_ref, double q_g_ref,
+                                    double u_g, GFLReferences *ref)
 {
-    /* The voltage bounded away from zero */
-    u_g = copysign(fmax(fabs(u_g), 1e-6), u_g);
-    return (p_g_ref - I * q_g_ref) / (1.5 * u_g);
-}
-
-static void gfl_power_references(double complex i_c_ref, double u_g, double *p_g_ref,
-                                 double *q_g_ref)
-{
-    double complex s_g_ref = 1.5 * u_g * conj(i_c_ref);
-    *p_g_ref = creal(s_g_ref);
-    *q_g_ref = cimag(s_g_ref);
+    /* Reference current, with the voltage bounded away from zero */
+    double u_g_lim = copysign(fmax(fabs(u_g), 1e-6), u_g);
+    ref->i_c = current_limiter(i_max, (p_g_ref - I * q_g_ref) / (1.5 * u_g_lim));
+    /* Power references corresponding to the limited current */
+    double complex s_g_ref = 1.5 * u_g * conj(ref->i_c);
+    ref->p_g = creal(s_g_ref);
+    ref->q_g = cimag(s_g_ref);
 }
 
 /* GFLControlSystem --------------------------------------------------------- */
@@ -121,32 +102,20 @@ static void gfl_control_system_compute_output(GFLControlSystem *self,
     fbk->u_dc = meas->u_dc;
 
     ref->T_s = self->cfg.T_s;
-    if (enabled) {
-        /* Current reference, limited to i_max (CurrentLimiter) */
-        ref->i_c = current_limiter(self->cfg.i_max,
-                                   gfl_current_reference(p_g_ref, q_g_ref, fbk->u_g));
-        /* Power references corresponding to the limited current, which are also
-         * used for the anti-windup of the DC-bus voltage controller */
-        gfl_power_references(ref->i_c, fbk->u_g, &ref->p_g, &ref->q_g);
-    } else {
-        /* Standby output: the current controller tracks the measured current and
-         * voltage */
-        ref->i_c = fbk->i_c;
-        ref->p_g = 0.0;
-        ref->q_g = 0.0;
+    if (!enabled) { /* Standby output with zero power references */
+        p_g_ref = 0.0;
+        q_g_ref = 0.0;
     }
+    gfl_compute_current_ref(self->cfg.i_max, p_g_ref, q_g_ref, fbk->u_g, ref);
 
     /* Voltage reference from the current controller, with the PCC voltage as the
      * feedforward */
     ref->u_c = complex_pi_compute_output(&self->current_ctrl, ref->i_c, fbk->i_c,
                                          fbk->u_g);
 
-    /* Duty ratios for the PWM, the angle of the voltage reference advanced by
-     * k_comp*T_s*w_c */
-    double complex u_c_ab_ref = cexp(I * fbk->theta_c) * ref->u_c;
-    u_c_ab_ref *= cexp(I * self->k_comp * ref->T_s * fbk->w_c);
-    ref->u_c_ab = pwm_compute_output(&self->pwm, ref->T_s, u_c_ab_ref, fbk->u_dc,
-                                     fbk->w_c, meas->i_c_ab, ref->d_abc, NULL);
+    converter_control_modulate(&self->pwm, self->k_comp, ref->T_s, ref->u_c,
+                               fbk->theta_c, fbk->w_c, fbk->u_dc, meas->i_c_ab,
+                               ref->d_abc);
 }
 
 static void gfl_control_system_update(GFLControlSystem *self)

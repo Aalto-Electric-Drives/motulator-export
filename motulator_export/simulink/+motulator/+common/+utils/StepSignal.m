@@ -42,16 +42,17 @@ classdef StepSignal < motulator.internal.Object
             %   time t, accumulated by adding the sampling period T_S, so the step
             %   is moved halfway between the samples (sampled_step of
             %   motulator_export).
-            if ~(isfinite(T_s) && T_s > 0) || any(obj.time >= 1e9)
+            if ~(isfinite(T_s) && T_s > 0) || any(obj.time > 1e7*T_s)
                 error('motulator:arguments', ['StepSignal: the sampling period ' ...
-                    'must be positive and the step times below 1e9 s.']);
+                    'must be positive and the step times at most 1e7 sampling ' ...
+                    'periods.']);
             end
             times = zeros(size(obj.time));
             for k = 1:numel(obj.time)
                 t = 0;
                 n = 0;
                 while ~(t > obj.time(k))
-                    t = mod(t + T_s, 1e9); % As in ControlSystem.update of motulator
+                    t = t + T_s; % As in ControlSystem.update of motulator
                     n = n + 1;
                 end
                 times(k) = (n - 0.5)*T_s;

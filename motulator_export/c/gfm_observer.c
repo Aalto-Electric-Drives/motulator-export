@@ -5,34 +5,18 @@
 
 #include "gfm_observer.h"
 
-static GFMControllerCfg gfm_controller_cfg(double i_max, double L)
-{
-    GFMControllerCfg cfg;
-    cfg.i_max = i_max;
-    cfg.L = L;
-    cfg.R = 0.0;
-    cfg.R_a = NAN;
-    cfg.k_v = NAN;
-    cfg.alpha_o = 2.0 * M_PI * 50.0;
-    cfg.alpha_c = 2.0 * M_PI * 400.0;
-    cfg.u_nom = sqrt(2.0 / 3.0) * 400.0;
-    cfg.w_nom = 2.0 * M_PI * 50.0;
-    cfg.T_s = 125e-6;
-    return cfg;
-}
-
-/* Observer ----------------------------------------------------------------- */
+/* DisturbanceObserver ------------------------------------------------------ */
 
 static void gfm_observer_init(GFMObserver *self, double u_nom, double w_nom, double L,
-                              double alpha_o, double T_s, double R)
+                              double R, double alpha_o, double T_s)
 {
     self->L = L;
     self->R = R;
     self->w_g = w_nom;
     /* Coefficients of the hold-equivalent model */
-    self->phi = cexp(-I * w_nom * T_s);
-    self->gamma_c = T_s * self->phi / L;
-    self->gamma_g = (self->phi - 1.0) / (I * w_nom * L);
+    self->Phi = cexp(-I * w_nom * T_s);
+    self->gamma_c = T_s * self->Phi / L;
+    self->gamma_g = (self->Phi - 1.0) / (I * w_nom * L);
     self->k_o = (1.0 - exp(-alpha_o * T_s)) / self->gamma_g; /* Observer gain */
     self->theta_c = 0.0;
     self->u_g = u_nom;
@@ -47,9 +31,8 @@ static void gfm_observer_compute_output(const GFMObserver *self,
     out->w_c = self->w_g;
 
     /* Measured values in synchronous coordinates */
-    double complex rot = cexp(-I * out->theta_c);
-    out->i_c = rot * i_c_ab;
-    out->u_c_zoh = rot * u_c_ab;
+    out->i_c = cexp(-I * out->theta_c) * i_c_ab;
+    out->u_c_zoh = cexp(-I * out->theta_c) * u_c_ab;
 
     /* Correct the predicted grid-voltage estimate */
     out->u_g = self->u_g + self->k_o * (out->i_c - self->i_c);
@@ -64,7 +47,7 @@ static void gfm_observer_compute_output(const GFMObserver *self,
 static void gfm_observer_update(GFMObserver *self, double T_s, const GFMFeedbacks *out)
 {
     /* Predict the current, the grid voltage being constant in these coordinates */
-    self->i_c = self->phi * out->i_c + self->gamma_c * out->u_c_zoh +
+    self->i_c = self->Phi * out->i_c + self->gamma_c * out->u_c_zoh +
                 self->gamma_g * (out->u_g + self->R * out->i_c);
     self->u_g = out->u_g;
     self->theta_c = wrap(self->theta_c + T_s * self->w_g);
@@ -74,8 +57,8 @@ static void gfm_observer_update(GFMObserver *self, double T_s, const GFMFeedback
 
 static void gfm_controller_init(GFMController *self, const GFMControllerCfg *cfg)
 {
-    gfm_observer_init(&self->observer, cfg->u_nom, cfg->w_nom, cfg->L, cfg->alpha_o,
-                      cfg->T_s, cfg->R);
+    gfm_observer_init(&self->observer, cfg->u_nom, cfg->w_nom, cfg->L, cfg->R,
+                      cfg->alpha_o, cfg->T_s);
     self->i_max = cfg->i_max;
     self->R_a = isnan(cfg->R_a) ? 0.25 * cfg->u_nom / cfg->i_max : cfg->R_a;
     self->k_v = isnan(cfg->k_v) ? cfg->alpha_o / cfg->w_nom : cfg->k_v;
@@ -168,12 +151,9 @@ static void gfm_control_system_compute_output(GFMControlSystem *self,
         ref->u_c = fbk->v_c + self->ctrl.observer.R * fbk->i_c;
     }
 
-    /* Duty ratios for the PWM, the angle of the voltage reference advanced by
-     * k_comp*T_s*w_c */
-    double complex u_c_ab_ref = cexp(I * fbk->theta_c) * ref->u_c;
-    u_c_ab_ref *= cexp(I * self->k_comp * ref->T_s * fbk->w_c);
-    ref->u_c_ab = pwm_compute_output(&self->pwm, ref->T_s, u_c_ab_ref, fbk->u_dc,
-                                     fbk->w_c, meas->i_c_ab, ref->d_abc, NULL);
+    converter_control_modulate(&self->pwm, self->k_comp, ref->T_s, ref->u_c,
+                               fbk->theta_c, fbk->w_c, fbk->u_dc, meas->i_c_ab,
+                               ref->d_abc);
 }
 
 static void gfm_control_system_update(GFMControlSystem *self)

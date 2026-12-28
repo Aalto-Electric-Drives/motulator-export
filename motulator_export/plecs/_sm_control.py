@@ -7,46 +7,36 @@ with a mask of the arguments of its class (see `_control`):
 - VectorControlSystem (the masked subsystem of the control system), containing the
   blocks of its methods (`get_measurement` and `modulate`), the monitored signals,
   the `PWM`, the `SpeedController`, and the `FluxVectorController`
-- FluxVectorController(par, cfg), containing the `ReferenceGenerator`, the
+- FluxVectorController, containing the `ReferenceGenerator`, the
   `FluxTorqueController`, and the `SpeedFluxObserver`, which contains the
   `SpeedObserver` and the `FluxObserver`
 
-The mask initialization of the FluxVectorController resolves the defaults of
-`FluxVectorController.__init__`, and that of the SpeedFluxObserver resolves the
-defaults of `create_speed_flux_observer` and computes the gains of
-`SpeedFluxObserver.__init__`. The mask of the VectorControlSystem has its
-arguments, structs of the model initialization (`init_script`): the vector
-controller `vector_ctrl` (the machine model `par` and the configuration `cfg`), the
-speed controller `speed_ctrl`, and the PWM `pwm`. The signal vectors are defined in
+The mask initialization of the SpeedFluxObserver resolves the defaults and computes
+the gains of `SpeedFluxObserver.__init__`. The signal vectors are defined in
 `sm_flux_vector.h`.
 
 """
 
 from functools import partial
-from typing import Any
 
 from motulator_export.plecs._common import ENABLE, GRADNET_FIELDS
 from motulator_export.plecs._control import (
+    FLUX_TORQUE_CTRL,
+    FLUX_TORQUE_CTRL_PARAMS,
     OBSERVER,
     OBSERVER_W_M,
-    PAR_CFG,
     SAMPLING,
     T_S,
     Signals,
     abc_input,
-    assign,
     checks,
     complex_in,
     complex_out,
     control_block,
     drive_monitor,
     get_measurement,
-    init_header,
-    inner_ctrl_init,
     mask_params,
-    observer_init,
-    pwm_init,
-    speed_ctrl_init,
+    part,
     speed_observer,
     torque_inputs,
     torque_outputs,
@@ -241,7 +231,7 @@ def _flux_observer(sig: Signals = SIGNALS) -> CBlock:
         "from the current response to the zero-voltage period (the flying start of "
         "SpeedFluxObserver), and the output init = [flag w_M] initializes the "
         "SpeedObserver. In the sensored mode (h = 1), the position error signal is "
-        "computed from the measured rotor angle (compute_feedback)." + PAR_DESCRIPTION,
+        "computed from the measured rotor angle." + PAR_DESCRIPTION,
         [
             Param("par", PAR_PROMPT, "par"),
             Param("k_theta", "k_theta: Rotor angle estimation gain (rad/s)", "k_theta"),
@@ -251,7 +241,6 @@ def _flux_observer(sig: Signals = SIGNALS) -> CBlock:
                 "sigma0 of the machine model",
                 "k_o_obs",
             ),
-            Param("k_f", "k_f: PM-flux estimation gain, only [] (zero)", "k_f"),
             Param("c_q", C_Q_PROMPT, "c_q"),
             Param(
                 "h",
@@ -264,14 +253,10 @@ def _flux_observer(sig: Signals = SIGNALS) -> CBlock:
     )
     params = mask_params(mask, PAR)
     i = {p: k for k, p in enumerate(params)}
-    k_o, k_f, c_q = i["k_o"], i["k_f"], i["c_q"]
+    k_o, c_q = i["k_o"], i["c_q"]
     start = (
         checks(params, ["k_theta", "c_q", "h", "T_s"]) + f"if (PDIM({k_o}) != 2) {{\n"
         '    SetErrorMessage("k_o must be [k0 k1].");\n'
-        "    return;\n"
-        "}\n"
-        f"if (PDIM({k_f}) > 0 && P({k_f}, 0) != 0.0) {{\n"
-        '    SetErrorMessage("Only k_f = [] (zero) supported.");\n'
         "    return;\n"
         "}\n"
         f"if (!(P({c_q}, 0) > 0.0 && P({c_q}, 0) <= 1.0)) {{\n"
@@ -299,7 +284,7 @@ def _flux_observer(sig: Signals = SIGNALS) -> CBlock:
         "    flux_observer_compute_output(&self, u_s_zoh_ab, meas.i_c_ab, w_M, 0.0,\n"
         "                                 0.0, &out);\n"
         "} else {\n"
-        "    /* Position error from the measured rotor angle (compute_feedback) */\n"
+        "    /* Position error from the measured rotor angle */\n"
         "    double n_p = self.par.n_p;\n"
         "    double eps = wrap(n_p * meas.theta_M - self.theta_m) / n_p;\n"
         "    flux_observer_compute_output(&self, u_s_zoh_ab, meas.i_c_ab, w_M, eps,\n"
@@ -327,7 +312,7 @@ def _flux_observer(sig: Signals = SIGNALS) -> CBlock:
         "    out = flux_observer_compute_output(self, u_s_zoh_ab, meas.i_c_ab, w_M, "
         "0, 0);\n"
         "else\n"
-        "    % Position error from the measured rotor angle (compute_feedback)\n"
+        "    % Position error from the measured rotor angle\n"
         "    n_p = self.par.n_p;\n"
         "    eps = wrap(n_p*meas.theta_M - self.theta_m)/n_p;\n"
         "    out = flux_observer_compute_output(self, u_s_zoh_ab, meas.i_c_ab, w_M, "
@@ -348,7 +333,6 @@ def _flux_observer(sig: Signals = SIGNALS) -> CBlock:
         checks=(
             *required("k_theta", "c_q", "h", "T_s"),
             ("numel(p.k_o) ~= 2", "k_o must be [k0 k1]."),
-            ("~isnan(p.k_f(1)) && p.k_f(1) ~= 0", "Only k_f = [] (zero) supported."),
             ("~(p.c_q > 0 && p.c_q <= 1)", C_Q_ERROR),
             *M_PAR_CHECKS,
         ),
@@ -374,12 +358,10 @@ def _flux_observer(sig: Signals = SIGNALS) -> CBlock:
     )
 
 
-# Mask initialization of the SpeedFluxObserver: create_speed_flux_observer and
-# SpeedFluxObserver.__init__
+# Mask initialization of the SpeedFluxObserver: SpeedFluxObserver.__init__
 SFO_INIT = (
-    "% Default speed estimation poles of create_speed_flux_observer\n"
-    "% (default_alpha_o). With J, the triple pole at alpha_o/sqrt(3) keeps the\n"
-    "% speed gain about the same.\n"
+    "% Default speed estimation poles (default_alpha_o). With J, the triple pole\n"
+    "% at alpha_o/sqrt(3) keeps the speed gain about the same.\n"
     "alpha_o_obs = alpha_o;\n"
     "if isempty(alpha_o_obs)\n"
     "  if sensorless\n"
@@ -391,8 +373,8 @@ SFO_INIT = (
     "    alpha_o_obs = alpha_o_obs/sqrt(3);\n"
     "  end\n"
     "end\n"
-    "% Default observer gain of create_speed_flux_observer, k_o(w_m) = k0 +\n"
-    "% k1*abs(w_m) (k0 = NaN: sigma0 of the machine model, see the FluxObserver)\n"
+    "% Default observer gain k_o(w_m) = k0 + k1*abs(w_m) (k0 = NaN: sigma0 of the\n"
+    "% machine model, see the FluxObserver)\n"
     "k_o_obs = k_o;\n"
     "if isempty(k_o_obs)\n"
     "  if sensorless\n"
@@ -422,32 +404,31 @@ def _speed_flux_observer(sig: Signals = SIGNALS) -> Subsystem:
     """Speed and flux observer (SpeedFluxObserver)."""
     mask = Mask(
         "SpeedFluxObserver (motulator)",
-        "Flux observer with speed estimation, created by create_speed_flux_observer. "
-        "The mask initialization resolves the defaults of create_speed_flux_observer "
-        "and computes the gains of the SpeedObserver and the FluxObserver inside it, "
-        "as in SpeedFluxObserver." + PAR_DESCRIPTION,
+        "Flux observer with speed estimation (SpeedFluxObserver). The mask "
+        "initialization resolves the defaults and computes the gains of the "
+        "SpeedObserver and the FluxObserver inside it, as SpeedFluxObserver."
+        + PAR_DESCRIPTION,
         [
             Param("par", PAR_PROMPT, "par"),
             Param(
+                "sensorless",
+                "sensorless: Sensorless mode (1) or sensored mode (0)",
+                "observer.sensorless",
+            ),
+            Param(
                 "alpha_o",
                 "alpha_o: Speed estimation poles (rad/s), [] = default",
-                "cfg.alpha_o",
+                "observer.alpha_o",
             ),
             Param(
                 "k_o",
                 "k_o: Observer gain [k0 k1], k_o(w_m) = k0 + k1*abs(w_m), [] = default",
-                "cfg.k_o",
+                "observer.k_o",
             ),
-            Param("k_f", "k_f: PM-flux estimation gain, only [] (zero)", "cfg.k_f"),
-            Param("c_q", C_Q_PROMPT, "cfg.c_q"),
-            Param(
-                "sensorless",
-                "sensorless: Sensorless mode (1) or sensored mode (0)",
-                "cfg.sensorless",
-            ),
-            Param("J", "J: Inertia (kgm²), [] = the model not used", "cfg.J"),
+            Param("c_q", C_Q_PROMPT, "observer.c_q"),
+            Param("J", "J: Inertia (kgm²), [] = the model not used", "observer.J"),
             OBSERVER_W_M,
-            Param("T_s", "T_s: Sampling period (s)", "cfg.T_s"),
+            T_S,
         ],
         init=SFO_INIT,
     )
@@ -589,6 +570,22 @@ M_REFERENCE_GEN_CHECKS = (
 )
 
 
+# Arguments of the ReferenceGenerator from the struct reference_gen
+REFERENCE_GEN_PARAMS = [
+    Param("i_s_max", "i_s_max: Maximum stator current (A)", "reference_gen.i_s_max"),
+    Param(
+        "psi_s_min",
+        "psi_s_min: Minimum stator flux (Vs), [] = psi_f",
+        "reference_gen.psi_s_min",
+    ),
+    Param(
+        "psi_s_max", "psi_s_max: Maximum stator flux (Vs)", "reference_gen.psi_s_max"
+    ),
+    Param("k_u", "k_u: Voltage utilization factor", "reference_gen.k_u"),
+    Param("k_mtpv", "k_mtpv: MTPV margin", "reference_gen.k_mtpv"),
+]
+
+
 def _reference_generator(sig: Signals = SIGNALS) -> CBlock:
     """Flux and torque reference generator (ReferenceGenerator)."""
     mask = Mask(
@@ -598,18 +595,7 @@ def _reference_generator(sig: Signals = SIGNALS) -> CBlock:
         "sm_reference_luts.m of the library in the mask initialization (Simulink) "
         "or by the block at the start (PLECS). The output ref is [psi_s tau_M], the "
         "flux reference and the limited torque reference." + PAR_DESCRIPTION,
-        [
-            Param("par", PAR_PROMPT, "par"),
-            Param("i_s_max", "i_s_max: Maximum stator current (A)", "cfg.i_s_max"),
-            Param(
-                "psi_s_min",
-                "psi_s_min: Minimum stator flux (Vs), [] = psi_f",
-                "cfg.psi_s_min",
-            ),
-            Param("psi_s_max", "psi_s_max: Maximum stator flux (Vs)", "cfg.psi_s_max"),
-            Param("k_u", "k_u: Voltage utilization factor", "cfg.k_u"),
-            Param("k_mtpv", "k_mtpv: MTPV margin", "cfg.k_mtpv"),
-        ],
+        [Param("par", PAR_PROMPT, "par"), *REFERENCE_GEN_PARAMS],
         init=PAR_INIT + LUTS_INIT,
         simulink_init=LUTS_SIMULINK_INIT,
     )
@@ -651,29 +637,17 @@ def _flux_torque_controller(sig: Signals = SIGNALS) -> CBlock:
         "Flux and torque controller (FluxTorqueController). The input ref is "
         "[psi_s tau_M], the flux and torque references, and the output is the "
         "stator voltage reference in rotor coordinates." + PAR_DESCRIPTION,
-        [
-            Param("par", PAR_PROMPT, "par"),
-            Param(
-                "alpha_psi", "alpha_psi: Flux-control bandwidth (rad/s)", "alpha_psi"
-            ),
-            Param(
-                "alpha_tau",
-                "alpha_tau: Torque-control bandwidth (rad/s)",
-                "cfg.alpha_tau",
-            ),
-            Param("alpha_i", "alpha_i: Integral-action bandwidth (rad/s)", "alpha_i"),
-            Param("T_s", "T_s: Sampling period (s)", "cfg.T_s"),
-        ],
+        [Param("par", PAR_PROMPT, "par"), *FLUX_TORQUE_CTRL_PARAMS, T_S],
         init=PAR_INIT,
     )
     params = mask_params(mask, PAR)
     i = {p: k for k, p in enumerate(params)}
     start = (
-        checks(params, ["alpha_psi", "alpha_tau", "alpha_i", "T_s"])
+        checks(params, ["alpha_tau", "T_s"])
         + _par_code(i["par_n_p"])
-        + f"flux_torque_ctrl_init(&self, par, P({i['alpha_psi']}, 0), "
-        f"P({i['alpha_tau']}, 0),\n"
-        f"                      P({i['alpha_i']}, 0));\n"
+        + f"flux_torque_ctrl_init(&self, par, P({i['alpha_tau']}, 0), "
+        f"PARAM({i['alpha_psi']}),\n"
+        f"                      PARAM({i['alpha_i']}));\n"
         f"T_s = P({i['T_s']}, 0);\n"
     )
     output = (
@@ -696,34 +670,17 @@ def _flux_torque_controller(sig: Signals = SIGNALS) -> CBlock:
         sig.sfunction("flux_torque_controller"),
         mask=mask,
         mcode=MCode(
-            start=M_PAR + "self = flux_torque_ctrl_init(par, p.alpha_psi, "
-            "p.alpha_tau, p.alpha_i);\n",
+            start=M_PAR + "self = flux_torque_ctrl_init(par, p.alpha_tau, "
+            "p.alpha_psi, p.alpha_i);\n",
             output="[self, u_s] = flux_torque_ctrl_compute_output(self, ref(1), "
             "ref(2), fbk);\n",
             update="self = flux_torque_ctrl_update(self, p.T_s, fbk);\n",
             inputs={"fbk": sig.vector("fbk")},
             outputs={"u_s": COMPLEX},
             functions=M_PAR_FUNCTION,
-            checks=(
-                *required("alpha_psi", "alpha_tau", "alpha_i", "T_s"),
-                *M_PAR_CHECKS,
-            ),
+            checks=(*required("alpha_tau", "T_s"), *M_PAR_CHECKS),
         ),
     )
-
-
-# Mask initialization of the FluxVectorController: FluxVectorController.__init__
-FVC_INIT = (
-    "% Defaults of FluxVectorController.__init__\n"
-    "alpha_psi = cfg.alpha_psi;\n"
-    "if isempty(alpha_psi)\n"
-    "  alpha_psi = cfg.alpha_tau;\n"
-    "end\n"
-    "alpha_i = cfg.alpha_i;\n"
-    "if isempty(alpha_i)\n"
-    "  alpha_i = cfg.alpha_tau;\n"
-    "end\n"
-)
 
 
 def _flux_vector_controller() -> Subsystem:
@@ -733,21 +690,16 @@ def _flux_vector_controller() -> Subsystem:
         raise RuntimeError("The layout of ref does not match its multiplexer")
     mask = Mask(
         "FluxVectorController (motulator)",
-        "Flux-vector controller (FluxVectorController). The configuration cfg is a "
-        "struct with the fields of FluxVectorControllerCfg ([] = None, i.e., the "
-        "default; the offline reference generation and k_f = [] only). The mask "
-        "initialization resolves the defaults and passes the parameters to the blocks "
-        "inside it, as FluxVectorController." + PAR_DESCRIPTION,
+        "Flux-vector controller (FluxVectorController). Its parts are structs of "
+        "their arguments ([] = None, i.e., the default), passed to the blocks inside "
+        "it." + PAR_DESCRIPTION,
         [
             Param("par", PAR_PROMPT, "vector_ctrl.par"),
-            Param(
-                "cfg",
-                "cfg: Configuration (FluxVectorControllerCfg) as a struct",
-                "vector_ctrl.cfg",
-            ),
+            part("reference_gen", "Reference generator (ReferenceGenerator)"),
+            FLUX_TORQUE_CTRL,
             OBSERVER,
+            T_S,
         ],
-        init=FVC_INIT,
     )
     return Subsystem(
         "FluxVectorController",
@@ -867,43 +819,3 @@ FVC_TORQUE_BLOCK = control_block(
     "FluxVectorController",
     torque=True,
 )
-
-
-# %%
-# Fields of the machine model (SynchronousMachinePars) and of the configuration
-# (FluxVectorControllerCfg, without k_f) of the control system, in the order of the
-# model initialization and of the native library
-PAR_FIELDS = ["n_p", "R_s", "L_d", "L_q", "psi_f"]
-CFG_FIELDS = ["i_s_max", "alpha_tau", "alpha_psi", "alpha_i", "alpha_o", "k_o"]
-CFG_FIELDS += ["c_q", "psi_s_min", "psi_s_max", "k_u", "k_mtpv", "J", "sensorless"]
-CFG_FIELDS += ["T_s"]
-
-
-def init_script(
-    variables: list[tuple[str, Any]], values: dict[str, Any], comment: str
-) -> str:
-    """
-    Model initialization: the variables of the system model, and the structs of the
-    control system (par, cfg, vector_ctrl, speed_ctrl, and pwm) from the parameter
-    values of the control system (`_sm.export_values`).
-    """
-    flux_map = values["psi_s_dq_fcn"]
-    machine = PAR_FIELDS if flux_map is None else PAR_FIELDS[:2]
-    k_f = CFG_FIELDS.index("k_o") + 1  # cfg.k_f follows cfg.k_o
-    return (
-        init_header(variables, comment)
-        + "% Machine model of the control system (SynchronousMachinePars"
-        + (")\n" if flux_map is None else ", here with a flux map)\n")
-        + "".join(assign(f"par.{n}", values[n]) for n in machine)
-        + ("" if flux_map is None else f"par.psi_s_dq_fcn = {flux_map};\n")
-        + "% Flux-vector control (FluxVectorControllerCfg)\n"
-        + "".join(assign(f"cfg.{n}", values[n]) for n in CFG_FIELDS[:k_f])
-        + "cfg.k_f = [];\n"
-        + "".join(assign(f"cfg.{n}", values[n]) for n in CFG_FIELDS[k_f:])
-        + inner_ctrl_init(
-            "vector_ctrl", "FluxVectorController", "Flux-vector controller", PAR_CFG
-        )
-        + observer_init(values)
-        + speed_ctrl_init(values)
-        + pwm_init(values)
-    )

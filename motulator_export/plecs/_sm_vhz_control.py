@@ -8,40 +8,33 @@ with a mask of the arguments of its class (see `_control`):
   blocks of its methods (`get_measurement` and `modulate`), the monitored signals,
   the `RateLimiter` of the speed reference, the `PWM` (with the MME overmodulation by
   default), and the `ObserverBasedVHzController`
-- ObserverBasedVHzController(par, cfg), containing the `FluxObserver` (without speed
+- ObserverBasedVHzController, containing the `FluxObserver` (without speed
   estimation, the rotor speed being the rate-limited speed reference), the
   `ReferenceGenerator`, the `FluxTorqueController` (without the integral action), and
   the low-pass filter of the torque estimate (its state `tau_M_lpf`)
 
-The mask initialization of the ObserverBasedVHzController resolves the defaults of
-`ObserverBasedVHzController.__init__`. The mask of the VHzControlSystem has its
-arguments from the model initialization (`init_script`): the V/Hz controller
-`vhz_ctrl` (the machine model `par` and the configuration `cfg`), the slew rate
-`slew_rate` of the speed reference, and the PWM `pwm`. The signal vectors are those of
-flux-vector control (`sm_flux_vector.h`), and the ReferenceGenerator and the
+The mask initialization of the ObserverBasedVHzController resolves the defaults and
+defines the parts of `ObserverBasedVHzController.__init__`. The signal vectors are
+those of flux-vector control (`sm_flux_vector.h`), and the ReferenceGenerator and the
 FluxTorqueController are its blocks (`_sm_control`).
 
 """
 
-from typing import Any
-
 from motulator_export.plecs._common import ENABLE
 from motulator_export.plecs._control import (
-    PAR_CFG,
+    FLUX_TORQUE_CTRL_INIT,
     SAMPLING,
+    T_S,
+    VHZ_PARAMS,
     Signals,
     abc_input,
-    assign,
     checks,
     complex_in,
-    compute_standby_output,
     control_block,
     get_measurement,
-    init_header,
-    inner_ctrl_init,
     mask_params,
     monitor,
-    pwm_init,
+    part,
     torque_filter,
     vhz_control_system,
 )
@@ -64,7 +57,6 @@ from motulator_export.plecs._sm_control import (
     M_PAR_FUNCTION,
     PAR,
     PAR_DESCRIPTION,
-    PAR_FIELDS,
     PAR_INIT,
     PAR_PROMPT,
     _flux_torque_controller,
@@ -112,9 +104,9 @@ def _flux_observer() -> CBlock:
                 "k_o",
                 "k_o: Observer gain [k0 k1], k_o(w_m) = k0 + k1*abs(w_m), k0 = NaN: "
                 "sigma0 of the machine model",
-                "k_o",
+                "k_o_obs",
             ),
-            Param("T_s", "T_s: Sampling period (s)", "cfg.T_s"),
+            T_S,
         ],
         init=PAR_INIT,
     )
@@ -197,16 +189,13 @@ def _flux_observer() -> CBlock:
 VHZ_INIT = (
     "% First-order angle estimation, the pole matched to the sampling period\n"
     "% (matched_pole)\n"
-    "k_theta = -expm1(-cfg.alpha_o*cfg.T_s)/cfg.T_s;\n"
+    "k_theta = -expm1(-alpha_o*T_s)/T_s;\n"
     "% Default observer gain (default_sensorless_k_o), k_o(w_m) = k0 + k1*abs(w_m)\n"
     "% (k0 = NaN: sigma0 of the machine model, see the FluxObserver)\n"
-    "k_o = cfg.k_o;\n"
-    "if isempty(k_o)\n"
-    "  k_o = [NaN 0.2];\n"
-    "end\n"
-    "% Flux and torque controller without the integral action\n"
-    "alpha_psi = cfg.alpha_psi;\n"
-    "alpha_i = 0;\n"
+    "k_o_obs = k_o;\n"
+    "if isempty(k_o_obs)\n"
+    "  k_o_obs = [NaN 0.2];\n"
+    "end\n" + FLUX_TORQUE_CTRL_INIT
 )
 
 
@@ -217,27 +206,33 @@ def _vhz_controller() -> Subsystem:
         raise RuntimeError("The layout of ref does not match its multiplexer")
     mask = Mask(
         "ObserverBasedVHzController (motulator)",
-        "Observer-based V/Hz controller (ObserverBasedVHzController). The "
-        "configuration cfg is a struct with the fields of "
-        "ObserverBasedVHzControllerCfg ([] = None, i.e., the default). The mask "
-        "initialization resolves the defaults and passes the parameters to the "
-        "blocks inside it, as ObserverBasedVHzController. The block tau_M_lpf is the "
+        "Observer-based V/Hz controller (ObserverBasedVHzController). The mask "
+        "initialization resolves the defaults ([]). The block tau_M_lpf is the "
         "low-pass filter of the torque estimate, whose output is the torque "
         "reference." + PAR_DESCRIPTION,
         [
             Param("par", PAR_PROMPT, "vhz_ctrl.par"),
-            Param(
-                "cfg",
-                "cfg: Configuration (ObserverBasedVHzControllerCfg) as a struct",
-                "vhz_ctrl.cfg",
+            part(
+                "reference_gen", "Reference generator (ReferenceGenerator)", "vhz_ctrl"
             ),
+            *VHZ_PARAMS,
+            Param(
+                "alpha_o",
+                "alpha_o: Angle estimation bandwidth (rad/s)",
+                "vhz_ctrl.alpha_o",
+            ),
+            Param(
+                "k_o",
+                "k_o: Observer gain [k0 k1], k_o(w_m) = k0 + k1*abs(w_m), [] = default",
+                "vhz_ctrl.k_o",
+            ),
+            T_S,
         ],
         init=VHZ_INIT,
     )
     return Subsystem(
         "ObserverBasedVHzController",
         [
-            Port(ENABLE, 1),
             Port("w_M", 1),
             SIGNALS.port("meas"),
             Port("u_c_ab", 2),
@@ -256,16 +251,10 @@ def _vhz_controller() -> Subsystem:
             SIGNALS.selector("fbk", "w_m"),
             torque_filter(SIGNALS),
             _reference_generator(SIGNALS),
-            # Standby: the flux and torque controller tracks the estimated flux and
-            # torque
-            compute_standby_output(
-                SIGNALS, [Port("ref", 2)], ["cabs(fbk.psi_s)", "fbk.tau_M"]
-            ),
             _flux_torque_controller(SIGNALS),
             Mux("Mux ref", [Port("ref", 2), Port("u_s", 2)]),
         ],
         [
-            (ENABLE, "compute_standby_output:enable"),
             ("meas", "FluxObserver:meas"),
             ("meas", "Goto meas"),
             ("u_c_ab", "FluxObserver:u_s_ab"),
@@ -274,26 +263,23 @@ def _vhz_controller() -> Subsystem:
             ("From meas", "meas.u_dc:u"),
             ("FluxObserver:out", "fbk.tau_M:u"),
             ("FluxObserver:out", "fbk.w_m:u"),
-            ("FluxObserver:out", "compute_standby_output:fbk"),
             ("FluxObserver:out", "FluxTorqueController:fbk"),
             ("FluxObserver:out", "fbk"),
             ("fbk.tau_M:y", "tau_M_lpf:tau_M"),
             ("tau_M_lpf:tau_M_lpf", "ReferenceGenerator:tau_M_ref"),
             ("meas.u_dc:y", "ReferenceGenerator:u_dc"),
             ("fbk.w_m:y", "ReferenceGenerator:w_m"),
-            ("ReferenceGenerator:ref", "compute_standby_output:ref_in"),
-            ("compute_standby_output:ref", "FluxTorqueController:ref"),
-            ("compute_standby_output:ref", "Mux ref:ref"),
+            ("ReferenceGenerator:ref", "FluxTorqueController:ref"),
+            ("ReferenceGenerator:ref", "Mux ref:ref"),
             ("FluxTorqueController:u_s", "Mux ref:u_s"),
             ("Mux ref:y", "ref"),
         ],
         columns=[
-            ["meas", "u_c_ab", "u_c_zoh_ab", "w_M", ENABLE],
+            ["meas", "u_c_ab", "u_c_zoh_ab", "w_M"],
             ["Goto meas", "FluxObserver"],
             ["fbk.tau_M", "From meas", "fbk.w_m"],
             ["tau_M_lpf", "meas.u_dc"],
             ["ReferenceGenerator"],
-            ["compute_standby_output"],
             ["FluxTorqueController"],
             ["Mux ref"],
             ["ref", "fbk"],
@@ -307,14 +293,12 @@ def _vhz_controller() -> Subsystem:
             "FluxObserver:out": "fbk.w_m:y+1",
             "meas": "FluxObserver:meas",
             "u_c_ab": "FluxObserver:u_s_ab",
-            "compute_standby_output:ref_in": "ReferenceGenerator:ref",
-            "FluxTorqueController:ref": "compute_standby_output:ref",
+            "FluxTorqueController:ref": "ReferenceGenerator:ref",
             "Mux ref:u_s": "FluxTorqueController:u_s",
             "ref": "Mux ref:y",
             "fbk": "FluxObserver:out",
         },
         lanes={"Mux ref:ref": "over:FluxTorqueController:0"},
-        tags=[ENABLE],
         mask=mask,
     )
 
@@ -361,38 +345,3 @@ VHZ_BLOCK = control_block(
     "ObserverBasedVHzController",
     cls="VHzControlSystem",
 )
-
-
-# %%
-# Fields of the configuration of observer-based V/Hz control
-# (ObserverBasedVHzControllerCfg), in the order of the model initialization and of
-# the native library
-CFG_FIELDS = ["i_s_max", "alpha_psi", "alpha_tau", "alpha_f", "alpha_o", "k_o"]
-CFG_FIELDS += ["k_u", "k_mtpv", "psi_s_min", "psi_s_max", "T_s"]
-
-
-def init_script(
-    variables: list[tuple[str, Any]], values: dict[str, Any], comment: str
-) -> str:
-    """
-    Model initialization: the variables of the system model, and the structs of the
-    control system (par, cfg, vhz_ctrl, slew_rate, and pwm) from the parameter
-    values of the control system (`_sm.export_vhz_values`).
-    """
-    flux_map = values["psi_s_dq_fcn"]
-    machine = PAR_FIELDS if flux_map is None else PAR_FIELDS[:2]
-    return (
-        init_header(variables, comment)
-        + "% Machine model of the control system (SynchronousMachinePars"
-        + (")\n" if flux_map is None else ", here with a flux map)\n")
-        + "".join(assign(f"par.{n}", values[n]) for n in machine)
-        + ("" if flux_map is None else f"par.psi_s_dq_fcn = {flux_map};\n")
-        + "% Observer-based V/Hz control (ObserverBasedVHzControllerCfg)\n"
-        + "".join(assign(f"cfg.{n}", values[n]) for n in CFG_FIELDS)
-        + inner_ctrl_init(
-            "vhz_ctrl", "ObserverBasedVHzController", "V/Hz controller", PAR_CFG
-        )
-        + "% Slew rate of the speed reference (VHzControlSystem), mechanical rad/s^2\n"
-        + assign("slew_rate", values["slew_rate"])
-        + pwm_init(values)
-    )

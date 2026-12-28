@@ -24,7 +24,6 @@ Supported:
 from typing import Any, cast
 
 from motulator.grid.control import (
-    CurrentVectorController,
     GridConverterControlSystem,
     ObserverBasedGridFormingController,
 )
@@ -47,8 +46,7 @@ from motulator_export.native._system import (
     check_supported_control,
     check_supported_converter,
 )
-from motulator_export.plecs._grid import export_values
-from motulator_export.plecs._grid_control import GFL_CFG_FIELDS, GFM_CFG_FIELDS
+from motulator_export.plecs._grid import check_supported_inner_ctrl, inner_ctrl_values
 
 # Functions of the libraries setting the parameters of the model
 GRID_API: Signatures = {
@@ -57,7 +55,8 @@ GRID_API: Signatures = {
     "source_signal": (c_void_p, [c_void_p, c_int]),
 }
 # Functions of the libraries setting the parameters of the control systems, the
-# arguments of set_controller in the order of GFL_CFG_FIELDS or GFM_CFG_FIELDS
+# arguments of set_controller in the order of the values of
+# `plecs._grid.inner_ctrl_values`
 GFL_API: Signatures = {
     "set_controller": (None, [c_void_p] + [c_double] * 8),
     "power_reference": (c_void_p, [c_void_p]),
@@ -83,6 +82,8 @@ class GridConverterNativeSystem(NativeSystem):
         Continuous-time system model.
     ctrl : GridConverterControlSystem
         Discrete-time control system.
+    front : None, optional
+        Not supported (a diode bridge feeds only a drive).
 
     """
 
@@ -106,8 +107,7 @@ class GridConverterNativeSystem(NativeSystem):
         self.set_converter(mdl)
 
         # Control system
-        fields = GFM_CFG_FIELDS if self.grid_forming else GFL_CFG_FIELDS
-        lib.set_controller(h, *c_args(export_values(ctrl), fields))
+        lib.set_controller(h, *c_args(inner_ctrl_values(ctrl.inner_ctrl)))
         self.set_pwm(ctrl.pwm)
 
     def set_signals(self, mdl: Any, ctrl: Any) -> None:
@@ -142,15 +142,7 @@ class GridConverterNativeSystem(NativeSystem):
         """
         if type(ctrl) is not GridConverterControlSystem:
             raise NotImplementedError("Only GridConverterControlSystem supported")
-        inner = ctrl.inner_ctrl
-        if type(inner) not in (
-            CurrentVectorController,
-            ObserverBasedGridFormingController,
-        ):
-            raise NotImplementedError(
-                "Only CurrentVectorController and ObserverBasedGridFormingController "
-                "supported"
-            )
+        check_supported_inner_ctrl(ctrl.inner_ctrl)
         if ctrl.dc_bus_voltage_ctrl is not None:
             raise NotImplementedError("DC-bus voltage control not supported")
         check_supported_control(ctrl, d_err=False)

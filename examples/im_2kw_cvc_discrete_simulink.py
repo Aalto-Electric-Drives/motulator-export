@@ -11,7 +11,7 @@ S-functions (simulink/build_im_2kw_cvc_discrete_matlab.m).
 
 Run from the repository root:
 
-    python examples/im_2kw_cvc_discrete_simulink.py
+    python examples/im_2kw_cvc_discrete_simulink.py [--matlab]
 
 Without the MATLAB Engine API, run the generated build script in MATLAB.
 

@@ -51,17 +51,15 @@ def build_system() -> tuple[
     modulator = model.CarrierComparison(N=2**24)
     converter = model.VoltageSourceConverter(u_dc=650, modulator=modulator)
     mdl = model.GridConverterSystem(converter, ac_filter, ac_source)
-    cfg = control.ObserverBasedGridFormingControllerCfg(
+    inner_ctrl = control.ObserverBasedGridFormingController(
         i_max=1.3 * base.i,
         L=0.35 * base.L,
         R=0.05 * base.Z,
-        R_a=0.2 * base.Z,
         u_nom=base.u,
         w_nom=base.w,
+        R_a=0.2 * base.Z,
     )
-    ctrl = control.GridConverterControlSystem(
-        control.ObserverBasedGridFormingController(cfg)
-    )
+    ctrl = control.GridConverterControlSystem(inner_ctrl)
     return mdl, ctrl
 
 

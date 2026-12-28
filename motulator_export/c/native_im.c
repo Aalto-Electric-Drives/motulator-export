@@ -10,7 +10,7 @@
  * FluxVectorController (im_flux_vector.h) and a speed controller, or
  * VHzControlSystem with ObserverBasedVHzController (im_flux_vector.h) or
  * OpenLoopVHzController (im_open_loop_vhz.h). The API functions mirror the
- * constructors of motulator; those of the model are in sim.c and drive.c. The
+ * constructors of motulator, and those of the model are in sim.c and drive.c. The
  * control system is constructed from its parameters when the simulation starts
  * (start), after which sim_run of sim.c runs the simulation.
  */
@@ -27,17 +27,16 @@
 /* Signals logged at each step (the signal groups of ControlSystem.save), see
  * log_fields_width. The control systems have the feedback signals of the flux
  * observer, except open-loop V/Hz control. */
-#define IM_FIELDS_REF "ref.T_s ref.tau_M ref.psi_s ref.i_s:c ref.u_s:c ref.u_s_lim:c "
-#define IM_FIELDS IM_FIELDS_REF "ref.w_M " IM_FIELDS_REST
-/* In torque-control mode, the speed reference is None, which is not logged */
-#define IM_TORQUE_FIELDS IM_FIELDS_REF "ref.w_M:n " IM_FIELDS_REST
-#define IM_FIELDS_REST                                                                 \
-    "ref.d_abc:3 ref.enabled:b fbk.u_dc fbk.i_s:c fbk.u_s:c fbk.u_s_zoh:c "            \
-    "fbk.psi_s:c fbk.psi_r:c fbk.tau_M fbk.tau_L fbk.w_c fbk.w_s fbk.w_r fbk.w_m "     \
-    "fbk.w_M fbk.theta_c fbk.e_o:c fbk.eps fbk.h fbk.R_s"
+#define IM_FIELDS_REF                                                                  \
+    "ref.T_s ref.tau_M ref.psi_s ref.i_s:c ref.u_s:c ref.u_s_lim:c ref.w_M "           \
+    "ref.d_abc:3 ref.enabled:b "
+#define IM_FIELDS                                                                      \
+    IM_FIELDS_REF "fbk.u_dc fbk.i_s:c fbk.u_s:c fbk.u_s_zoh:c fbk.psi_s:c "            \
+                  "fbk.psi_r:c fbk.tau_M fbk.tau_L fbk.w_c fbk.w_s fbk.w_r fbk.w_m "   \
+                  "fbk.w_M fbk.theta_c fbk.e_o:c fbk.eps fbk.h fbk.R_s"
 #define OLVHZ_FIELDS                                                                   \
-    IM_FIELDS_REF "ref.w_M ref.d_abc:3 ref.enabled:b fbk.u_dc fbk.i_s:c fbk.u_s:c "    \
-                  "fbk.u_s_zoh:c fbk.w_M fbk.w_s fbk.w_c fbk.theta_c"
+    IM_FIELDS_REF "fbk.u_dc fbk.i_s:c fbk.u_s:c fbk.u_s_zoh:c fbk.w_M fbk.w_s "        \
+                  "fbk.w_c fbk.theta_c"
 
 /* Vector control system or V/Hz control system with the speed reference (or the
  * torque reference in torque-control mode) */
@@ -72,7 +71,7 @@ static int im_save(IMControlSystem *self)
         T_s = ref->T_s;
         tau_M = ref->tau_M;
         psi_s = ref->psi_s;
-        i_s = 0.0; /* Current reference, not used */
+        i_s = complex_from(NAN, NAN); /* Current reference, not used */
         u_s = ref->u_s;
         w_M = ref->w_M;
         d_abc = ref->d_abc;
@@ -83,7 +82,7 @@ static int im_save(IMControlSystem *self)
         fbk = &ctrl->fbk;
         T_s = ref->T_s;
         tau_M = ref->tau_M;
-        psi_s = 0.0; /* Flux reference, not used */
+        psi_s = NAN; /* Flux reference, not used */
         i_s = ref->i_s;
         u_s = ref->u_s;
         w_M = ref->w_M;
@@ -101,9 +100,7 @@ static int im_save(IMControlSystem *self)
     log_put_complex(&p, i_s);
     log_put_complex(&p, u_s);
     log_put_complex(&p, u_s_lim);
-    if (!self->torque_mode) {
-        log_put(&p, w_M);
-    }
+    log_put(&p, w_M);
     for (int k = 0; k < 3; k++) {
         log_put(&p, d_abc[k]);
     }
@@ -140,9 +137,9 @@ static int im_save_open_loop(IMControlSystem *self)
     }
     log_put(&p, self->t);
     log_put(&p, ref->T_s);
-    log_put(&p, 0.0); /* Torque reference, not used */
-    log_put(&p, 0.0); /* Flux reference, not used */
-    log_put_complex(&p, 0.0); /* Current reference, not used */
+    log_put(&p, NAN); /* Torque reference, not used */
+    log_put(&p, NAN); /* Flux reference, not used */
+    log_put_complex(&p, complex_from(NAN, NAN)); /* Current reference, not used */
     log_put_complex(&p, ref->u_s);
     log_put_complex(&p, ref->u_s_lim);
     log_put(&p, ref->w_M);
@@ -223,7 +220,7 @@ static int im_run(ControlSystem *base, const Model *mdl, double t,
         *T_s = self->cvc.ref.T_s;
         d = self->cvc.ref.d_abc;
     }
-    self->t = fmod(self->t + *T_s, 1e9); /* Avoid overflow, as ControlSystem.update */
+    self->t += *T_s;
     for (int k = 0; k < 3; k++) {
         d_abc[k] = d[k];
     }
@@ -245,7 +242,7 @@ typedef struct {
     IMVHzControllerCfg vhz_cfg;
     IMOpenLoopVHzController olvhz_ctrl;
     double slew_rate;
-    PWM pwm; /* Settings of the PWM */
+    PWM pwm; /* PWM of the control system */
 } System;
 
 /* API for Python (motulator_export.native._im) ----------------------------- */
@@ -288,56 +285,57 @@ void set_control_machine(System *self, double n_p, double R_s, double R_r,
     self->par = par;
 }
 
-/* CurrentVectorControllerCfg, NAN for None, in VectorControlSystem */
+/* CurrentVectorController by the arguments of its parts (CurrentReferenceGenerator,
+ * CurrentController, or DiscreteCurrentController if discrete is nonzero, and
+ * SpeedFluxObserver with the initial speed estimate w_M), NAN for None */
 void set_current_vector_controller(System *self, double psi_s_nom, double i_s_max,
-                                   double alpha_c, double alpha_i, double alpha_o,
-                                   double w_s_nom, double k_u, double k_fw, double J,
-                                   int sensorless, double T_s, int discrete)
+                                   double w_s_nom, double k_u, double k_fw,
+                                   double alpha_c, double alpha_i, int discrete,
+                                   int sensorless, double alpha_o, double J, double w_M,
+                                   double T_s)
 {
     IMCurrentVectorControllerCfg *cfg = &self->cvc_cfg;
-    *cfg = im_current_vector_controller_cfg(psi_s_nom, i_s_max);
-    cfg->alpha_c = alpha_c;
-    cfg->alpha_i = alpha_i;
-    cfg->alpha_o = alpha_o;
+    cfg->psi_s_nom = psi_s_nom;
+    cfg->i_s_max = i_s_max;
     cfg->w_s_nom = w_s_nom;
     cfg->k_u = k_u;
     cfg->k_fw = k_fw;
+    cfg->alpha_c = alpha_c;
+    cfg->alpha_i = alpha_i;
+    cfg->discrete = discrete;
+    cfg->sensorless = sensorless;
+    cfg->alpha_o = alpha_o;
     cfg->J = J;
     cfg->T_s = T_s;
-    cfg->sensorless = sensorless;
-    cfg->discrete = discrete;
+    self->w_M0 = w_M;
     self->ctrl.vhz = 0;
     self->ctrl.fvc = 0;
 }
 
-/* FluxVectorControllerCfg, NAN for None, in VectorControlSystem, in the order of
- * CFG_FIELDS of plecs/_im_fvc_control.py */
+/* FluxVectorController by the arguments of its parts (FluxReferenceGenerator,
+ * FluxTorqueController, and SpeedFluxObserver as above), NAN for None */
 void set_flux_vector_controller(System *self, double psi_s_nom, double i_s_max,
+                                double tau_M_max, double k_u, double k_b,
                                 double alpha_tau, double alpha_psi, double alpha_i,
-                                double alpha_o, double tau_M_max, double k_u,
-                                double k_b, double J, int sensorless, double T_s)
+                                int sensorless, double alpha_o, double J, double w_M,
+                                double T_s)
 {
     IMFluxVectorControllerCfg *cfg = &self->fvc_cfg;
-    *cfg = im_flux_vector_controller_cfg(psi_s_nom, i_s_max);
-    cfg->alpha_tau = alpha_tau;
-    cfg->alpha_psi = alpha_psi;
-    cfg->alpha_i = alpha_i;
-    cfg->alpha_o = alpha_o;
+    cfg->psi_s_nom = psi_s_nom;
+    cfg->i_s_max = i_s_max;
     cfg->tau_M_max = tau_M_max;
     cfg->k_u = k_u;
     cfg->k_b = k_b;
-    cfg->J = J;
+    cfg->alpha_tau = alpha_tau;
+    cfg->alpha_psi = alpha_psi;
+    cfg->alpha_i = alpha_i;
     cfg->sensorless = sensorless;
+    cfg->alpha_o = alpha_o;
+    cfg->J = J;
     cfg->T_s = T_s;
+    self->w_M0 = w_M;
     self->ctrl.vhz = 0;
     self->ctrl.fvc = 1;
-}
-
-/* Initial speed estimate of the observer of the vector controller
- * (SpeedFluxObserver.w_M) */
-void set_observer_speed(System *self, double w_M)
-{
-    self->w_M0 = w_M;
 }
 
 /* Speed controller (PIController, e.g., SpeedController) by its gains */
@@ -347,19 +345,21 @@ void set_speed_controller(System *self, double k_p, double k_t, double alpha_i,
     pi_init(&self->speed_ctrl, k_p, k_t, alpha_i, u_max);
 }
 
-/* ObserverBasedVHzControllerCfg in VHzControlSystem with the slew rate (mechanical
- * rad/s^2) of the speed reference */
+/* ObserverBasedVHzController by the arguments of its reference generator and its own
+ * arguments, and the slew rate (mechanical rad/s^2) of VHzControlSystem */
 void set_vhz_controller(System *self, double psi_s_nom, double i_s_max,
-                        double alpha_psi, double alpha_tau, double alpha_f, double k_u,
-                        double k_b, double T_s, double slew_rate)
+                        double tau_M_max, double k_u, double k_b, double alpha_tau,
+                        double alpha_psi, double alpha_f, double T_s, double slew_rate)
 {
     IMVHzControllerCfg *cfg = &self->vhz_cfg;
-    *cfg = im_vhz_controller_cfg(psi_s_nom, i_s_max);
-    cfg->alpha_psi = alpha_psi;
-    cfg->alpha_tau = alpha_tau;
-    cfg->alpha_f = alpha_f;
+    cfg->psi_s_nom = psi_s_nom;
+    cfg->i_s_max = i_s_max;
+    cfg->tau_M_max = tau_M_max;
     cfg->k_u = k_u;
     cfg->k_b = k_b;
+    cfg->alpha_tau = alpha_tau;
+    cfg->alpha_psi = alpha_psi;
+    cfg->alpha_f = alpha_f;
     cfg->T_s = T_s;
     self->slew_rate = slew_rate;
     self->ctrl.vhz = 1;
@@ -404,11 +404,7 @@ Signal *speed_reference(System *self)
  * speed_reference is the torque reference */
 void set_torque_control(System *self)
 {
-    IMControlSystem *ctrl = &self->ctrl;
-    ctrl->torque_mode = 1;
-    ctrl->base.fields = IM_TORQUE_FIELDS;
-    log_free(&ctrl->base.log);
-    log_init(&ctrl->base.log, log_fields_width(IM_TORQUE_FIELDS));
+    self->ctrl.torque_mode = 1;
 }
 
 /* Gate enable of the control system (ControlSystem.set_enable), set by signal_steps
@@ -419,34 +415,34 @@ Signal *enable_signal(System *self)
 }
 
 /* Construct the control system and start the simulation at the time t0 with the
- * states x0 (real and imaginary parts) of the model, the first sampling instant
- * t_start, and the controller time t_ctrl */
-void start(System *self, double t0, const double *x0, double t_start, double t_ctrl,
-           double max_step, double rtol, double atol)
+ * states x0 (real and imaginary parts) of the model and the first sampling instant
+ * t_start */
+void start(System *self, double t0, const double *x0, double t_start, double max_step,
+           double rtol, double atol)
 {
     IMControlSystem *ctrl = &self->ctrl;
     if (ctrl->open_loop) {
         im_open_loop_vhz_control_system_init(&ctrl->olvhz_ctrl, &self->olvhz_ctrl,
                                              self->slew_rate);
-        native_pwm_copy_settings(&ctrl->olvhz_ctrl.pwm, &self->pwm);
+        ctrl->olvhz_ctrl.pwm = self->pwm;
     } else if (ctrl->vhz) {
         im_vhz_control_system_init(&ctrl->vhz_ctrl, self->par, &self->vhz_cfg,
                                    self->slew_rate);
-        native_pwm_copy_settings(&ctrl->vhz_ctrl.pwm, &self->pwm);
+        ctrl->vhz_ctrl.pwm = self->pwm;
     } else if (ctrl->fvc) {
         im_fvc_control_system_init(&ctrl->fvc_ctrl, self->par, &self->fvc_cfg,
                                    self->speed_ctrl);
         ctrl->fvc_ctrl.torque_mode = ctrl->torque_mode;
         ctrl->fvc_ctrl.vector_ctrl.observer.speed_observer.w_M = self->w_M0;
-        native_pwm_copy_settings(&ctrl->fvc_ctrl.pwm, &self->pwm);
+        ctrl->fvc_ctrl.pwm = self->pwm;
     } else {
         im_vector_control_system_init(&ctrl->cvc, self->par, &self->cvc_cfg,
                                       self->speed_ctrl);
         ctrl->cvc.torque_mode = ctrl->torque_mode;
         ctrl->cvc.vector_ctrl.observer.speed_observer.w_M = self->w_M0;
-        native_pwm_copy_settings(&ctrl->cvc.pwm, &self->pwm);
+        ctrl->cvc.pwm = self->pwm;
     }
-    ctrl->t = t_ctrl;
+    ctrl->t = t_start;
 
     double complex x[SIM_MAX_STATES];
     for (int i = 0; i < self->mdl.base.n; i++) {

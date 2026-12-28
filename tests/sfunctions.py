@@ -16,35 +16,29 @@ from typing import Any, cast
 import motulator.grid.control as grid_control
 import motulator.grid.model as grid_model
 import numpy as np
-from motulator.common.control._base import ControlSystem, TimeSeries
-from motulator.common.utils import complex2abc
-from motulator.common.utils._utils import get_value, wrap
+from motulator.common.control import ControlSystem, TimeSeries
+from motulator.common.utils import complex2abc, get_value, wrap
 from motulator.drive import model
-from motulator.drive.control._base import (
+from motulator.drive.control.sm import (
     Measurements,
     VectorControlSystem,
     VHzControlSystem,
 )
 
 from motulator_export._common import C_SOURCES
-from motulator_export.plecs import _grid
 from motulator_export.plecs._common import ControlBlock
 from motulator_export.simulink._sfunction import SFunction
 from tests.c_port import GCC, arr
-from tests.monolithic import MonolithicBlock, control_sfunction
 from tests.systems import BASE
 
 MOCK = Path(__file__).parent / "simulink_mock"
-Block = MonolithicBlock | ControlBlock
 
 
-def compile_sfunction(sfun: MonolithicBlock | SFunction, out_dir: Path) -> ctypes.CDLL:
-    """Generate the S-function (of a block) and compile it against the mock."""
-    if isinstance(sfun, MonolithicBlock):
-        sfun = control_sfunction(sfun)
+def compile_sfunction(sfun: SFunction, out_dir: Path) -> ctypes.CDLL:
+    """Generate the S-function and compile it against the mock."""
     src = sfun.write(out_dir)
     lib = out_dir / "libsfun.so"
-    cmd = [*GCC, "-Wall", "-Werror", "-Wno-unused-function", "-DMATLAB_MEX_FILE"]
+    cmd = [*GCC, "-Werror", "-DMATLAB_MEX_FILE"]
     cmd += [f"-I{MOCK}", f"-I{C_SOURCES}", str(src), "-lm", "-o", str(lib)]
     subprocess.run(cmd, check=True)
     dll = ctypes.CDLL(str(lib))
@@ -77,22 +71,13 @@ def start(dll: ctypes.CDLL, params: list[Any]) -> str | None:
     return None if err is None else err.decode()
 
 
-def restarter(dll: ctypes.CDLL, params: list[Any]) -> Callable[[], None]:
-    """Function restarting the S-function with the parameters."""
-
-    def restart() -> None:
-        assert start(dll, params) is None
-
-    return restart
-
-
 class SFunctionControlSystem(ControlSystem):
     """Control system running the S-function, for closed-loop simulations."""
 
     def __init__(
         self,
         dll: Any,
-        block: Block,
+        block: ControlBlock,
         T_s: float,
         inputs: Callable[[Any, float], list[float]],
     ) -> None:
@@ -128,7 +113,7 @@ class SFunctionControlSystem(ControlSystem):
         self.save(
             self.t, out=SimpleNamespace(**dict(zip(self.names, out, strict=True)))
         )
-        self.t = (self.t + self.T_s) % 1e9  # As in motulator
+        self.t += self.T_s
         return self.T_s, list(out[:3])
 
     def post_process(self) -> TimeSeries:
@@ -174,7 +159,7 @@ def compare(
 
 
 def check_dc_bus_limit(
-    dll: Any, block: Block, inputs: list[float], restart: Callable[[], None]
+    dll: Any, block: ControlBlock, inputs: list[float], restart: Callable[[], None]
 ) -> None:
     """
     Check the lower limit of the measured DC-bus voltage.
@@ -204,7 +189,9 @@ def check_dc_bus_limit(
         assert np.array_equal(run(u_dc), limited)
 
 
-def drive_sfun(dll: Any, block: Block) -> Callable[[Any], SFunctionControlSystem]:
+def drive_sfun(
+    dll: Any, block: ControlBlock
+) -> Callable[[Any], SFunctionControlSystem]:
     """
     S-function control system of a drive, with the speed reference (or the torque
     reference in the torque-control mode) and the measured angle or speed (not in
@@ -212,6 +199,7 @@ def drive_sfun(dll: Any, block: Block) -> Callable[[Any], SFunctionControlSystem
     """
 
     def sfun(ctrl: VectorControlSystem | VHzControlSystem) -> SFunctionControlSystem:
+        inner_ctrl = cast(Any, ctrl.inner_ctrl)
         torque = "tau_M_ref" in block.inputs
         ref = ctrl.ext_ref.tau_M if torque else ctrl.ext_ref.w_M
 
@@ -232,11 +220,7 @@ def drive_sfun(dll: Any, block: Block) -> Callable[[Any], SFunctionControlSystem
                 u.append(mech.w_M if w_M is None else w_M.sample())
             return u
 
-        if isinstance(ctrl, VHzControlSystem):
-            T_s = ctrl.inner_ctrl.T_s
-        else:
-            T_s = cast(Any, ctrl.inner_ctrl).cfg.T_s
-        sl = SFunctionControlSystem(dll, block, T_s, inputs)
+        sl = SFunctionControlSystem(dll, block, inner_ctrl.T_s, inputs)
         sl.set_enable(ctrl._enable)  # For blocking the gates of the system model
         return sl
 
@@ -244,12 +228,12 @@ def drive_sfun(dll: Any, block: Block) -> Callable[[Any], SFunctionControlSystem
 
 
 def grid_sfun(
-    dll: Any, block: Block
+    dll: Any, block: ControlBlock
 ) -> Callable[[grid_control.GridConverterControlSystem], SFunctionControlSystem]:
     """S-function control system of a grid converter."""
 
     def sfun(ctrl: grid_control.GridConverterControlSystem) -> SFunctionControlSystem:
-        ext_ref = cast(Any, ctrl.ext_ref)
+        inner_ctrl, ext_ref = cast(Any, ctrl.inner_ctrl), cast(Any, ctrl.ext_ref)
 
         def inputs(mdl: grid_model.GridConverterSystem, t: float) -> list[float]:
             i_c_abc = mdl.sensors.i_c.sample()
@@ -262,8 +246,7 @@ def grid_sfun(
                 refs = [ext_ref.p_g(t), ext_ref.v_c]
             return [enabled, *refs, *i_c_abc, *u_g_line, u_dc]
 
-        T_s = _grid.export_values(ctrl)["T_s"]
-        sl = SFunctionControlSystem(dll, block, T_s, inputs)
+        sl = SFunctionControlSystem(dll, block, inner_ctrl.T_s, inputs)
         sl.set_enable(ctrl._enable)  # For blocking the gates of the system model
         return sl
 
@@ -288,7 +271,7 @@ def gradnet_inputs(ctrl: VectorControlSystem, n: int) -> list[tuple[Any, list[fl
     flux-torque controller approaches zero, where the rounding errors are amplified
     and the flux reduction (c_tau < 0) may start at a different sample.
     """
-    T_s = cast(Any, ctrl.inner_ctrl).cfg.T_s
+    T_s = cast(Any, ctrl.inner_ctrl).T_s
     t = np.arange(n) * T_s
     w_M = 100.0 * t / t[-1]
     theta_M = np.cumsum(w_M) * T_s

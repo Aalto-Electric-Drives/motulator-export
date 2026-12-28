@@ -4,8 +4,9 @@ function c = control_system(ctrl, mdl)
 %   of the system model MDL with the fields
 %
 %     name       Name of its block in the library
-%     variables  Parameters of the model (the arguments of the top-level class,
-%                named as in motulator, to which the mask of the block refers)
+%     variables  Parameters of the model (the parts of the control system, named
+%                as in the examples of motulator, to which the mask of the block
+%                refers)
 %     T_s        Sampling period (s)
 %     T_s_expr   Sampling period as an expression of the parameters
 %     refs       References {name of the input, constant or StepSignal}
@@ -42,8 +43,8 @@ if isa(ctrl, 'motulator.drive.control.VectorControlSystem')
         c.refs = {'w_M_ref', ...
             required(ctrl.w_M_ref, 'speed reference', 'set_speed_ref')};
     end
-    c.T_s = vc.cfg.T_s;
-    c.T_s_expr = 'vector_ctrl.cfg.T_s';
+    c.T_s = vc.T_s;
+    c.T_s_expr = 'vector_ctrl.T_s';
 elseif isa(ctrl, 'motulator.drive.control.VHzControlSystem')
     vhz = ctrl.inner_ctrl;
     if isa(vhz, 'motulator.drive.control.sm.ObserverBasedVHzController')
@@ -61,14 +62,8 @@ elseif isa(ctrl, 'motulator.drive.control.VHzControlSystem')
     end
     c.variables = struct('vhz_ctrl', vhz.params(), 'slew_rate', ctrl.slew_rate, ...
         'pwm', ctrl.pwm.params());
-    % The sampling period, T_s of OpenLoopVHzController or cfg.T_s of the others
-    if isprop(vhz, 'cfg')
-        c.T_s = vhz.cfg.T_s;
-        c.T_s_expr = 'vhz_ctrl.cfg.T_s';
-    else
-        c.T_s = vhz.T_s;
-        c.T_s_expr = 'vhz_ctrl.T_s';
-    end
+    c.T_s = vhz.T_s;
+    c.T_s_expr = 'vhz_ctrl.T_s';
     c.refs = {'w_M_ref', required(ctrl.w_M_ref, 'speed reference', 'set_speed_ref')};
 elseif isa(ctrl, 'motulator.grid.control.GridConverterControlSystem')
     inner = ctrl.inner_ctrl;
@@ -88,8 +83,8 @@ elseif isa(ctrl, 'motulator.grid.control.GridConverterControlSystem')
             'ObserverBasedGridFormingController supported.']);
     end
     c.variables = struct('inner_ctrl', inner.params(), 'pwm', ctrl.pwm.params());
-    c.T_s = inner.cfg.T_s;
-    c.T_s_expr = 'inner_ctrl.cfg.T_s';
+    c.T_s = inner.T_s;
+    c.T_s_expr = 'inner_ctrl.T_s';
 else
     error('motulator:unsupported', ['Only VectorControlSystem, VHzControlSystem, ' ...
         'and GridConverterControlSystem supported.']);
@@ -103,7 +98,7 @@ end
 % Sensored vector control needs the sensor of its measured rotor angle (synchronous
 % machine) or speed (induction machine) in the drive, as in motulator
 if isa(ctrl, 'motulator.drive.control.VectorControlSystem') ...
-        && ~ctrl.inner_ctrl.cfg.sensorless
+        && ~ctrl.inner_ctrl.observer.sensorless
     if isa(mdl.machine, 'motulator.drive.model.SynchronousMachine')
         meas = 'theta_M';
         sensor = 'position sensor';

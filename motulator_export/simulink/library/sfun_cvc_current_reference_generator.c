@@ -147,6 +147,11 @@ static void mdlStart(SimStruct *S)
                                 P(9, 0), P(10, 0)};
     im_reference_gen_init(&self, par, P(0, 0), P(1, 0),
                           P(2, 0), P(3, 0), PARAM(4));
+    /* Error of CurrentReferenceGenerator of motulator */
+    if (self.i_s_max < self.i_sd_nom) {
+        SetErrorMessage("i_s_max is less than the magnetizing current at psi_s_nom.");
+        return;
+    }
     T_s = P(5, 0);
 }
 
@@ -161,8 +166,8 @@ static void mdlOutputs(SimStruct *S, int_T tid)
     im_observer_outputs_unpack(fbk_u, &fbk);
     double tau_M_ref;
     double complex i_s_ref;
-    im_reference_gen_compute_output(&self, InputSignal(0, 0), &fbk, &i_s_ref,
-                                    &tau_M_ref);
+    im_reference_gen_compute_current_ref(&self, InputSignal(0, 0), &fbk,
+                                         &i_s_ref, &tau_M_ref);
     OutputSignal(0, 0) = tau_M_ref;
     OutputSignal(1, 0) = creal(i_s_ref);
     OutputSignal(1, 1) = cimag(i_s_ref);
