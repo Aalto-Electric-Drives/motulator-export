@@ -10,14 +10,21 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, fields
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
-from motulator.common.control._pwm import PWM
-from motulator.common.model import CompositeModel, ThreePhaseSource
-from motulator.common.model._converter import DCBus, DiodeBridge, VoltageSourceConverter
+from motulator.common.control import PWM
+from motulator.common.model import (
+    CompositeModel,
+    DCBus,
+    DiodeBridge,
+    Model,
+    ThreePhaseSource,
+    VoltageSourceConverter,
+)
 from motulator.common.utils import abc2complex, complex2abc, complex2line
-from motulator.drive.control._base import DriveControlSystem, VectorControlSystem
+from motulator.drive.control import im, sm
+from motulator.drive.control.sm import DriveControlSystem, VectorControlSystem
 from motulator.drive.model import (
     Drive,
     DriveSensors,
@@ -25,7 +32,7 @@ from motulator.drive.model import (
     Sensor,
     SynchronousMachine,
 )
-from motulator.grid.control._base import GridConverterControlSystem
+from motulator.grid.control import GridConverterControlSystem
 from motulator.grid.model import GridConverterSensors, GridConverterSystem, LFilter
 
 # Directory of the C sources (the C port, the C models, and the native libraries)
@@ -90,11 +97,11 @@ def sampled_step(sig: StepSignal, T_s: float) -> StepSignal:
         raise ValueError("The sampling period T_s must be positive and finite")
     times = []
     for time in np.atleast_1d(sig.time):
-        if not (np.isfinite(time) and time < 1e9):
-            raise ValueError("The step times must be finite and below 1e9 s")
+        if not time <= 1e7 * T_s:  # The samples are counted one by one
+            raise ValueError("The step times must be at most 1e7 sampling periods")
         t, k = 0.0, 0
         while not t > time:
-            t = (t + T_s) % 1e9  # As in ControlSystem.update of motulator
+            t += T_s  # As in ControlSystem.update of motulator
             k += 1
         times.append((k - 0.5) * T_s)
     time = times[0] if np.isscalar(sig.time) else times
@@ -209,10 +216,13 @@ def system_type(mdl: Any, ctrl: Any) -> str:
     )
 
 
+# Direct discrete-time current controllers, which include the delays in their design
+DISCRETE_CURRENT_CTRLS = (im.DiscreteCurrentController, sm.DiscreteCurrentController)
+
 # Parts of the control systems, which the exports replace by their own implementations
 _PARTS = (
     *("inner_ctrl", "speed_ctrl", "dc_bus_voltage_ctrl", "pwm", "rate_limiter"),
-    *("observer", "speed_observer", "flux_observer", "pll", "reference_gen"),
+    *("observer", "speed_observer", "flux_observer", "reference_gen"),
     *("current_ctrl", "flux_torque_ctrl", "current_limiter"),
 )
 
@@ -231,6 +241,23 @@ def check_classes(ctrl: Any) -> None:
         part = getattr(ctrl, name, None)
         if part is not None:
             check_classes(part)
+
+
+def check_parts(inner_ctrl: Any, **classes: tuple[type, ...]) -> None:
+    """
+    Raise an error if a part of the inner controller, given by its name, is not of one
+    of the supported classes, or if its parameters `par` are not those of the
+    controller.
+    """
+    for name, supported in classes.items():
+        part = getattr(inner_ctrl, name)
+        if type(part) not in supported:
+            names = " or ".join(c.__name__ for c in supported)
+            raise NotImplementedError(f"Only {names} supported as the {name}")
+        if getattr(part, "par", None) != getattr(inner_ctrl, "par", None):
+            raise NotImplementedError(
+                f"Only a {name} with the parameters par of the controller supported"
+            )
 
 
 def check_supported_pwm(
@@ -253,11 +280,14 @@ def check_supported_pwm(
         raise NotImplementedError("Only the MPE and MME overmodulation supported")
     if pwm.method != "SVPWM":
         raise NotImplementedError("Only space-vector PWM supported")
-    # The angle-advance factor of the controller: zero with the direct discrete-time
-    # current controller, which includes the delays in its design
-    cfg = getattr(ctrl.inner_ctrl, "cfg", None)
-    k_comp = 0.0 if getattr(cfg, "discrete", False) else 1.5
-    if ctrl.inner_ctrl.k_comp != k_comp:
+    # The angle-advance factor of the controller, zero with a discrete-time current
+    # controller, which includes the delays in its design
+    inner_ctrl = ctrl.inner_ctrl
+    discrete = isinstance(
+        getattr(inner_ctrl, "current_ctrl", None), DISCRETE_CURRENT_CTRLS
+    )
+    k_comp = 0.0 if discrete else 1.5
+    if inner_ctrl.k_comp != k_comp:
         raise NotImplementedError(f"Only k_comp = {k_comp} of the controller supported")
     if pwm.k_pred != 1.5:
         raise NotImplementedError("Only k_pred = 1.5 supported")
@@ -323,20 +353,37 @@ SPACE_VECTORS = {
 }
 
 
+def check_supported_subsystems(mdl: Model) -> None:
+    """
+    Raise an error if subsystems have been added to the model, e.g., a load of the DC
+    bus. Only additional sensors without dynamics are supported.
+    """
+    parts = {id(part) for part in vars(mdl).values()}  # E.g., the machine
+    for name, subsystem in mdl.subsystems.items():
+        ideal_sensor = type(subsystem) is Sensor and subsystem.state is None
+        if id(subsystem) not in parts and not ideal_sensor:
+            raise NotImplementedError(f"Additional subsystem {name} not supported")
+
+
 def check_supported_front(front: GridConverterSystem) -> None:
     """
     Raise an error if the diode bridge feeding a drive is not supported: it must be
     fed through an L filter (`LFilter`) from a balanced three-phase source
     (`ThreePhaseSource`) with a constant magnitude and frequency, with ideal sensors.
     """
+    if cast(DiodeBridge, front.converter).gated is not None:
+        raise NotImplementedError("Gated devices of the diode bridge not supported")
     if type(front.ac_filter) is not LFilter:
         raise NotImplementedError("Only LFilter supported for the diode bridge")
     src = front.ac_source
     if type(src) is not ThreePhaseSource or callable(src.w_g) or callable(src.e_g):
-        raise NotImplementedError("Only ThreePhaseSource with constant w_g and e_g")
+        raise NotImplementedError(
+            "Only ThreePhaseSource with constant w_g and e_g supported"
+        )
     if src.phi != 0 or src.e_g_neg != 0:
         raise NotImplementedError("Phase shift and negative sequence not supported")
     check_ideal_sensors(front.sensors)
+    check_supported_subsystems(front)
 
 
 def add_space_vectors(signals: dict[str, np.ndarray]) -> dict[str, np.ndarray]:

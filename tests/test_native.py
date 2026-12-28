@@ -15,7 +15,6 @@ Run from the repository root (requires gcc):
 """
 
 # %%
-from dataclasses import replace
 from functools import partial
 from math import inf, nan, pi, sin
 from typing import Any, cast
@@ -33,7 +32,6 @@ from motulator.common.model import (
     CompositeModel,
     DCBus,
     DiodeBridge,
-    SolverCfg,
     ThreePhaseSource,
 )
 from motulator.drive import model, utils
@@ -85,9 +83,10 @@ def ipmsm_drive(pwm: bool = False) -> tuple[model.Drive, control.VectorControlSy
     d_err = None
     if pwm:
         d_err = control.InverterNonlinearity(t_d, u_th)
-    cfg = control.FluxVectorControllerCfg(i_s_max=1.5 * BASE.i)
     ctrl = control.VectorControlSystem(
-        control.FluxVectorController(par, cfg),
+        control.FluxVectorController(
+            par, control.ReferenceGenerator(par, i_s_max=1.5 * BASE.i)
+        ),
         control.SpeedController(J=0.015, alpha_s=2 * pi * 4),
         control.PWM(d_err=d_err, single_update=pwm),
     )
@@ -117,12 +116,16 @@ def gradnet_drive() -> tuple[model.Drive, control.VectorControlSystem]:
     est_par = control.SaturatedSynchronousMachinePars(
         n_p=2, R_s=0.63, psi_s_dq_fcn=flux_map
     )
-    cfg = control.FluxVectorControllerCfg(
-        i_s_max=2 * base.i, alpha_i=0, alpha_o=2 * pi * 8, J=0.05, sensorless=False
+    vector_ctrl = control.FluxVectorController(
+        est_par,
+        control.ReferenceGenerator(est_par, i_s_max=2 * base.i),
+        control.FluxTorqueController(est_par, alpha_i=0),
+        control.SpeedFluxObserver(
+            est_par, sensorless=False, alpha_o=2 * pi * 8, J=0.05
+        ),
     )
     ctrl = control.VectorControlSystem(
-        control.FluxVectorController(est_par, cfg),
-        control.SpeedController(J=0.05, alpha_s=2 * pi * 4),
+        vector_ctrl, control.SpeedController(J=0.05, alpha_s=2 * pi * 4)
     )
     ctrl.set_speed_ref(StepSignal(time=0.05, after=2 * base.w_M))
     mdl.mechanics.set_external_load_torque(StepSignal(time=0.2, after=0.5 * base.tau))
@@ -142,12 +145,15 @@ def gradnet_cvc_drive(
     par = control.SaturatedSynchronousMachinePars(
         n_p=2, R_s=0.63, psi_s_dq_fcn=flux_map
     )
-    cfg = control.CurrentVectorControllerCfg(
-        i_s_max=17.6, alpha_o=2 * pi * 8, J=0.05, sensorless=False, discrete=discrete
+    current_ctrl = control.DiscreteCurrentController if discrete else None
+    vector_ctrl = control.CurrentVectorController(
+        par,
+        control.ReferenceGenerator(par, i_s_max=17.6),
+        current_ctrl(par) if current_ctrl else None,
+        control.SpeedFluxObserver(par, sensorless=False, alpha_o=2 * pi * 8, J=0.05),
     )
     ctrl = control.VectorControlSystem(
-        control.CurrentVectorController(par, cfg),
-        control.SpeedController(J=0.05, alpha_s=2 * pi * 4),
+        vector_ctrl, control.SpeedController(J=0.05, alpha_s=2 * pi * 4)
     )
     ctrl.set_speed_ref(cast(Any, fvc.ext_ref.w_M))
     return mdl, ctrl
@@ -163,9 +169,9 @@ def gradnet_vhz_drive() -> tuple[model.Drive, control.VHzControlSystem]:
     par = control.SaturatedSynchronousMachinePars(
         n_p=2, R_s=0.63, psi_s_dq_fcn=flux_map
     )
-    cfg = control.ObserverBasedVHzControllerCfg(i_s_max=17.6)
+    reference_gen = control.ReferenceGenerator(par, i_s_max=17.6)
     ctrl = control.VHzControlSystem(
-        control.ObserverBasedVHzController(par, cfg), slew_rate=2 * pi * 60
+        control.ObserverBasedVHzController(par, reference_gen), slew_rate=2 * pi * 60
     )
     ctrl.set_speed_ref(StepSignal(time=0.05, after=100.0))
     return mdl, ctrl
@@ -194,13 +200,12 @@ def max_errors(groups_py: dict[str, Any], groups_c: dict[str, Any]) -> dict[str,
             x_py = np.asarray(values)
             x_c = np.asarray(getattr(groups_c[group], name))
             assert x_c.shape == x_py.shape, f"{group}.{name}"
-            if x_py.dtype == object:  # None, e.g., the DC-bus voltage reference
-                assert all(v is None for v in [*x_py, *x_c]), f"{group}.{name}"
-                errors[f"{group}.{name}"] = 0.0
-                continue
             x_py, x_c = x_py.astype(complex), x_c.astype(complex)
-            scale = max(np.max(np.abs(x_py), initial=0.0), 1.0)
-            errors[f"{group}.{name}"] = np.max(np.abs(x_c - x_py), initial=0.0) / scale
+            used = ~np.isnan(x_py)  # The unused references are NaN
+            assert np.array_equal(~np.isnan(x_c), used), f"{group}.{name}"
+            scale = np.max(np.abs(x_py[used]), initial=1.0)
+            error = np.max(np.abs(x_c[used] - x_py[used]), initial=0.0)
+            errors[f"{group}.{name}"] = error / scale
     return errors
 
 
@@ -239,6 +244,39 @@ def test_ipmsm_pwm() -> None:
 def test_gradnet() -> None:
     """GradNet current map with spatial harmonics in the machine model."""
     check(*simulate(gradnet_drive, 0.3), rtol=1e-9)
+
+
+def with_observer(build: Build, **settings: Any) -> Build:
+    """The drive of `build` with the settings of the observer."""
+
+    def build_drive() -> tuple[Any, Any]:
+        mdl, ctrl = build()
+        vector_ctrl: Any = ctrl.inner_ctrl
+        observer = type(vector_ctrl.observer)(vector_ctrl.par, **settings)
+        ctrl.inner_ctrl = type(vector_ctrl)(
+            vector_ctrl.par, vector_ctrl.reference_gen, observer=observer
+        )
+        return mdl, ctrl
+
+    return build_drive
+
+
+SM_OBSERVER = {"alpha_o": 300.0, "k_o": lambda w_m: 100.0 + 0.2 * abs(w_m), "J": 0.015}
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        with_observer(sm_system(True, 0.0)[0], **SM_OBSERVER),
+        with_observer(sm_cvc_system(True, 0.0)[0], **SM_OBSERVER),
+        with_observer(im_system(True, 0.0, 0.0)[0], alpha_o=300.0, J=0.015),
+        with_observer(im_fvc_system(True)[0], alpha_o=300.0, J=0.015),
+    ],
+    ids=["fvc", "cvc", "im_cvc", "im_fvc"],
+)
+def test_observer_settings(build: Build) -> None:
+    """Vector control with an observer that differs from the default one."""
+    check(*simulate(build, 0.3), rtol=1e-9)
 
 
 @pytest.mark.parametrize(
@@ -309,19 +347,18 @@ def torque_drive(
             model.VoltageSourceConverter(u_dc=540),
             sensors=None if sensorless else model.DriveSensors(w_M=model.Sensor()),
         )
+        im_observer = im_control.SpeedFluxObserver(par, sensorless=sensorless)
         if method == "im_fvc":
             vector_ctrl: Any = im_control.FluxVectorController(
                 par,
-                im_control.FluxVectorControllerCfg(
-                    psi_s_nom=base.psi, i_s_max=1.5 * base.i, sensorless=sensorless
-                ),
+                im_control.FluxReferenceGenerator(par, base.psi, 1.5 * base.i),
+                observer=im_observer,
             )
         else:
             vector_ctrl = im_control.CurrentVectorController(
                 par,
-                im_control.CurrentVectorControllerCfg(
-                    psi_s_nom=base.psi, i_s_max=1.5 * base.i, sensorless=sensorless
-                ),
+                im_control.CurrentReferenceGenerator(par, base.psi, 1.5 * base.i),
+                observer=im_observer,
             )
         ctrl = control.VectorControlSystem(vector_ctrl, speed_ctrl=None)
         ctrl.set_torque_ref(lambda t: (t > 0.25) * nom.tau - (t > 1.25) * 2 * nom.tau)
@@ -336,16 +373,16 @@ def torque_drive(
         model.VoltageSourceConverter(u_dc=540),
         sensors=None if sensorless else model.DriveSensors(theta_M=model.Sensor()),
     )
-    if method == "fvc":
-        cfg: Any = control.FluxVectorControllerCfg(
-            i_s_max=1.5 * BASE.i, sensorless=sensorless
-        )
-        vector_ctrl = control.FluxVectorController(par, cfg)
-    else:
-        cfg = control.CurrentVectorControllerCfg(
-            i_s_max=1.5 * BASE.i, sensorless=sensorless
-        )
-        vector_ctrl = control.CurrentVectorController(par, cfg)
+    vector_ctrl_type = (
+        control.FluxVectorController
+        if method == "fvc"
+        else control.CurrentVectorController
+    )
+    vector_ctrl = vector_ctrl_type(
+        par,
+        control.ReferenceGenerator(par, i_s_max=1.5 * BASE.i),
+        observer=control.SpeedFluxObserver(par, sensorless=sensorless),
+    )
     ctrl = control.VectorControlSystem(vector_ctrl)
     ctrl.set_torque_ref(lambda t: (t > 0.1) * 0.5 * NOM.tau)
     mechanics.w_M = lambda t: BASE.w_M * min(t / 0.2, 0.8)
@@ -369,7 +406,7 @@ def test_torque_control(method: str, sensorless: bool, t_stop: float) -> None:
     (`ExternalRotorSpeed`), whose rotor angle is the only state of the mechanics.
     """
     res_py, res_c = simulate(partial(torque_drive, method, sensorless), t_stop)
-    assert np.all(res_c.ctrl.ref.w_M == None)  # noqa: E711, as in motulator
+    assert np.all(np.isnan(res_c.ctrl.ref.w_M))
     check(res_py, res_c, rtol=1e-9)
 
 
@@ -393,15 +430,22 @@ def im_cvc_discrete_drive(
         # Fine quantization
         model.VoltageSourceConverter(u_dc=540, modulator=CarrierComparison(N=2**24)),
     )
-    cfg = im_control.CurrentVectorControllerCfg(
-        psi_s_nom=base.psi,
-        i_s_max=2 * base.i,
-        alpha_c=2 * pi * 700,
-        T_s=200e-6,
-        discrete=discrete,
+    T_s = 200e-6
+    alpha_c = 2 * pi * 700
+    current_ctrl = (
+        im_control.DiscreteCurrentController(par, alpha_c, T_s=T_s)
+        if discrete
+        else im_control.CurrentController(par, alpha_c)
     )
-    vector_ctrl = im_control.CurrentVectorController(par, cfg)
-    vector_ctrl.observer.w_M = 0.5 * base.w_M  # Initial speed estimate
+    observer = im_control.SpeedFluxObserver(par, T_s=T_s)
+    observer.w_M = 0.5 * base.w_M  # Initial speed estimate
+    vector_ctrl = im_control.CurrentVectorController(
+        par,
+        im_control.CurrentReferenceGenerator(par, base.psi, i_s_max=2 * base.i),
+        current_ctrl,
+        observer,
+        T_s=T_s,
+    )
     ctrl = control.VectorControlSystem(vector_ctrl)
     ctrl.set_torque_ref(
         lambda t: nom.tau * (0.3 * (t > 0.3) + 0.2 * (t > 0.32) - 0.8 * (t > 0.34))
@@ -461,7 +505,38 @@ def test_interface() -> None:
     # Unsupported systems
     mdl, ctrl = ipmsm_drive()
     with pytest.raises(NotImplementedError, match="RK45"):
-        native.Simulation(mdl, ctrl, cfg=SolverCfg(method="DOP853"))
+        native.Simulation(mdl, ctrl, method="DOP853")
+
+
+def test_start() -> None:
+    """
+    The first sampling instant is the time of the model or `t_start`, and a control
+    system can be run only once.
+    """
+
+    def build() -> tuple[model.Drive, control.VectorControlSystem]:
+        mdl, ctrl = ipmsm_drive()
+        mdl.t0 = 0.04
+        return mdl, ctrl
+
+    for t_start in (None, 0.045):
+        res_py, res_c = (
+            simulation(*build(), False, t_start).simulate(0.1)
+            for simulation in (model.Simulation, native.Simulation)
+        )
+        assert res_c.ctrl.t[0] == (0.04 if t_start is None else t_start)
+        check(res_py, res_c, rtol=1e-9)
+
+    mdl, ctrl = build()
+    native.Simulation(mdl, ctrl, show_progress=False).simulate(0.05)
+    with pytest.raises(ValueError, match="already been run"):
+        native.Simulation(mdl, ctrl, show_progress=False).simulate(0.1)
+
+    # The models of a composite model must be at the same time
+    mdl, ctrl = with_diode_bridge(ipmsm_drive)()
+    mdl.models["drive"].t0 = 0.01
+    with pytest.raises(ValueError, match="same time"):
+        native.Simulation(mdl, ctrl, show_progress=False).simulate(0.02)
 
 
 @pytest.mark.parametrize("case", ["sm", "im_nonlinearity", "sm_dc_bus"])
@@ -536,6 +611,16 @@ def test_failed_interval(N_eval: int) -> None:
     assert np.array_equal(res.mdl.machine.psi_s_dq, res_ref.mdl.machine.psi_s_dq)
     assert np.array_equal(res.ctrl.t, res_ref.ctrl.t)
     assert np.array_equal(res.ctrl.ref.d_abc, res_ref.ctrl.ref.d_abc)
+
+
+def test_diverging_control() -> None:
+    """A diverging control system (here, an unstable observer) stops the simulation at
+    its first duty ratios that are not finite, as in motulator."""
+    build = with_observer(sm_system(True, 0.0)[0], k_o=lambda w_m: 1e6)
+    for simulation in (model.Simulation, native.Simulation):
+        with pytest.warns(RuntimeWarning, match="Simulation stopped"):
+            res = simulation(*build(), show_progress=False).simulate(0.1)
+        assert not res.success
 
 
 # %%
@@ -723,11 +808,12 @@ def gfl_variant(lcl: bool, pwm: bool = False, dc_bus: bool = False) -> Build:
         )
         dc = DCBus(C_dc=1e-3, u_dc=650) if dc_bus else None
         mdl = grid_model.GridConverterSystem(converter, ac_filter, ac_source, dc_bus=dc)
-        cfg = grid_control.CurrentVectorControllerCfg(
-            i_max=1.5 * B.i, L=0.073 * B.L, T_s=100e-6
-        )
         ctrl = grid_control.GridConverterControlSystem(
-            grid_control.CurrentVectorController(cfg)
+            grid_control.CurrentVectorController(
+                grid_control.CurrentReferenceGenerator(i_max=1.5 * B.i),
+                grid_control.CurrentController(L=0.073 * B.L),
+                T_s=100e-6,
+            )
         )
         ctrl.set_power_ref(StepSignal(time=0.02, after=5e3))
         ctrl.set_reactive_power_ref(lambda t: (t > 0.04) * 4e3)
@@ -754,16 +840,15 @@ def gfm_variant() -> Build:
         mdl = grid_model.GridConverterSystem(
             grid_model.VoltageSourceConverter(u_dc=650), ac_filter, ac_source
         )
-        cfg = grid_control.ObserverBasedGridFormingControllerCfg(
-            i_max=1.3 * B.i,
-            L=0.35 * B.L,
-            R=0.05 * B.Z,
-            R_a=0.2 * B.Z,
-            u_nom=B.u,
-            w_nom=B.w,
-        )
         ctrl = grid_control.GridConverterControlSystem(
-            grid_control.ObserverBasedGridFormingController(cfg)
+            grid_control.ObserverBasedGridFormingController(
+                i_max=1.3 * B.i,
+                L=0.35 * B.L,
+                R=0.05 * B.Z,
+                u_nom=B.u,
+                w_nom=B.w,
+                R_a=0.2 * B.Z,
+            )
         )
         ctrl.set_power_ref(lambda t: (t > 0.05) * GRID_NOM.P)
         ctrl.set_ac_voltage_ref(B.u)
@@ -796,26 +881,6 @@ def gfm_variant() -> Build:
 def test_grid(build: Build) -> None:
     """Grid-following and grid-forming control."""
     check(*simulate(build, 0.2), rtol=1e-9)
-
-
-def test_grid_after_simulation() -> None:
-    """
-    The control system runs in C from its initial state, also if it has been
-    simulated in motulator, and its parameters are read from its configuration
-    (not from the state of the observer of grid-forming control).
-    """
-
-    def build() -> tuple[grid_model.GridConverterSystem, Any]:
-        mdl, ctrl = gfm_system(sag=False)[0]()
-        ctrl.set_power_ref(0.5 * GRID_NOM.P)  # Constant, independent of ctrl.t
-        return mdl, ctrl
-
-    mdl, ctrl = build()
-    model.Simulation(mdl, ctrl, show_progress=False).simulate(0.02)
-    res_c = native.Simulation(build()[0], ctrl, show_progress=False).simulate(0.1)
-    res_ref = native.Simulation(*build(), show_progress=False).simulate(0.1)
-    n = len(res_ref.ctrl.t)
-    assert np.array_equal(res_c.ctrl.ref.d_abc[-n:], res_ref.ctrl.ref.d_abc)
 
 
 def test_grid_pwm() -> None:
@@ -934,16 +999,14 @@ def test_unsupported() -> None:
     with pytest.raises(NotImplementedError, match="DC-bus voltage control"):
         native.Simulation(mdl, ctrl)
     # Stator resistance adaptation in vector control of an induction machine
-    adaptation = im_control.StatorResistanceAdaptation()
+    adaptation = im_control.StatorResistanceAdaptation(psi_r_min=0.5 * 1.04)
     for build in (
         im_system(sensorless=True, t_d=0.0, i_0=0.0)[0],
         im_fvc_system(sensorless=True)[0],
     ):
-        mdl, ctrl = build()
-        vector_ctrl: Any = ctrl.inner_ctrl
-        vector_ctrl.cfg = replace(vector_ctrl.cfg, R_s_adaptation=adaptation)
+        system = with_observer(build, R_s_adaptation=adaptation)()
         with pytest.raises(NotImplementedError, match="Stator resistance adaptation"):
-            native.Simulation(mdl, ctrl)
+            native.Simulation(*system)
     # Sensored control without the position sensor in the system model
     mdl = sm_system(sensorless=True, t_d=0.0)[0]()[0]
     sensored_ctrl = sm_system(sensorless=False, t_d=0.0)[0]()[1]

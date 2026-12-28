@@ -185,8 +185,7 @@ static void mdlOutputs(SimStruct *S, int_T tid)
         fbk_u[k] = InputSignal(1, k);
     }
     observer_outputs_unpack(fbk_u, &fbk);
-    /* Preset at the back-EMF of the caught speed
-     * (CurrentVectorController.get_feedback) */
+    /* Preset at the back-EMF of the caught speed */
     if (fbk.caught) {
         sm_current_ctrl_preset(&self, I * fbk.w_m * fbk.psi_f, fbk.w_c);
     }

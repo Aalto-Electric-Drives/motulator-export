@@ -7,49 +7,41 @@ with a mask of the arguments of its class (see `_control`):
 - VectorControlSystem (the masked subsystem of the control system), containing the
   blocks of its methods (`get_measurement` and `modulate`), the monitored signals,
   the `PWM`, the `SpeedController`, and the `CurrentVectorController`
-- CurrentVectorController(par, cfg), containing the `ReferenceGenerator` (with the
-  current reference, its state), the `CurrentController`, and the
-  `SpeedFluxObserver` of flux-vector control
+- CurrentVectorController, containing the `ReferenceGenerator` (with the current
+  reference, its state), the `CurrentController`, and the `SpeedFluxObserver` of
+  flux-vector control
 
 When the observer catches the machine after the release of the gates (the flag
 `caught` of the feedback signals), the ReferenceGenerator and the CurrentController
-restart from the zero-torque operating point of the caught speed
-(`CurrentVectorController.get_feedback`). The mask of the VectorControlSystem has
-its arguments from the model initialization (`init_script`): the vector controller
-`vector_ctrl` (the machine model `par` and the configuration `cfg`), the speed
-controller `speed_ctrl`, and the PWM `pwm`. The measurements and the feedback
-signals are those of flux-vector control (`sm_flux_vector.h`), and the references
-are defined in `sm_current_vector.h`.
+restart from the zero-torque operating point of the caught speed. The measurements
+and the feedback signals are those of flux-vector control (`sm_flux_vector.h`), and
+the references are defined in `sm_current_vector.h`.
 
 """
 
 from functools import partial
-from typing import Any
 
 from motulator_export.plecs._common import ENABLE
 from motulator_export.plecs._control import (
+    CURRENT_CTRL,
+    CURRENT_CTRL_PARAMS,
     CURRENT_CTRL_UPDATE,
     M_CURRENT_CTRL_OUTPUT,
     M_CURRENT_CTRL_START,
     M_CURRENT_CTRL_UPDATE,
     OBSERVER,
-    PAR_CFG,
     SAMPLING,
+    T_S,
     Signals,
     abc_input,
-    assign,
     checks,
     complex_in,
     complex_out,
     control_block,
     drive_monitor,
     get_measurement,
-    init_header,
-    inner_ctrl_init,
     mask_params,
-    observer_init,
-    pwm_init,
-    speed_ctrl_init,
+    part,
     torque_inputs,
     torque_outputs,
     vector_control_system,
@@ -76,9 +68,9 @@ from motulator_export.plecs._sm_control import (
     M_REFERENCE_GEN_START,
     PAR,
     PAR_DESCRIPTION,
-    PAR_FIELDS,
     PAR_INIT,
     PAR_PROMPT,
+    REFERENCE_GEN_PARAMS,
     _par_code,
     _reference_gen_start,
     _speed_flux_observer,
@@ -127,21 +119,13 @@ def _reference_generator() -> CBlock:
         "(fbk.caught), the current reference restarts from zero." + PAR_DESCRIPTION,
         [
             Param("par", PAR_PROMPT, "par"),
-            Param("i_s_max", "i_s_max: Maximum stator current (A)", "cfg.i_s_max"),
-            Param(
-                "psi_s_min",
-                "psi_s_min: Minimum stator flux (Vs), [] = psi_f",
-                "cfg.psi_s_min",
-            ),
-            Param("psi_s_max", "psi_s_max: Maximum stator flux (Vs)", "cfg.psi_s_max"),
-            Param("k_u", "k_u: Voltage utilization factor", "cfg.k_u"),
-            Param("k_mtpv", "k_mtpv: MTPV margin", "cfg.k_mtpv"),
+            *REFERENCE_GEN_PARAMS,
             Param(
                 "alpha_ref",
                 "alpha_ref: Bandwidth of the current-reference tracking (rad/s)",
-                "cfg.alpha_ref",
+                "reference_gen.alpha_ref",
             ),
-            Param("T_s", "T_s: Sampling period (s)", "cfg.T_s"),
+            T_S,
         ],
         init=PAR_INIT + LUTS_INIT,
         simulink_init=LUTS_SIMULINK_INIT,
@@ -151,13 +135,12 @@ def _reference_generator() -> CBlock:
     start = (
         checks(params, ["alpha_ref", "T_s"])
         + _reference_gen_start(params)
-        + f"self.alpha = P({i['alpha_ref']}, 0);\n"
+        + f"self.alpha_ref = P({i['alpha_ref']}, 0);\n"
         f"T_s = P({i['T_s']}, 0);\n"
     )
     output = (
         SIGNALS.read(2, "fbk")
-        + "/* Restart from zero current when the observer catches the machine\n"
-        " * (CurrentVectorController.get_feedback) */\n"
+        + "/* Restart from zero current when the observer catches the machine */\n"
         "if (fbk.caught) {\n"
         "    self.i_s_ref = 0.0;\n"
         "}\n"
@@ -187,10 +170,9 @@ def _reference_generator() -> CBlock:
         SIGNALS.sfunction("reference_generator"),
         mask=mask,
         mcode=MCode(
-            start=M_REFERENCE_GEN_START + "self.alpha = p.alpha_ref;\n",
+            start=M_REFERENCE_GEN_START + "self.alpha_ref = p.alpha_ref;\n",
             output="% Restart from zero current when the observer catches the "
             "machine\n"
-            "% (CurrentVectorController.get_feedback)\n"
             "if fbk.caught\n"
             "    self.i_s_ref = complex(0);\n"
             "end\n"
@@ -213,44 +195,23 @@ def _reference_generator() -> CBlock:
 
 def _current_controller() -> CBlock:
     """
-    Current controller (current_ctrl of CurrentVectorController): ComplexPIController,
-    or DiscreteComplexController with the parameter `discrete`.
+    Current controller (CurrentController, or DiscreteCurrentController with the
+    parameter `discrete`).
     """
     mask = Mask(
         "CurrentController (motulator)",
-        "Flux-linkage-based current controller (current_ctrl of "
-        "CurrentVectorController): the currents are mapped to the flux linkages by the "
-        "machine model, which are controlled by the 2DOF PI controller "
-        "(ComplexPIController) or, if discrete = 1, by the direct discrete-time "
-        "controller (DiscreteComplexController). The inputs are the current "
-        "reference, the feedback signals fbk (the current fbk.i_s, and the realized "
-        "voltage fbk.u_s and the angular speed fbk.w_c of the coordinates for the "
-        "update), and for the update of the discrete-time controller, the limited "
-        "voltage reference u_c_lim_ab of the PWM in stationary coordinates, used "
-        "while the gates are enabled (the input enable nonzero), as in "
-        "CurrentVectorController.update. The output is the voltage reference. When "
-        "the observer catches the machine (fbk.caught), the integral state is preset "
-        "to the back-EMF of the caught speed." + PAR_DESCRIPTION,
-        [
-            Param("par", PAR_PROMPT, "par"),
-            Param(
-                "alpha_c",
-                "alpha_c: Reference-tracking bandwidth (rad/s)",
-                "cfg.alpha_c",
-            ),
-            Param(
-                "alpha_i",
-                "alpha_i: Integral-action bandwidth (rad/s), [] = alpha_c, not used "
-                "if discrete",
-                "cfg.alpha_i",
-            ),
-            Param(
-                "discrete",
-                "discrete: Direct discrete-time current controller (1) or not (0)",
-                "cfg.discrete",
-            ),
-            Param("T_s", "T_s: Sampling period (s)", "cfg.T_s"),
-        ],
+        "Flux-linkage-based current controller (CurrentController, or if discrete = "
+        "1, DiscreteCurrentController): the currents are mapped to the flux linkages "
+        "by the machine model, which are controlled by the 2DOF PI controller or the "
+        "direct discrete-time controller. The inputs are the current reference, the "
+        "feedback signals fbk (the current fbk.i_s, and the realized voltage fbk.u_s "
+        "and the angular speed fbk.w_c of the coordinates for the update), and for "
+        "the update of the discrete-time controller, the limited voltage reference "
+        "u_c_lim_ab of the PWM in stationary coordinates, used while the gates are "
+        "enabled (the input enable nonzero). The output is the voltage reference. "
+        "When the observer catches the machine (fbk.caught), the integral state is "
+        "preset to the back-EMF of the caught speed." + PAR_DESCRIPTION,
+        [Param("par", PAR_PROMPT, "par"), *CURRENT_CTRL_PARAMS, T_S],
         init=PAR_INIT,
     )
     params = mask_params(mask, PAR)
@@ -265,8 +226,7 @@ def _current_controller() -> CBlock:
     )
     output = (
         SIGNALS.read(1, "fbk", declare=False)
-        + "/* Preset at the back-EMF of the caught speed\n"
-        " * (CurrentVectorController.get_feedback) */\n"
+        + "/* Preset at the back-EMF of the caught speed */\n"
         "if (fbk.caught) {\n"
         "    sm_current_ctrl_preset(&self, I * fbk.w_m * fbk.psi_f, fbk.w_c);\n"
         "}\n"
@@ -299,7 +259,6 @@ def _current_controller() -> CBlock:
             + "self = sm_current_ctrl_init(par, p.alpha_c, p.alpha_i, p.discrete, "
             "p.T_s);\n" + M_CURRENT_CTRL_START,
             output="% Preset at the back-EMF of the caught speed\n"
-            "% (CurrentVectorController.get_feedback)\n"
             "if fbk.caught\n"
             "    self = sm_current_ctrl_preset(self, 1i*fbk.w_m*fbk.psi_f, "
             "fbk.w_c);\n"
@@ -327,22 +286,17 @@ def _current_vector_controller() -> Subsystem:
         raise RuntimeError("The layout of ref does not match its multiplexer")
     mask = Mask(
         "CurrentVectorController (motulator)",
-        "Current-vector controller (CurrentVectorController). The configuration cfg is "
-        "a struct with the fields of CurrentVectorControllerCfg ([] = None, i.e., the "
-        "default; the offline reference generation and k_f = [] only). The "
-        "parameters are passed to the blocks inside it, as CurrentVectorController, "
-        "and the SpeedFluxObserver resolves the defaults of "
-        "create_speed_flux_observer. The inputs u_c_lim_ab (the limited voltage "
-        "reference of the PWM) and enable (the gate enable) are used by the direct "
-        "discrete-time current controller." + PAR_DESCRIPTION,
+        "Current-vector controller (CurrentVectorController). Its parts are structs "
+        "of their arguments ([] = None, i.e., the default), passed to the blocks "
+        "inside it. The inputs u_c_lim_ab (the limited voltage reference of the PWM) "
+        "and enable (the gate enable) are used by the direct discrete-time current "
+        "controller." + PAR_DESCRIPTION,
         [
             Param("par", PAR_PROMPT, "vector_ctrl.par"),
-            Param(
-                "cfg",
-                "cfg: Configuration (CurrentVectorControllerCfg) as a struct",
-                "vector_ctrl.cfg",
-            ),
+            part("reference_gen", "Reference generator (ReferenceGenerator)"),
+            CURRENT_CTRL,
             OBSERVER,
+            T_S,
         ],
     )
     return Subsystem(
@@ -472,44 +426,3 @@ CVC_TORQUE_BLOCK = control_block(
     "CurrentVectorController",
     torque=True,
 )
-
-
-# %%
-# Fields of the configuration of current-vector control (CurrentVectorControllerCfg,
-# without k_f), in the order of the model initialization and of the native library
-CFG_FIELDS = ["i_s_max", "alpha_c", "alpha_i", "alpha_o", "alpha_ref", "k_o"]
-CFG_FIELDS += ["c_q", "psi_s_min", "psi_s_max", "k_u", "k_mtpv", "J", "sensorless"]
-CFG_FIELDS += ["T_s", "discrete"]
-
-
-def init_script(
-    variables: list[tuple[str, Any]], values: dict[str, Any], comment: str
-) -> str:
-    """
-    Model initialization: the variables of the system model, and the structs of the
-    control system (par, cfg, vector_ctrl, speed_ctrl, and pwm) from the parameter
-    values of the control system (`_sm.export_cvc_values`).
-    """
-    flux_map = values["psi_s_dq_fcn"]
-    machine = PAR_FIELDS if flux_map is None else PAR_FIELDS[:2]
-    k_f = CFG_FIELDS.index("k_o") + 1  # cfg.k_f follows cfg.k_o
-    return (
-        init_header(variables, comment)
-        + "% Machine model of the control system (SynchronousMachinePars"
-        + (")\n" if flux_map is None else ", here with a flux map)\n")
-        + "".join(assign(f"par.{n}", values[n]) for n in machine)
-        + ("" if flux_map is None else f"par.psi_s_dq_fcn = {flux_map};\n")
-        + "% Current-vector control (CurrentVectorControllerCfg)\n"
-        + "".join(assign(f"cfg.{n}", values[n]) for n in CFG_FIELDS[:k_f])
-        + "cfg.k_f = [];\n"
-        + "".join(assign(f"cfg.{n}", values[n]) for n in CFG_FIELDS[k_f:])
-        + inner_ctrl_init(
-            "vector_ctrl",
-            "CurrentVectorController",
-            "Current-vector controller",
-            PAR_CFG,
-        )
-        + observer_init(values)
-        + speed_ctrl_init(values)
-        + pwm_init(values)
-    )

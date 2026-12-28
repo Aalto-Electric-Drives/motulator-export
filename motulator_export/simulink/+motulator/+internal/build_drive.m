@@ -7,15 +7,13 @@ function scope = build_drive(sys, mdl, c, lib, info)
 %   block_info), the computational delay of one sampling period, the carrier
 %   comparison, the converter, the machine, and the mechanics of the drive MDL,
 %   with the references and the load torque (or the external rotor speed of
-%   ExternalRotorSpeed). The measured rotor angle
-%   (synchronous machine) or speed (induction machine) comes from the sensor of
-%   the drive (mdl.sensors); without the sensor, the input of the sensorless
-%   control system is zero.
-%   The blocks refer to the parameters of the model. The root-level
-%   output ports 'mdl' and 'ctrl' give the machine signals [i_a i_b i_c w_M
-%   theta_M tau_M] and the monitored signals of the control system, which are also
-%   shown in a scope, whose groups SCOPE {name, indices in [mdl; ctrl]} are
-%   returned.
+%   ExternalRotorSpeed). The measured rotor angle (synchronous machine) or speed
+%   (induction machine) comes from the sensor of the drive (mdl.sensors). Without
+%   the sensor, the input of the sensorless control system is zero.
+%   The blocks refer to the parameters of the model. The output ports 'mdl' and
+%   'ctrl' give the machine signals [i_a i_b i_c w_M theta_M tau_M] and the
+%   monitored signals of the control system, which are also shown in a scope, whose
+%   groups SCOPE {name, indices in [mdl; ctrl]} are returned.
 %
 %   The blocks are aligned with the ports they connect to, so that the lines are
 %   straight, and the feedback lines are drawn through given corners.

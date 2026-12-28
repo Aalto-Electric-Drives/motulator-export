@@ -11,7 +11,7 @@ blocks of the control system are MATLAB Function blocks instead of S-functions
 
 Run from the repository root:
 
-    python examples/gfm_13kva_do_simulink.py
+    python examples/gfm_13kva_do_simulink.py [--matlab]
 
 Without the MATLAB Engine API, run the generated script in MATLAB.
 

@@ -8,21 +8,16 @@ classdef GridConverterControlSystem < motulator.internal.Object
     %   (grid-forming control): constants or StepSignals.
 
     properties
-        inner_ctrl                 % Inner controller
-        dc_bus_voltage_ctrl = []   % DC-bus voltage controller, only []
-        pwm = []                   % Pulse-width modulator (PWM)
-        p_g_ref = []               % Active power reference (W)
-        q_g_ref = []               % Reactive power reference (VAr)
-        v_c_ref = []               % AC voltage reference (V)
+        inner_ctrl    % Inner controller
+        pwm = []      % Pulse-width modulator (PWM)
+        p_g_ref = []  % Active power reference (W)
+        q_g_ref = []  % Reactive power reference (VAr)
+        v_c_ref = []  % AC voltage reference (V)
     end
 
     methods
         function obj = GridConverterControlSystem(varargin)
-            obj.set_args(varargin, {'inner_ctrl', 'dc_bus_voltage_ctrl', 'pwm'}, ...
-                {'inner_ctrl'});
-            if ~isempty(obj.dc_bus_voltage_ctrl)
-                error('motulator:unsupported', 'DC-bus voltage control not supported.');
-            end
+            obj.set_args(varargin, {'inner_ctrl', 'pwm'}, {'inner_ctrl'});
             if isempty(obj.pwm)
                 obj.pwm = motulator.common.control.PWM();
             end

@@ -16,15 +16,14 @@ from typing import Any
 
 import matplotlib.pyplot as plt
 import numpy as np
-from motulator.common.model import Simulation, SimulationResults, SolverCfg
+from motulator.common.model import Simulation, SimulationResults
 
 from motulator_export import plecs, simulink
 
 
 def simulate_motulator(mdl: Any, ctrl: Any, t_stop: float) -> SimulationResults:
     """Simulate the system in motulator with the tolerances of 1e-9."""
-    sim = Simulation(mdl, ctrl, cfg=SolverCfg(rtol=1e-9, atol=1e-9))
-    return sim.simulate(t_stop=t_stop)
+    return Simulation(mdl, ctrl, rtol=1e-9, atol=1e-9).simulate(t_stop=t_stop)
 
 
 def write_plecs_model(path: Path, mdl: Any, ctrl: Any, t_stop: float) -> Path:

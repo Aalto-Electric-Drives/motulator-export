@@ -54,18 +54,18 @@ def build_system() -> tuple[model.Drive, control.VectorControlSystem]:
             u_dc=540, modulator=model.CarrierComparison(N=2**24)
         ),
     )
-    est_par = control.InductionMachineInvGammaPars(
-        n_p=2, R_s=3.7, R_R=2.1, L_sgm=0.021, L_M=0.224
+    est_par = par  # Assume accurate model parameter estimates
+    reference_gen = control.FluxReferenceGenerator(
+        est_par, psi_s_nom=0.95 * base.psi, i_s_max=1.5 * base.i
     )
-    cfg = control.FluxVectorControllerCfg(
-        psi_s_nom=0.95 * base.psi,
-        i_s_max=1.5 * base.i,
-        J=0.015,  # Inertia estimate enables the speed observer
-        alpha_i=0,  # Integral action is not necessary with the speed observer
-        sensorless=True,
-    )
+    # Integral action is not necessary with the speed observer, which is enabled by
+    # the inertia estimate
+    flux_torque_ctrl = control.FluxTorqueController(est_par, alpha_i=0)
+    observer = control.SpeedFluxObserver(est_par, J=0.015)
     ctrl = control.VectorControlSystem(
-        control.FluxVectorController(est_par, cfg),
+        control.FluxVectorController(
+            est_par, reference_gen, flux_torque_ctrl, observer
+        ),
         control.SpeedController(J=0.015, alpha_s=2 * pi * 4),
     )
     return mdl, ctrl

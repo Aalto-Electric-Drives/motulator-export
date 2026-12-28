@@ -3,7 +3,7 @@ classdef VectorControlSystem < motulator.internal.Object
     %   CTRL = VECTORCONTROLSYSTEM(INNER_CTRL, SPEED_CTRL, PWM) as in motulator,
     %   with the vector controller INNER_CTRL (FluxVectorController or
     %   CurrentVectorController of a synchronous or an induction machine), the speed
-    %   controller SPEED_CTRL (SpeedController; by default [], i.e., the
+    %   controller SPEED_CTRL (SpeedController, or [] by default in the
     %   torque-control mode), and the PWM (by default PWM()). SET_SPEED_REF(W_M_REF)
     %   sets the speed reference (mechanical rad/s) and, in the torque-control mode,
     %   SET_TORQUE_REF(TAU_M_REF) the torque reference (Nm): a constant or a

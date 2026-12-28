@@ -43,7 +43,6 @@ myst_enable_extensions = [
     "dollarmath",  # For $...$ and $$...$$ math
     "deflist",  # For definition lists
     "html_admonition",  # For note/warning boxes
-    "html_image",  # For images in HTML
     "colon_fence",  # For ::: fenced blocks
 ]
 myst_heading_anchors = 3

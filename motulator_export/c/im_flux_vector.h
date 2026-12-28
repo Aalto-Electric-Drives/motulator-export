@@ -4,13 +4,10 @@
  *
  * Python counterparts:
  *   motulator/drive/control/_im_flux_vector.py    FluxTorqueController,
- *                                                 ReferenceGenerator,
- *                                                 FluxVectorControllerCfg,
+ *                                                 FluxReferenceGenerator,
  *                                                 FluxVectorController,
- *                                                 ObserverBasedVHzControllerCfg,
  *                                                 ObserverBasedVHzController
- *   motulator/drive/control/_im_observers.py      create_speed_flux_observer,
- *                                                 sensorless_k_o
+ *   motulator/drive/control/_im_observers.py      SpeedFluxObserver, sensorless_k_o
  *   motulator/drive/control/_common.py            FluxTorqueControllerBase
  *   motulator/drive/control/_base.py              DriveControlSystem,
  *                                                 VectorControlSystem,
@@ -34,7 +31,8 @@
 
 /* Flux and torque controller (FluxTorqueController), with the integral action of the
  * bandwidth alpha_i (zero in observer-based V/Hz control). The control directions
- * are given by the auxiliary current psi_r/L_ell of the Γ model. */
+ * are given by the auxiliary current psi_r/L_ell of the Γ model. The defaults of
+ * alpha_psi and alpha_i (NAN) are alpha_tau. */
 typedef struct {
     InductionMachinePars par;
     double alpha_psi;
@@ -49,8 +47,8 @@ typedef struct {
 } IMFluxTorqueController;
 
 static void im_flux_torque_ctrl_init(IMFluxTorqueController *self,
-                                     InductionMachinePars par, double alpha_psi,
-                                     double alpha_tau, double alpha_i);
+                                     InductionMachinePars par, double alpha_tau,
+                                     double alpha_psi, double alpha_i);
 /* Stator voltage reference from the flux and torque references */
 static double complex im_flux_torque_ctrl_compute_output(IMFluxTorqueController *self,
                                                          double psi_s_ref,
@@ -60,8 +58,8 @@ static double complex im_flux_torque_ctrl_compute_output(IMFluxTorqueController 
 static void im_flux_torque_ctrl_update(IMFluxTorqueController *self, double T_s,
                                        const IMObserverOutputs *fbk);
 
-/* Reference generator with field weakening and torque limits (ReferenceGenerator),
- * with the inverse-Γ parameters at the operating point */
+/* Reference generator with field weakening and torque limits
+ * (FluxReferenceGenerator), with the inverse-Γ parameters at the operating point */
 typedef struct {
     InductionMachineInvGammaPars op_par;
     double psi_s_nom;
@@ -69,22 +67,22 @@ typedef struct {
     double tau_M_max;
     double k_u;
     double k_b;
-} IMReferenceGenerator;
+} IMFluxReferenceGenerator;
 
-static void im_flux_reference_gen_init(IMReferenceGenerator *self,
+static void im_flux_reference_gen_init(IMFluxReferenceGenerator *self,
                                        InductionMachinePars par, double psi_s_nom,
                                        double i_s_max, double tau_M_max, double k_u,
                                        double k_b);
 /* Stator flux reference and limited torque reference, with the rotor flux magnitude
  * psi_R = |psi_s - L_sgm*i_s| of the estimates */
-static void im_reference_gen_flux_and_torque(const IMReferenceGenerator *self,
-                                             double tau_M_ref,
-                                             const IMObserverOutputs *fbk, double u_dc,
-                                             double *psi_s_ref, double *tau_M_ref_lim);
+static void im_flux_reference_gen_compute_refs(const IMFluxReferenceGenerator *self,
+                                               double tau_M_ref,
+                                               const IMObserverOutputs *fbk,
+                                               double u_dc, double *psi_s_ref,
+                                               double *tau_M_ref_lim);
 
-/* Flux-vector controller configuration (FluxVectorControllerCfg). As in motulator,
- * the optional parameters default to None, represented here by NAN. The observer
- * gain k_o is the default of motulator. */
+/* Arguments of the parts of the flux-vector controller (FluxReferenceGenerator,
+ * FluxTorqueController, and SpeedFluxObserver) and its sampling period, NAN for None */
 typedef struct {
     double psi_s_nom;
     double i_s_max;
@@ -104,18 +102,19 @@ typedef struct {
 typedef struct {
     double T_s;
     int sensorless;
-    IMReferenceGenerator reference_gen;
+    IMFluxReferenceGenerator reference_gen;
     IMFluxTorqueController flux_torque_ctrl;
     IMSpeedFluxObserver observer;
 } IMFluxVectorController;
 
-/* Observer-based V/Hz controller configuration (ObserverBasedVHzControllerCfg). The
- * observer gain k_o is the default of motulator. */
+/* Arguments of the observer-based V/Hz controller (ObserverBasedVHzController) and its
+ * reference generator */
 typedef struct {
     double psi_s_nom;
     double i_s_max;
-    double alpha_psi;
+    double tau_M_max;
     double alpha_tau;
+    double alpha_psi;
     double alpha_f;
     double k_u;
     double k_b;
@@ -126,7 +125,7 @@ typedef struct {
 typedef struct {
     double T_s;
     double alpha_f;
-    IMReferenceGenerator reference_gen;
+    IMFluxReferenceGenerator reference_gen;
     IMFluxTorqueController flux_torque_ctrl;
     IMFluxObserver observer;
     double tau_M_lpf; /* Low-pass-filtered torque estimate (state) */
@@ -151,8 +150,7 @@ typedef struct {
 } IMVHzMeasurements;
 
 /* V/Hz control system (VHzControlSystem). While the gates are blocked, the converter
- * voltage is unknown: the observer runs on its open-circuit model, and the
- * controller computes its standby output. */
+ * voltage is unknown, and the observer runs on its open-circuit model. */
 typedef struct {
     PWM pwm;
     double k_comp; /* Angle-advance factor of the voltage reference (k_comp) */
@@ -180,8 +178,6 @@ typedef struct {
     int release_step; /* First sampling instant after the release */
 } IMFVCControlSystem;
 
-static IMFluxVectorControllerCfg im_flux_vector_controller_cfg(double psi_s_nom,
-                                                               double i_s_max);
 
 static void im_fvc_control_system_init(IMFVCControlSystem *self,
                                        InductionMachinePars par,
@@ -195,7 +191,6 @@ static void im_fvc_control_system_compute_output(IMFVCControlSystem *self,
                                                  double ext_ref, int enabled);
 static void im_fvc_control_system_update(IMFVCControlSystem *self);
 
-static IMVHzControllerCfg im_vhz_controller_cfg(double psi_s_nom, double i_s_max);
 
 static void im_vhz_control_system_init(IMVHzControlSystem *self,
                                        InductionMachinePars par,

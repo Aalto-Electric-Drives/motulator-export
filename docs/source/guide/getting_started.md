@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- Python 3.12 or later. The package installs *motulator* 0.31.0 or a later 0.31 release.
+- Python 3.12 or later. The package installs *motulator* 0.32.0 or a later 0.32 release.
 - **PLECS**: PLECS Standalone. To simulate from Python, enable the RPC interface (File > PLECS Preferences > General > RPC interface port, 1080).
 - **Simulink**: MATLAB R2021a or later with Simulink, and a C compiler that supports `complex.h`: gcc (Linux), clang (macOS), or MinGW-w64 (Windows, selected with `mex -setup C`). MSVC does not work. The models with MATLAB Function blocks need no compiler. To simulate from Python, install the MATLAB Engine API for Python matching your MATLAB release (e.g., `pip install matlabengine==26.1.*` for R2026a).
 - **Native simulation**: a C compiler, by default gcc (or the one given by the environment variable `CC`).
@@ -29,7 +29,7 @@ If PowerShell does not allow running the activation script, allow it with `Set-E
 
 The libraries for PLECS and Simulink and the MATLAB classes are in the folder of the installed package, which `python -c "import motulator_export; print(motulator_export.__path__[0])"` prints.
 
-The plots need a GUI library for *matplotlib*. On some Linux systems, it must be installed separately; see the [installation of *motulator*](https://aalto-electric-drives.github.io/motulator/installation.html).
+The plots need a GUI library for *matplotlib*. On some Linux systems, it must be installed separately, see the [installation of *motulator*](https://aalto-electric-drives.github.io/motulator/installation.html).
 
 The examples are in the repository. To run them, clone the repository and install the package from it. On Linux and macOS:
 
@@ -111,9 +111,9 @@ mdl = model.Drive(
     model.MechanicalSystem(J=0.015),
     model.VoltageSourceConverter(u_dc=540, modulator=model.CarrierComparison()),
 )
-cfg = control.FluxVectorControllerCfg(i_s_max=6.5)
+reference_gen = control.ReferenceGenerator(par, i_s_max=6.5)
 ctrl = control.VectorControlSystem(
-    control.FluxVectorController(par, cfg),
+    control.FluxVectorController(par, reference_gen),
     control.SpeedController(J=0.015, alpha_s=25.0),
 )
 ctrl.set_speed_ref(StepSignal(time=0.1, after=50.0))

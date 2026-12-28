@@ -99,9 +99,8 @@ typedef struct {
 } Drive;
 
 /* Set the functions of the model, a synchronous machine, and zero friction and load
- * torque. The
- * parameters of the machine, the mechanics, the converter, the DC bus, and the
- * modulator are set by the API functions. */
+ * torque. The parameters of the machine, the mechanics, the converter, the DC bus, and
+ * the modulator are set by the API functions. */
 static void drive_init(Drive *self);
 /* Stator current (A) in rotor coordinates and the electromagnetic torque (Nm) as
  * functions of the stator flux linkage (Vs) in rotor coordinates and the electrical
@@ -115,7 +114,7 @@ static void im_magnetic_map(const InductionMachine *self, double complex psi_s_d
                             double complex psi_r_dq, double complex *i_s_dq,
                             double complex *i_r_dq, double *tau_M);
 /* Measured converter current of the ideal current sensor
- * (VectorControlSystem.get_measurement) */
+ * (DriveControlSystem.get_measurement) */
 static double complex drive_meas_current(const Drive *self, const double complex *x);
 /* Measured mechanical rotor speed of the ideal speed sensor at the time t */
 static double drive_meas_speed(const Drive *self, double t, const double complex *x);

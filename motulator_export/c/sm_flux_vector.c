@@ -1,32 +1,9 @@
 /*
- * Sensorless flux-vector control of synchronous machine drives, ported from
- * motulator. See sm_flux_vector.h.
+ * Flux-vector control and observer-based V/Hz control of synchronous machine drives,
+ * ported from motulator. See sm_flux_vector.h.
  */
 
 #include "sm_flux_vector.h"
-
-/* Configuration ------------------------------------------------------------ */
-
-static FluxVectorControllerCfg flux_vector_controller_cfg(double i_s_max)
-{
-    FluxVectorControllerCfg cfg;
-    cfg.i_s_max = i_s_max;
-    cfg.alpha_tau = 2.0 * M_PI * 100.0;
-    cfg.alpha_psi = NAN;
-    cfg.alpha_i = NAN;
-    cfg.alpha_o = NAN;
-    cfg.k_o[0] = NAN;
-    cfg.k_o[1] = NAN;
-    cfg.c_q = 1.0;
-    cfg.psi_s_min = NAN;
-    cfg.psi_s_max = INFINITY;
-    cfg.k_u = 0.9;
-    cfg.k_mtpv = 0.85;
-    cfg.J = NAN;
-    cfg.T_s = 125e-6;
-    cfg.sensorless = 1;
-    return cfg;
-}
 
 /* FluxObserver ------------------------------------------------------------- */
 
@@ -254,8 +231,17 @@ static void speed_flux_observer_update(SpeedFluxObserver *self, double T_s,
     flux_observer_update(&self->flux_observer, T_s, out);
 }
 
-/* SpeedFluxObserver with the defaults of create_speed_flux_observer, NAN meaning None
- * (the PM-flux estimation gain k_f is zero) */
+/* Default observer gain k_o[0] + k_o[1]*abs(w_m) of the sensorless mode
+ * (default_sensorless_k_o) */
+static void default_sensorless_k_o(const SynchronousMachinePars *par, double k_o[2])
+{
+    IncrIndMat L_s0 = incr_ind_mat(par, 0.0);
+    k_o[0] = 0.25 * par->R_s * (1.0 / L_s0.L_dd + 1.0 / L_s0.L_qq);
+    k_o[1] = 0.2;
+}
+
+/* SpeedFluxObserver with its defaults, NAN meaning None (the PM-flux estimation gain
+ * k_f is zero) */
 static void create_speed_flux_observer(SpeedFluxObserver *self,
                                        SynchronousMachinePars par, double alpha_o,
                                        double T_s, const double k_o_cfg[2],
@@ -268,13 +254,11 @@ static void create_speed_flux_observer(SpeedFluxObserver *self,
         alpha_o = sensorless ? 2.0 * M_PI * 50.0 : 2.0 * M_PI * 400.0;
         alpha_o = (J > 0.0) ? alpha_o / sqrt(3.0) : alpha_o;
     }
-    /* Default observer gain (default_sensorless_k_o in the sensorless mode) */
+    /* Default observer gain */
     double k_o[2] = {k_o_cfg[0], k_o_cfg[1]};
     if (isnan(k_o[0]) || isnan(k_o[1])) {
         if (sensorless) {
-            IncrIndMat L_s0 = incr_ind_mat(&par, 0.0);
-            k_o[0] = 0.25 * par.R_s * (1.0 / L_s0.L_dd + 1.0 / L_s0.L_qq);
-            k_o[1] = 0.2;
+            default_sensorless_k_o(&par, k_o);
         } else {
             k_o[0] = 2.0 * M_PI * 15.0;
             k_o[1] = 0.0;
@@ -293,7 +277,7 @@ static void reference_gen_init(ReferenceGenerator *self,
     self->par = *par;
     self->k_u = k_u;
     self->k_mtpv = k_mtpv;
-    self->alpha = 0.0; /* The current reference not tracked, see reference_gen_update */
+    self->alpha_ref = 0.0; /* Set by current-vector control */
     self->psi_s_min = isnan(psi_s_min) ? par->psi_f : psi_s_min;
     self->psi_s_max = psi_s_max;
     /* Current-reference state, initialized at the zero-torque operating point of the
@@ -379,7 +363,7 @@ static double complex reference_gen_compute_current_ref(ReferenceGenerator *self
     return (tau_M_ref >= 0.0) ? self->i_s_ref : conj(self->i_s_ref);
 }
 
-/* Update the current-reference state (_update_current_tracking): the state is driven
+/* Update the current-reference state (ReferenceGeneratorBase.update): the state is driven
  * toward the stored flux and torque references by the tracking law */
 static void reference_gen_update(ReferenceGenerator *self, double T_s)
 {
@@ -396,7 +380,7 @@ static void reference_gen_update(ReferenceGenerator *self, double T_s)
             double err_tau = (fabs(self->tau_M_ref) - tau_M) / (1.5 * par->n_p);
             double err_psi = self->psi_s_ref - psi_s_abs;
             double complex err = (I * ell * err_tau + psi_a * err_psi) / den;
-            self->i_s_ref += T_s * self->alpha * err;
+            self->i_s_ref += T_s * self->alpha_ref * err;
         }
     }
 }
@@ -404,14 +388,14 @@ static void reference_gen_update(ReferenceGenerator *self, double T_s)
 /* FluxTorqueController ----------------------------------------------------- */
 
 static void flux_torque_ctrl_init(FluxTorqueController *self,
-                                  SynchronousMachinePars par, double alpha_psi,
-                                  double alpha_tau, double alpha_i)
+                                  SynchronousMachinePars par, double alpha_tau,
+                                  double alpha_psi, double alpha_i)
 {
     self->par = par;
-    self->alpha_psi = alpha_psi;
     self->alpha_tau = alpha_tau;
-    self->alpha_i = alpha_i;
-    self->x_psi = alpha_i * par.psi_f;
+    self->alpha_psi = isnan(alpha_psi) ? alpha_tau : alpha_psi;
+    self->alpha_i = isnan(alpha_i) ? alpha_tau : alpha_i;
+    self->x_psi = self->alpha_i * par.psi_f;
     self->x_tau = 0.0;
     self->i_a = 0.0;
     self->u_ff = 0.0;
@@ -489,15 +473,12 @@ static void flux_vector_ctrl_init(FluxVectorController *self,
                                   SynchronousMachinePars par,
                                   const FluxVectorControllerCfg *cfg)
 {
-    /* Resolve the defaults, as in FluxVectorController.__init__ */
-    double alpha_psi = isnan(cfg->alpha_psi) ? cfg->alpha_tau : cfg->alpha_psi;
-    double alpha_i = isnan(cfg->alpha_i) ? cfg->alpha_tau : cfg->alpha_i;
     self->T_s = cfg->T_s;
     self->sensorless = cfg->sensorless;
     reference_gen_init(&self->reference_gen, &par, cfg->i_s_max, cfg->psi_s_min,
                        cfg->psi_s_max, cfg->k_u, cfg->k_mtpv, NULL);
-    flux_torque_ctrl_init(&self->flux_torque_ctrl, par, alpha_psi, cfg->alpha_tau,
-                          alpha_i);
+    flux_torque_ctrl_init(&self->flux_torque_ctrl, par, cfg->alpha_tau, cfg->alpha_psi,
+                          cfg->alpha_i);
     create_speed_flux_observer(&self->observer, par, cfg->alpha_o, cfg->T_s, cfg->k_o,
                                cfg->sensorless, cfg->J, cfg->c_q);
 }
@@ -524,14 +505,13 @@ static void flux_vector_ctrl_update(FluxVectorController *self, const References
 
 /* VectorControlSystem ------------------------------------------------------ */
 
-/* Feedback signals of a vector control system (DriveControlSystem.get_feedback with
- * compute_feedback). The observer uses the voltage of the ongoing sampling period,
- * while the control laws use the voltage averaged over the previous and ongoing
- * periods. In standby (with blocked gates, and at the first sampling instant after
- * the release of a sensorless drive, VectorControlSystem._standby), the voltage is
- * unknown (NAN), and the observer runs on its open-circuit model, whose voltage is
- * used for the control laws too. When the voltage is known again, the observer
- * catches the machine. */
+/* Feedback signals of a vector control system (DriveControlSystem.get_feedback). The
+ * observer uses the voltage of the ongoing sampling period, while the control laws
+ * use the voltage averaged over the previous and ongoing periods. In standby (with
+ * blocked gates, and at the first sampling instant after the release of a sensorless
+ * drive, VectorControlSystem._standby), the voltage is unknown (NAN), and the
+ * observer runs on its open-circuit model, whose voltage is used for the control
+ * laws too. When the voltage is known again, the observer catches the machine. */
 static void vector_control_feedback(SpeedFluxObserver *observer, int sensorless,
                                     const PWM *pwm, const Measurements *meas,
                                     int standby, ObserverOutputs *fbk)
@@ -546,7 +526,7 @@ static void vector_control_feedback(SpeedFluxObserver *observer, int sensorless,
         speed_flux_observer_compute_output(observer, u_c_ab_zoh, meas->i_c_ab, 0.0,
                                            0.0, fbk);
     } else {
-        /* Position error from the measured rotor angle (compute_feedback) */
+        /* Position error from the measured rotor angle */
         double n_p = observer->flux_observer.par.n_p;
         double theta_m = observer->flux_observer.theta_m;
         double eps = wrap(n_p * meas->theta_M - theta_m) / n_p;
@@ -555,26 +535,6 @@ static void vector_control_feedback(SpeedFluxObserver *observer, int sensorless,
     }
     fbk->u_s = standby ? fbk->u_s_zoh : cexp(-I * fbk->theta_c) * u_c_ab;
     fbk->u_dc = meas->u_dc;
-}
-
-/* Duty ratios for the PWM (modulate), the angle of the voltage reference advanced
- * by k_comp*T_s*w_c, or the zero vector (zero_vector, of a sensorless drive in
- * standby), and the limited voltage reference in the controller coordinates without
- * the angle advance (u_s_lim) */
-static void vector_control_modulate(PWM *pwm, double k_comp, int zero_vector,
-                                    const Measurements *meas, const ObserverOutputs *fbk,
-                                    References *ref)
-{
-    double complex advance = cexp(I * k_comp * ref->T_s * fbk->w_c);
-    double complex u_s_ab_ref = cexp(I * fbk->theta_c) * ref->u_s;
-    u_s_ab_ref *= advance;
-    if (zero_vector) {
-        u_s_ab_ref = 0.0;
-    }
-    double complex u_lim_ab;
-    pwm_compute_output(pwm, ref->T_s, u_s_ab_ref, fbk->u_dc, fbk->w_c, meas->i_c_ab,
-                       ref->d_abc, &u_lim_ab);
-    ref->u_s_lim = cexp(-I * fbk->theta_c) * conj(advance) * u_lim_ab;
 }
 
 static void vector_control_system_init(VectorControlSystem *self,
@@ -586,8 +546,6 @@ static void vector_control_system_init(VectorControlSystem *self,
     self->k_comp = 1.5; /* k_comp of FluxVectorController */
     flux_vector_ctrl_init(&self->vector_ctrl, par, cfg);
     self->speed_ctrl = speed_ctrl;
-    self->speed_ctrl.u_i = 0.0;
-    self->speed_ctrl.v = 0.0;
     self->enabled = 1;
     self->release_step = 0;
     self->torque_mode = 0;
@@ -615,9 +573,11 @@ static void vector_control_system_compute_output(VectorControlSystem *self,
         tau_M_ref = pi_compute_output(&self->speed_ctrl, ext_ref, fbk->w_M, 0.0);
     }
     flux_vector_ctrl_compute_output(&self->vector_ctrl, tau_M_ref, fbk, ref);
-    vector_control_modulate(&self->pwm, self->k_comp, sensorless && standby, meas, fbk,
-                            ref);
-    ref->w_M = self->torque_mode ? NAN : ext_ref; /* None in torque mode */
+    double complex u_s_ref = (sensorless && standby) ? 0.0 : ref->u_s;
+    ref->u_s_lim = converter_control_modulate(&self->pwm, self->k_comp, ref->T_s,
+                                              u_s_ref, fbk->theta_c, fbk->w_c,
+                                              fbk->u_dc, meas->i_c_ab, ref->d_abc);
+    ref->w_M = self->torque_mode ? NAN : ext_ref; /* Not used in torque mode */
 }
 
 static void vector_control_system_update(VectorControlSystem *self)
@@ -632,41 +592,19 @@ static void vector_control_system_update(VectorControlSystem *self)
 
 /* SMVHzController -------------------------------------------------------- */
 
-static SMVHzControllerCfg sm_vhz_controller_cfg(double i_s_max)
-{
-    SMVHzControllerCfg cfg;
-    cfg.i_s_max = i_s_max;
-    cfg.alpha_psi = 2.0 * M_PI * 100.0;
-    cfg.alpha_tau = 2.0 * M_PI * 20.0;
-    cfg.alpha_f = 2.0 * M_PI * 1.0;
-    cfg.alpha_o = 2.0 * M_PI * 200.0;
-    cfg.k_o[0] = NAN;
-    cfg.k_o[1] = NAN;
-    cfg.k_u = 0.9;
-    cfg.k_mtpv = 0.9;
-    cfg.psi_s_min = NAN;
-    cfg.psi_s_max = INFINITY;
-    cfg.T_s = 250e-6;
-    return cfg;
-}
-
 static void sm_vhz_ctrl_init(SMVHzController *self, SynchronousMachinePars par,
                              const SMVHzControllerCfg *cfg)
 {
-    /* Default observer gain (default_sensorless_k_o) */
     double k_o[2] = {cfg->k_o[0], cfg->k_o[1]};
     if (isnan(k_o[0]) || isnan(k_o[1])) {
-        IncrIndMat L_s0 = incr_ind_mat(&par, 0.0);
-        k_o[0] = 0.25 * par.R_s * (1.0 / L_s0.L_dd + 1.0 / L_s0.L_qq);
-        k_o[1] = 0.2;
+        default_sensorless_k_o(&par, k_o);
     }
     self->T_s = cfg->T_s;
     self->alpha_f = cfg->alpha_f;
     self->tau_M_lpf = 0.0;
-    /* The current reference is not used, so its tracking is not ported */
     reference_gen_init(&self->reference_gen, &par, cfg->i_s_max, cfg->psi_s_min,
                        cfg->psi_s_max, cfg->k_u, cfg->k_mtpv, NULL);
-    flux_torque_ctrl_init(&self->flux_torque_ctrl, par, cfg->alpha_psi, cfg->alpha_tau,
+    flux_torque_ctrl_init(&self->flux_torque_ctrl, par, cfg->alpha_tau, cfg->alpha_psi,
                           0.0);
     /* First-order angle estimation */
     flux_observer_init(&self->observer, par, matched_pole(cfg->alpha_o, cfg->T_s),
@@ -716,30 +654,17 @@ static void sm_vhz_control_system_compute_output(SMVHzControlSystem *self,
     fbk->u_s = enabled ? cexp(-I * fbk->theta_c) * u_c_ab : fbk->u_s_zoh;
     fbk->u_dc = meas->u_dc;
 
-    /* References from the filtered torque estimate, or with blocked gates, the
-     * standby references: the flux and torque controller tracks the estimated flux
-     * and torque */
+    /* References from the filtered torque estimate */
     ref->T_s = T_s;
-    if (enabled) {
-        reference_gen_compute_flux_and_torque_refs(&ctrl->reference_gen,
-                                                   ctrl->tau_M_lpf, fbk->w_m,
-                                                   fbk->u_dc, &ref->psi_s, &ref->tau_M);
-    } else {
-        ref->tau_M = fbk->tau_M;
-        ref->psi_s = cabs(fbk->psi_s);
-    }
+    reference_gen_compute_flux_and_torque_refs(&ctrl->reference_gen, ctrl->tau_M_lpf,
+                                               fbk->w_m, fbk->u_dc, &ref->psi_s,
+                                               &ref->tau_M);
     ref->u_s = flux_torque_ctrl_compute_output(&ctrl->flux_torque_ctrl, ref->psi_s,
                                                ref->tau_M, fbk);
 
-    /* Duty ratios for the PWM, the angle of the voltage reference advanced by
-     * k_comp*T_s*w_c, and the limited voltage reference without the advance */
-    double complex advance = cexp(I * self->k_comp * T_s * fbk->w_c);
-    double complex u_s_ab_ref = cexp(I * fbk->theta_c) * ref->u_s;
-    u_s_ab_ref *= advance;
-    double complex u_lim_ab;
-    pwm_compute_output(&self->pwm, T_s, u_s_ab_ref, fbk->u_dc, fbk->w_c, meas->i_c_ab,
-                       ref->d_abc, &u_lim_ab);
-    ref->u_s_lim = cexp(-I * fbk->theta_c) * conj(advance) * u_lim_ab;
+    ref->u_s_lim = converter_control_modulate(&self->pwm, self->k_comp, T_s, ref->u_s,
+                                              fbk->theta_c, fbk->w_c, fbk->u_dc,
+                                              meas->i_c_ab, ref->d_abc);
     ref->w_M = w_M_ref;
 }
 

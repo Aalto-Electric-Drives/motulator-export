@@ -4,9 +4,9 @@ build-backend = "hatchling.build"
 
 [project]
 name = "motulator-export"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
-    "motulator>=0.31.0,<0.32",
+    "motulator>=0.32.0,<0.33",
     "numpy",
     "tqdm",
 ]
@@ -51,9 +51,6 @@ Homepage = "https://github.com/Aalto-Electric-Drives/motulator-export"
 Documentation = "https://aalto-electric-drives.github.io/motulator-export/"
 motulator = "https://github.com/Aalto-Electric-Drives/motulator"
 
-[tool.hatch.build.targets.wheel]
-packages = ["motulator_export"]
-
 [tool.hatch.build.targets.sdist]
 include = ["/motulator_export", "/README.md", "/LICENSE"]
 
@@ -62,7 +59,7 @@ line-length = 88
 target-version = "py312"
 
 [tool.ruff.lint]
-select = ["E", "F", "B", "I", "PL"]
+select = ["E", "F", "B", "I", "PL", "UP"]
 ignore = ["PLR2004"]  # Ignore magic value warnings
 pylint = {max-args = 14}
 

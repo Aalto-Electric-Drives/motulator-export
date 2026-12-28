@@ -12,19 +12,15 @@ compiles it once per module with `compile_library` in a fixture:
 
 import ctypes
 import subprocess
-import sys
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
 from motulator_export._common import C_SOURCES
+from motulator_export.native._build import FLAGS
 
-# gcc for a shared library. With MinGW-w64 on Windows, the runtime libraries are
-# linked statically, since Python does not search PATH for the dependencies of a DLL.
-GCC = ["gcc", "-std=c99", "-O2", "-shared", "-fPIC"]
-if sys.platform == "win32":
-    GCC.append("-static")
+GCC = ["gcc", *FLAGS, "-Wall", "-Wno-unused-function"]
 
 
 def compile_library(capi: str, out_dir: Path) -> ctypes.CDLL:
@@ -32,8 +28,7 @@ def compile_library(capi: str, out_dir: Path) -> ctypes.CDLL:
     src = out_dir / "capi.c"
     src.write_text(capi)
     lib = out_dir / "libcapi.so"
-    cmd = [*GCC, "-Wall"]
-    cmd += ["-Wno-unused-function", f"-I{C_SOURCES}", str(src), "-lm", "-o", str(lib)]
+    cmd = [*GCC, f"-I{C_SOURCES}", str(src), "-lm", "-o", str(lib)]
     subprocess.run(cmd, check=True)
     return ctypes.CDLL(str(lib))
 
@@ -47,16 +42,3 @@ def arr(values: Any) -> Any:
 def d(x: float) -> ctypes.c_double:
     """Double for ctypes."""
     return ctypes.c_double(x)
-
-
-def control_step(ctrl: Any, meas: Any, enabled: bool) -> tuple[Any, Any]:
-    """
-    One step of the control loop of motulator (`ControlSystem.run_control_loop`)
-    with the gate enable `enabled`, for open-loop sequences of measurements. Returns
-    the feedback signals and the references.
-    """
-    ctrl.enabled = enabled
-    fbk = ctrl.get_feedback(meas)
-    ref = ctrl.compute_output(fbk) if enabled else ctrl.compute_standby_output(fbk)
-    ctrl.update(ref, fbk)
-    return fbk, ref

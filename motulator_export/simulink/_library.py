@@ -1,17 +1,22 @@
 """
 Data and code of the blocks of the Simulink library of motulator.
 
-The library is built in MATLAB by `motulator.build_library` from the files of the
-folder `library` of this package, which `write_library` writes: the data of the
-blocks of the control systems (`control_blocks_c.m` and `control_blocks_matlab.m`:
-the netlists of the control systems, as for `add_netlist.m`, with their masks
-(S-functions) or the functions of the parameters of their blocks (MATLAB Function
-blocks), and their inputs and monitored signals), the S-functions (`sfun_*.c`) and
-the MATLAB functions (`mfun_*.m`) of the blocks of the classes and of the GradNet
-machine, the functions of the parameters of the blocks of the control systems with
-MATLAB Function blocks (e.g., `fvc_params.m`), and the functions that they and the
-masks call (`sm_reference_luts.m`). The blocks of the system
-models are built by the MATLAB functions of the package `+motulator/+internal`.
+The folder `library` of this package, which `write_library` writes, has the files
+from which MATLAB builds the library (`motulator.build_library`) and the models with
+MATLAB Function blocks:
+
+- Data of the blocks of the control systems (`control_blocks_c.m` and
+  `control_blocks_matlab.m`): the netlists with their masks (S-functions) or the
+  functions of the parameters (MATLAB Function blocks), the inputs, and the monitored
+  signals
+- S-functions (`sfun_*.c`) and MATLAB functions (`mfun_*.m`) of the blocks of the
+  classes and of the GradNet machine
+- Functions of the parameters of the control systems with MATLAB Function blocks
+  (e.g., `fvc_params.m`) and the lookup tables that they and the masks compute
+  (`sm_reference_luts.m`)
+
+The blocks of the system models are built by the MATLAB functions of the package
+`+motulator/+internal`.
 
 The files are part of the package, so that the library can be built without
 Python, and `tests/test_library.py` checks that they are up to date. Their version,
@@ -71,7 +76,7 @@ def _data(code: str) -> str:
         "%   of the control systems (see motulator.internal.add_control_system), the\n"
         "%   version of the data, and the parameters of the S-function of the GradNet\n"
         "%   machine. Written by motulator_export.simulink._library from the\n"
-        "%   netlists of the control systems; do not edit.\n"
+        "%   netlists of the control systems, not to be edited.\n"
         f"version = '{VERSION}';\n"
         f"plant.gradnet_params = {_m(params)};\n"
         f"blocks = cell(1, {len(CONTROL_BLOCKS)});\n" + blocks + "end\n"
@@ -117,12 +122,11 @@ def _version(files: dict[str, str]) -> str:
     return sha.hexdigest()[:16]
 
 
-def write_library(folder: str | Path = LIBRARY) -> None:
-    """Write the files of the library (see `library_files`) in the folder."""
-    folder = Path(folder)
-    folder.mkdir(parents=True, exist_ok=True)
+def write_library() -> None:
+    """Write the files of the library (see `library_files`)."""
+    LIBRARY.mkdir(exist_ok=True)
     for name, text in library_files().items():
-        (folder / name).write_text(text, encoding="utf-8")
+        (LIBRARY / name).write_text(text, encoding="utf-8")
 
 
 if __name__ == "__main__":

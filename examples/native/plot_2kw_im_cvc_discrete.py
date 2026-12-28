@@ -23,18 +23,17 @@ from motulator.drive import model, utils
 
 from motulator_export import native
 
-# %%
-# Compute base values based on the nominal values.
-
 nom = utils.NominalValues(U=400, I=5, f=50, P=2.2e3, tau=14.6)
 base = utils.BaseValues.from_nominal(nom, n_p=2)
 
 # %%
-# Configure the machine parameters.
+# Configure the machine parameters and the settings of the current controllers.
 
 par = model.InductionMachineInvGammaPars(
     n_p=2, R_s=3.7, R_R=2.1, L_sgm=0.021, L_M=0.224
 )
+T_s = 200e-6  # Sampling period
+alpha_c = 2 * pi * 700  # Bandwidth
 
 # %%
 # Simulate the drive natively in the torque-control mode at the constant speed of
@@ -42,21 +41,20 @@ par = model.InductionMachineInvGammaPars(
 # the control system does not advance the angle of its voltage reference.
 
 
-def simulate(discrete: bool) -> model.SimulationResults:
+def simulate(current_ctrl: control.ControlLaw) -> model.SimulationResults:
     mdl = model.Drive(
         model.InductionMachine(par),
         model.ExternalRotorSpeed(0.5 * base.w_M),
         model.VoltageSourceConverter(u_dc=540, modulator=model.CarrierComparison()),
     )
-    cfg = control.CurrentVectorControllerCfg(
-        psi_s_nom=base.psi,
-        i_s_max=2 * base.i,
-        alpha_c=2 * pi * 700,
-        T_s=200e-6,
-        discrete=discrete,
+    reference_gen = control.CurrentReferenceGenerator(
+        par, psi_s_nom=base.psi, i_s_max=2 * base.i
     )
-    vector_ctrl = control.CurrentVectorController(par, cfg)
-    vector_ctrl.observer.w_M = 0.5 * base.w_M  # Initial speed estimate
+    observer = control.SpeedFluxObserver(par, T_s=T_s)
+    observer.w_M = 0.5 * base.w_M  # Initial speed estimate
+    vector_ctrl = control.CurrentVectorController(
+        par, reference_gen, current_ctrl, observer, T_s=T_s
+    )
     ctrl = control.VectorControlSystem(vector_ctrl)
     ctrl.set_torque_ref(
         lambda t: nom.tau * (0.3 * (t > 0.3) + 0.2 * (t > 0.32) - 0.8 * (t > 0.34))
@@ -64,7 +62,8 @@ def simulate(discrete: bool) -> model.SimulationResults:
     return native.Simulation(mdl, ctrl).simulate(t_stop=0.37)
 
 
-res_cont, res_disc = simulate(discrete=False), simulate(discrete=True)
+res_cont = simulate(control.CurrentController(par, alpha_c))
+res_disc = simulate(control.DiscreteCurrentController(par, alpha_c, T_s))
 
 # %%
 # Plot the current responses in per-unit values.

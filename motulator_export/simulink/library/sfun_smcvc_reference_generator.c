@@ -211,7 +211,7 @@ static void mdlStart(SimStruct *S)
         SetErrorMessage(error);
         return;
     }
-    self.alpha = P(5, 0);
+    self.alpha_ref = P(5, 0);
     T_s = P(6, 0);
 }
 
@@ -224,8 +224,7 @@ static void mdlOutputs(SimStruct *S, int_T tid)
     }
     ObserverOutputs fbk;
     observer_outputs_unpack(fbk_u, &fbk);
-    /* Restart from zero current when the observer catches the machine
-     * (CurrentVectorController.get_feedback) */
+    /* Restart from zero current when the observer catches the machine */
     if (fbk.caught) {
         self.i_s_ref = 0.0;
     }

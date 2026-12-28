@@ -1,6 +1,6 @@
 /*
- * Sensorless flux-vector control and observer-based V/Hz control of synchronous
- * machine drives, ported from motulator.
+ * Flux-vector control and observer-based V/Hz control of synchronous machine drives,
+ * ported from motulator.
  *
  * Python counterparts:
  *   motulator/drive/control/_sm_observers.py      FluxObserver, SpeedFluxObserver,
@@ -9,7 +9,6 @@
  *                                                 with the current reference)
  *   motulator/drive/control/_sm_flux_vector.py    FluxTorqueController,
  *                                                 FluxVectorController,
- *                                                 ObserverBasedVHzControllerCfg,
  *                                                 ObserverBasedVHzController
  *   motulator/drive/control/_base.py              DriveControlSystem,
  *                                                 VectorControlSystem,
@@ -19,8 +18,8 @@
  *   motulator/drive/control/_common.py            FluxTorqueControllerBase,
  *                                                 SpeedController
  *
- * The machine model parameters correspond to SynchronousMachinePars, i.e., a
- * machine without magnetic saturation. The control loop follows motulator: the
+ * The machine model parameters are those of sm_parameters.h (constant inductances or
+ * a GradNet flux map). The control loop follows motulator: the
  * output function is free of side effects (apart from workspace variables and the
  * flying start of the observer) and all states are updated in the update
  * function, in the same order as in motulator.
@@ -80,13 +79,13 @@ typedef struct {
 
 /* Flux and torque reference generator based on precomputed lookup tables, with the
  * current reference of current-vector control as a state, driven toward the flux
- * and torque references by the tracking law (alpha the bandwidth, zero if not used,
- * as in flux-vector and V/Hz control) */
+ * and torque references by the tracking law of the bandwidth alpha_ref (zero in
+ * flux-vector and V/Hz control, which do not use it) */
 typedef struct {
     SynchronousMachinePars par;
     double k_u;
     double k_mtpv;
-    double alpha;
+    double alpha_ref;
     double psi_s_min;
     double psi_s_max;
     LUT psi_s_mtpa;  /* MTPA flux magnitude vs. torque */
@@ -98,6 +97,8 @@ typedef struct {
     double psi_s_ref;
 } ReferenceGenerator;
 
+/* Flux and torque controller (FluxTorqueController), the defaults of alpha_psi and
+ * alpha_i (NAN) being alpha_tau */
 typedef struct {
     SynchronousMachinePars par;
     double alpha_psi;
@@ -161,11 +162,9 @@ typedef struct {
     int release_step; /* First sampling instant after the release */
 } VectorControlSystem;
 
-/* Flux-vector controller configuration (FluxVectorControllerCfg). As in motulator,
- * the optional parameters default to None, represented here by NAN. Only the
- * offline reference generation (online_ref=False) and the default PM-flux
- * estimation gain (k_f=None) are supported. The observer gain k_o is given as
- * k_o(w_m) = k_o[0] + k_o[1]*abs(w_m). */
+/* Arguments of the parts of the flux-vector controller (ReferenceGenerator,
+ * FluxTorqueController, and SpeedFluxObserver) and its sampling period, NAN for None.
+ * The observer gain is k_o(w_m) = k_o[0] + k_o[1]*abs(w_m). */
 typedef struct {
     double i_s_max;
     double alpha_tau;
@@ -183,7 +182,6 @@ typedef struct {
     int sensorless;
 } FluxVectorControllerCfg;
 
-static FluxVectorControllerCfg flux_vector_controller_cfg(double i_s_max);
 
 static void vector_control_system_init(VectorControlSystem *self,
                                        SynchronousMachinePars par,
@@ -197,9 +195,8 @@ static void vector_control_system_compute_output(VectorControlSystem *self,
                                                  double ext_ref, int enabled);
 static void vector_control_system_update(VectorControlSystem *self);
 
-/* Observer-based V/Hz controller configuration (ObserverBasedVHzControllerCfg). As in
- * FluxVectorControllerCfg, the optional parameters default to None, represented by
- * NAN, and the observer gain is k_o(w_m) = k_o[0] + k_o[1]*abs(w_m). */
+/* Arguments of the observer-based V/Hz controller (ObserverBasedVHzController) and its
+ * reference generator, as those of the flux-vector controller */
 typedef struct {
     double i_s_max;
     double alpha_psi;
@@ -228,8 +225,7 @@ typedef struct {
 } SMVHzController;
 
 /* V/Hz control system (VHzControlSystem). While the gates are blocked, the converter
- * voltage is unknown: the observer runs on its open-circuit model, and the
- * controller computes its standby output. */
+ * voltage is unknown, and the observer runs on its open-circuit model. */
 typedef struct {
     PWM pwm;
     double k_comp; /* Angle-advance factor of the voltage reference (k_comp) */
@@ -240,7 +236,6 @@ typedef struct {
     References ref;
 } SMVHzControlSystem;
 
-static SMVHzControllerCfg sm_vhz_controller_cfg(double i_s_max);
 
 static void sm_vhz_control_system_init(SMVHzControlSystem *self,
                                        SynchronousMachinePars par,
@@ -256,7 +251,7 @@ static void sm_vhz_control_system_update(SMVHzControlSystem *self);
  * and the references of the flux-vector controller (ref) as arrays of doubles, a
  * complex field as its real and imaginary parts. The defines give the indices of
  * the fields. The fields u_dc and tau_L of ObserverOutputs, which the callers of
- * FluxObserver set in motulator (VectorControlSystem and SpeedFluxObserver), are not
+ * FluxObserver set in motulator (DriveControlSystem and SpeedFluxObserver), are not
  * included. */
 #define MEAS_i_c_ab 0
 #define MEAS_u_dc 2

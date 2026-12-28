@@ -16,8 +16,8 @@ converter = VoltageSourceConverter(u_dc=540);
 mdl = Drive(machine, mechanics, converter);
 
 %% Control system ([] = None, the default)
-cfg = ObserverBasedVHzControllerCfg(psi_s_nom=1.0395957349782348, i_s_max=10.606601717798213);
-vhz_ctrl = ObserverBasedVHzController(par, cfg);
+reference_gen = FluxReferenceGenerator(par, psi_s_nom=1.0395957349782348, i_s_max=10.606601717798213);
+vhz_ctrl = ObserverBasedVHzController(par, reference_gen);
 ctrl = VHzControlSystem(vhz_ctrl, slew_rate=2*pi*120);
 ctrl.set_speed_ref(StepSignal(time=0.2, after=2*pi*25));
 mdl.mechanics.set_external_load_torque(StepSignal(time=0.8, after=14.6));

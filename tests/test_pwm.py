@@ -16,8 +16,8 @@ Run from the repository root (requires gcc):
 
 # %%
 import ctypes
+from collections.abc import Callable
 from math import inf, pi
-from typing import Callable
 
 import numpy as np
 import pytest
@@ -202,37 +202,37 @@ def test_pwm_values() -> None:
     zero current."""
     pwm = PWM(d_err=InverterNonlinearity(T_D), feedforward=False)
     assert pwm_values(pwm) == {
-        "pwm_t_d": T_D,
-        "pwm_u_th": 0.0,
-        "pwm_i_0": 0.0,
-        "pwm_feedforward": 0,
-        "pwm_d_min": 0.0,
-        "pwm_single_update": 0,
-        "pwm_overmodulation": "MPE",
+        "t_d": T_D,
+        "u_th": 0.0,
+        "i_0": 0.0,
+        "feedforward": 0,
+        "d_min": 0.0,
+        "single_update": 0,
+        "overmodulation": "MPE",
     }
     assert pwm_values(PWM()) == {
-        "pwm_t_d": 0.0,
-        "pwm_u_th": 0.0,
-        "pwm_i_0": 0.0,
-        "pwm_feedforward": 1,
-        "pwm_d_min": 0.0,
-        "pwm_single_update": 0,
-        "pwm_overmodulation": "MPE",
+        "t_d": 0.0,
+        "u_th": 0.0,
+        "i_0": 0.0,
+        "feedforward": 1,
+        "d_min": 0.0,
+        "single_update": 0,
+        "overmodulation": "MPE",
     }
     for i_0 in [1e-6, 0.01, I_0, 20.0]:
         pwm = PWM(d_err=InverterNonlinearity(T_D, U_TH, tanh_sign(i_0)))
         assert pwm_values(pwm) == {
-            "pwm_t_d": T_D,
-            "pwm_u_th": U_TH,
-            "pwm_i_0": i_0,
-            "pwm_feedforward": 1,
-            "pwm_d_min": 0.0,
-            "pwm_single_update": 0,
-            "pwm_overmodulation": "MPE",
+            "t_d": T_D,
+            "u_th": U_TH,
+            "i_0": i_0,
+            "feedforward": 1,
+            "d_min": 0.0,
+            "single_update": 0,
+            "overmodulation": "MPE",
         }
     pwm = PWM(d_err=InverterNonlinearity(0.0, U_TH, _signum))
-    assert pwm_values(pwm)["pwm_u_th"] == U_TH
-    assert pwm_values(pwm)["pwm_i_0"] == 0.0
+    assert pwm_values(pwm)["u_th"] == U_TH
+    assert pwm_values(pwm)["i_0"] == 0.0
     others: list[Callable[[np.ndarray], np.ndarray]] = [
         lambda x: 2 / pi * np.arctan(x / 0.1),
         lambda x: 2 / pi * np.arctan(x / 1e-4),  # Close to np.sign beyond 0.1 A
@@ -277,5 +277,5 @@ def test_pwm_values_unsupported(d_err: Callable) -> None:
 def test_pwm_values_min_pulse_single_update() -> None:
     """The minimum duty ratio and the single update are parameters of the PWM."""
     values = pwm_values(PWM(d_min=D_MIN, single_update=True))
-    assert values["pwm_d_min"] == D_MIN
-    assert values["pwm_single_update"] == 1
+    assert values["d_min"] == D_MIN
+    assert values["single_update"] == 1

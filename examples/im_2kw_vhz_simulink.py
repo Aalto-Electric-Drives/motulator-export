@@ -12,7 +12,7 @@ S-functions (simulink/build_im_2kw_vhz_matlab.m).
 
 Run from the repository root:
 
-    python examples/im_2kw_vhz_simulink.py [--open-loop]
+    python examples/im_2kw_vhz_simulink.py [--open-loop] [--matlab]
 
 Without the MATLAB Engine API, run the generated build script in MATLAB.
 

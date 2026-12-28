@@ -12,6 +12,7 @@ Run from the repository root:
 # %%
 import os
 import re
+from dataclasses import replace
 from math import inf, pi
 from operator import attrgetter
 from pathlib import Path
@@ -26,7 +27,13 @@ import motulator.grid.model as grid_model
 import numpy as np
 import pytest
 from motulator.common.control import PWM
-from motulator.common.model import CompositeModel, DiodeBridge, ThreePhaseSource
+from motulator.common.model import (
+    CompositeModel,
+    DiodeBridge,
+    Sensor,
+    Subsystem,
+    ThreePhaseSource,
+)
 from motulator.common.utils import complex2abc
 from motulator.drive import model
 
@@ -91,8 +98,7 @@ def test_sampled_step_errors(T_s: float) -> None:
 
 @pytest.mark.parametrize("time", [inf, np.nan, 1e9])
 def test_sampled_step_time_errors(time: float) -> None:
-    """The step time should be finite and below the wrap-around of the controller
-    time (1e9 s), which the sampling repeats."""
+    """The step time should be finite, and not too far away."""
     with pytest.raises(ValueError, match="step times"):
         sampled_step(StepSignal(time, 1.0), 1e-4)
 
@@ -136,25 +142,25 @@ def _grid_ctrl(gfl: bool, refs: bool = True) -> grid_control.GridConverterContro
     and, if `refs`, the reactive power reference or the AC voltage reference.
     """
     if gfl:
-        cfg = grid_control.CurrentVectorControllerCfg(
-            i_max=1.5 * BASE.i, L=0.073 * BASE.L, T_s=100e-6
-        )
         ctrl = grid_control.GridConverterControlSystem(
-            grid_control.CurrentVectorController(cfg)
+            grid_control.CurrentVectorController(
+                grid_control.CurrentReferenceGenerator(i_max=1.5 * BASE.i),
+                grid_control.CurrentController(L=0.073 * BASE.L),
+                T_s=100e-6,
+            )
         )
         if refs:
             ctrl.set_reactive_power_ref(StepSignal(0.04, 4e3))
     else:
-        gfm_cfg = grid_control.ObserverBasedGridFormingControllerCfg(
-            i_max=1.3 * BASE.i,
-            L=0.35 * BASE.L,
-            R=0.05 * BASE.Z,
-            R_a=0.2 * BASE.Z,
-            u_nom=BASE.u,
-            w_nom=BASE.w,
-        )
         ctrl = grid_control.GridConverterControlSystem(
-            grid_control.ObserverBasedGridFormingController(gfm_cfg)
+            grid_control.ObserverBasedGridFormingController(
+                i_max=1.3 * BASE.i,
+                L=0.35 * BASE.L,
+                R=0.05 * BASE.Z,
+                u_nom=BASE.u,
+                w_nom=BASE.w,
+                R_a=0.2 * BASE.Z,
+            )
         )
         if refs:
             ctrl.set_ac_voltage_ref(BASE.u)
@@ -249,7 +255,7 @@ def test_references(tmp_path: Path, system: str) -> None:
     The references and the load torque are read from the control system and the
     mechanics: constants (Constant blocks) or step signals (Step blocks, the
     references of the control system switching at the same sampling instants as in
-    motulator); a function of time is not supported, and nothing is written.
+    motulator). A function of time is not supported, and nothing is written.
     """
     if system == "grid":
         mdl, ctrl = _grid(gfl=False)
@@ -316,7 +322,7 @@ def test_sampled_references(tmp_path: Path) -> None:
 
 def test_unsupported_system(tmp_path: Path) -> None:
     """Only the drives and the grid converter systems with their control systems are
-    supported, and the code of the Simulink blocks is "c" or "matlab"; nothing is
+    supported, and the code of the Simulink blocks is "c" or "matlab". Nothing is
     written otherwise."""
     mdl, ctrl = _drive(sm=True)
     for tool, path in TOOLS:
@@ -353,7 +359,7 @@ def test_initial_mechanics(tmp_path: Path) -> None:
     mdl.mechanics.state.theta_M = 0.25 + 0j
     # The rotor angle of the machine model corresponds to that of the mechanics,
     # modulo 2*pi
-    mdl.machine.state.theta_m = complex(0.25 * mdl.machine.par.n_p - 2 * pi)
+    mdl.machine.state.theta_m = 0.25 * mdl.machine.par.n_p - 2 * pi
     plecs.write_model(tmp_path / "drive.plecs", mdl, ctrl, T_STOP)
     simulink.write_model(tmp_path / "drive.slx", mdl, ctrl, T_STOP)
     model_plecs = (tmp_path / "drive.plecs").read_text(encoding="utf-8")
@@ -372,7 +378,7 @@ def test_torque_control(tmp_path: Path, sm: bool) -> None:
     block of the torque-control mode, whose torque reference is sampled as the speed
     reference, also with the initial speed estimate of the observer
     (`vector_ctrl.observer.w_M`). The external rotor speed (ExternalRotorSpeed, whose
-    initial angle is exported) is the input of a speed source in PLECS; a function of
+    initial angle is exported) is the input of a speed source in PLECS. A function of
     time is not supported, and nothing is written.
     """
     mdl, ctrl = torque_system("fvc" if sm else "cvc", True)[0]()
@@ -383,9 +389,9 @@ def test_torque_control(tmp_path: Path, sm: bool) -> None:
     assert isinstance(mech, model.ExternalRotorSpeed)
     mech.w_M = StepSignal(0.05, 50.0)
     cast(Any, ctrl.inner_ctrl).observer.w_M = 25.0  # Initial speed estimate
-    mech.state.theta_M = 0.25 + 0j
+    mech.state.theta_M = 0.25
     if sm:  # The rotor angle of the machine model, that of the mechanics
-        cast(Any, mdl.machine.state).theta_m = complex(0.25 * mdl.machine.par.n_p)
+        cast(Any, mdl.machine.state).theta_m = 0.25 * mdl.machine.par.n_p
     plecs.write_model(tmp_path / "model.plecs", mdl, ctrl, T_STOP)
     simulink.write_model(tmp_path / "model.slx", mdl, ctrl, T_STOP)
     text = (tmp_path / "model.plecs").read_text(encoding="utf-8")
@@ -415,7 +421,7 @@ def test_torque_control(tmp_path: Path, sm: bool) -> None:
 
 def test_modified_speed_controller(tmp_path: Path) -> None:
     """The gains of the speed controller should be those of its arguments, which the
-    exported controller has; modified gains are rejected before anything is written."""
+    exported controller has. Modified gains are rejected before anything is written."""
     mdl, ctrl = _drive(sm=True)
     ctrl.speed_ctrl.k_p *= 2
     for tool, path in TOOLS:
@@ -460,7 +466,7 @@ def test_unsupported_initial_states(tmp_path: Path, case: str) -> None:
         if case == "sm_flux":
             mdl.machine.state.psi_s_dq = 0.4 + 0.1j
         elif case == "sm_angle":  # Not n_p times the angle of the mechanics
-            mdl.mechanics.state.theta_M = complex(0.5 * pi)
+            mdl.mechanics.state.theta_M = 0.5 * pi
         else:
             mdl.machine.state.psi_r_dq = 0.1 + 0j
         match = {"sm_flux": "psi_s_dq", "sm_angle": "theta_m"}.get(case, "psi_r_dq")
@@ -549,13 +555,57 @@ def test_unsupported_control_parameters(tmp_path: Path, case: str) -> None:
     else:
         par.R_r = model.CageImpedance([par.R_r])
         match = "rotor resistance"
-    ctrl.inner_ctrl = im_control.CurrentVectorController(par, ctrl.inner_ctrl.cfg)
+    reference_gen = im_control.CurrentReferenceGenerator(par, 1.04, 10.6)
+    ctrl.inner_ctrl = im_control.CurrentVectorController(par, reference_gen)
     for tool, path in TOOLS:
         with pytest.raises(NotImplementedError, match=match):
             tool.write_model(tmp_path / path, mdl, ctrl, T_STOP)
     assert not list(tmp_path.iterdir())  # Nothing is written
     with pytest.raises(NotImplementedError, match=match):
         native.Simulation(mdl, ctrl)
+
+
+@pytest.mark.parametrize("cvc", [False, True], ids=["fvc", "cvc"])
+@pytest.mark.parametrize("sm", [True, False], ids=["sm", "im"])
+def test_observer(tmp_path: Path, sm: bool, cvc: bool) -> None:
+    """The arguments of the observer are exported. An observer with other machine
+    parameters than the controller or with unsupported gains is not supported."""
+    mdl, ctrl = _drive(sm=sm)
+    control: Any = sm_control if sm else im_control
+    par = mdl.machine.par
+    if sm:
+        reference_gen = control.ReferenceGenerator(par, 6.5)
+    elif cvc:
+        reference_gen = control.CurrentReferenceGenerator(par, 1.04, 10.6)
+    else:
+        reference_gen = control.FluxReferenceGenerator(par, 1.04, 10.6)
+    vector_ctrl = (
+        control.CurrentVectorController if cvc else control.FluxVectorController
+    )
+
+    gain: Any = {"k_f": lambda w_m: 1.0} if sm else {"k_o": lambda w_m, alpha: 1.0}
+    for observer in (
+        control.SpeedFluxObserver(replace(par, R_s=0.9 * par.R_s)),
+        control.SpeedFluxObserver(par, **gain),
+    ):
+        ctrl.inner_ctrl = vector_ctrl(par, reference_gen, observer=observer)
+        _check_unsupported(tmp_path, mdl, ctrl)
+
+    settings: dict[str, Any] = {"alpha_o": 300.0, "J": 0.015}
+    if sm:
+        settings |= {"k_o": lambda w_m: 100.0, "c_q": 0.95}
+    observer = control.SpeedFluxObserver(par, **settings)
+    ctrl.inner_ctrl = vector_ctrl(par, reference_gen, observer=observer)
+    lines = ["alpha_o = 300;", "J = 0.015;"]
+    lines += ["k_o = [100.0 0.0];", "c_q = 0.95;"] if sm else []
+    lines = [f"vector_ctrl.observer.{line}" for line in lines]
+    args = ["alpha_o=300", "J=0.015", *(["k_o=[100 0]", "c_q=0.95"] if sm else [])]
+    path = plecs.write_model(tmp_path / "model.plecs", mdl, ctrl, T_STOP)
+    text = path.read_text(encoding="utf-8")
+    assert all(line in text for line in lines)
+    path = simulink.write_model(tmp_path / "model.slx", mdl, ctrl, T_STOP)
+    text = path.read_text(encoding="utf-8")
+    assert all(arg in text for arg in args)
 
 
 def test_open_loop_vhz_curve(tmp_path: Path) -> None:
@@ -594,18 +644,24 @@ def _check_unsupported(tmp_path: Path, mdl: Any, ctrl: Any) -> None:
     assert not list(tmp_path.iterdir())  # Nothing is written
 
 
+DRIVE_PARTS = [
+    *("mdl.machine", "mdl.machine.par", "mdl.mechanics", "mdl.sensors.i_c"),
+    *("ctrl.speed_ctrl", "ctrl.inner_ctrl.par", "ctrl.inner_ctrl.reference_gen"),
+    *("ctrl.inner_ctrl.observer", "ctrl.inner_ctrl.observer.speed_observer"),
+]
 SUBCLASS_PARTS = {
-    "drive": [
-        *("mdl.machine", "mdl.machine.par", "mdl.mechanics", "mdl.sensors.i_c"),
-        *("ctrl.speed_ctrl", "ctrl.inner_ctrl.par"),
-        "ctrl.inner_ctrl.observer.speed_observer",
-    ],
+    "sm": [*DRIVE_PARTS, "ctrl.inner_ctrl.flux_torque_ctrl"],
+    "im": [*DRIVE_PARTS, "ctrl.inner_ctrl.current_ctrl"],
     "gradnet": [
         *("mdl.machine.par", "mdl.machine.par.magnetic_map_fcn"),
         *("mdl.machine.par.magnetic_map_fcn.fcn", "ctrl.inner_ctrl.par"),
         *("ctrl.inner_ctrl.par.psi_s_dq_fcn", "ctrl.inner_ctrl.par.psi_s_dq_fcn.fcn"),
     ],
-    "gfl": ["mdl.ac_filter", "mdl.ac_source", "mdl.sensors.u_g", "ctrl.inner_ctrl.pll"],
+    "gfl": [
+        *("mdl.ac_filter", "mdl.ac_source", "mdl.sensors.u_g"),
+        *("ctrl.inner_ctrl.reference_gen", "ctrl.inner_ctrl.current_ctrl"),
+        "ctrl.inner_ctrl.observer",
+    ],
     "gfm": ["mdl.ac_filter", "mdl.ac_source", "ctrl.inner_ctrl.observer"],
 }
 
@@ -632,7 +688,7 @@ def test_unsupported_subclasses(
     native.Simulation(obj.mdl, obj.ctrl)  # Supported as such
     names = ["mdl", "mdl.converter", "mdl.converter.modulator"]
     names += ["ctrl", "ctrl.inner_ctrl", "ctrl.pwm"]
-    names += SUBCLASS_PARTS["drive" if system in ("sm", "im") else system]
+    names += SUBCLASS_PARTS[system]
     for name in names:
         obj = build()
         part = attrgetter(name)(obj)
@@ -640,13 +696,22 @@ def test_unsupported_subclasses(
         _check_unsupported(tmp_path, obj.mdl, obj.ctrl)
 
 
-def test_unsupported_signal_injection(tmp_path: Path) -> None:
-    """Signal injection, a subclass of current-vector control, is not supported."""
+def test_unsupported_parts(tmp_path: Path) -> None:
+    """The signal-injection observer and the online reference generator are not
+    supported."""
     mdl, ctrl = _drive(sm=True)
     par = sm_control.SynchronousMachinePars(**SM_PAR)
-    cfg = sm_control.CurrentVectorControllerCfg(i_s_max=6.5)
-    ctrl.inner_ctrl = sm_control.SignalInjectionController(par, cfg)
-    _check_unsupported(tmp_path, mdl, ctrl)
+    for reference_gen, observer in [
+        (
+            sm_control.ReferenceGenerator(par, i_s_max=6.5),
+            sm_control.SignalInjectionObserver(par, U_inj=250),
+        ),
+        (sm_control.ReferenceGeneratorOnline(par, i_s_max=6.5), None),
+    ]:
+        ctrl.inner_ctrl = sm_control.CurrentVectorController(
+            par, reference_gen, observer=observer
+        )
+        _check_unsupported(tmp_path, mdl, ctrl)
 
 
 @pytest.mark.parametrize("gamma", [False, True], ids=["inv_gamma", "gamma"])
@@ -684,7 +749,7 @@ def test_non_finite_states(tmp_path: Path, case: str) -> None:
         if case == "sm_flux":
             mdl.machine.state.psi_s_dq = complex(np.nan, 0)
         else:
-            mdl.mechanics.state.w_M = complex(np.nan, 0)
+            mdl.mechanics.state.w_M = np.nan
         match = "psi_s_dq" if case == "sm_flux" else "w_M"
     for tool, path in TOOLS:
         with pytest.raises(ValueError, match=f"{match} is not finite"):
@@ -723,6 +788,49 @@ def test_unsupported_dc_bus(tmp_path: Path, case: str) -> None:
     assert not list(tmp_path.iterdir())  # Nothing is written
 
 
+class _Resistor(Subsystem):
+    """Resistor connected to the DC bus."""
+
+    feedthrough = frozenset({"u_dc"})
+
+    def __init__(self) -> None:
+        self.inp: Any = SimpleNamespace(u_dc=0.0)
+        self.out: Any = SimpleNamespace(i_dc=0.0)
+        self.state = None
+
+    def set_outputs(self, t: float) -> None:
+        self.out.i_dc = -self.inp.u_dc / 100
+
+
+@pytest.mark.parametrize("name", ["ipmsm_2kw_fvc", "gfl_10kva_lcl"])
+def test_additional_subsystems(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    """Only sensors without dynamics should be accepted as additional subsystems."""
+    monkeypatch.syspath_prepend(EXAMPLES)
+    mdl, ctrl, _ = example_system(name)
+    mdl.extend({"sensor": Sensor()}, {("sensor", "x"): ("converter", "u_dc")})
+    plecs.write_model(tmp_path / "model.plecs", mdl, ctrl, T_STOP)
+    mdl.extend({"filter": Sensor(alpha=1e3)}, {("filter", "x"): ("converter", "u_dc")})
+    for tool, path in TOOLS:
+        with pytest.raises(NotImplementedError, match="Additional subsystem filter"):
+            tool.write_model(tmp_path / path, mdl, ctrl, T_STOP)
+    with pytest.raises(NotImplementedError, match="Additional subsystem filter"):
+        native.Simulation(mdl, ctrl)
+
+
+def test_dc_bus_load(tmp_path: Path) -> None:
+    """A load of the DC bus should be rejected, whatever its name."""
+    mdl, ctrl = _drive(True)
+    bus = model.DCBus(C_dc=235e-6, u_dc=540, loads={"ac_source": _Resistor()})
+    converter = model.VoltageSourceConverter(modulator=model.CarrierComparison())
+    drive = model.Drive(mdl.machine, mdl.mechanics, converter, dc_bus=bus)
+    with pytest.raises(NotImplementedError, match="Additional subsystem ac_source"):
+        plecs.write_model(tmp_path / "drive.plecs", drive, ctrl, T_STOP)
+    with pytest.raises(NotImplementedError, match="Additional subsystem ac_source"):
+        native.Simulation(drive, ctrl)
+
+
 def _diode_bridge_drive(sm: bool, ac_filter: Any = None) -> tuple[Any, Any]:
     """
     Drive fed from a diode bridge through an L filter (or `ac_filter`), as a composite
@@ -750,11 +858,11 @@ def test_diode_bridge(tmp_path: Path, sm: bool) -> None:
     assert all(f'"{name}"' in text for name in ("Da+", "Dc-", "L_fa", "R_fc", "e_gb"))
 
 
-@pytest.mark.parametrize("case", ["order", "ctrl", "filter", "sensor"])
+@pytest.mark.parametrize("case", ["order", "ctrl", "filter", "sensor", "gated"])
 def test_unsupported_diode_bridge(tmp_path: Path, case: str) -> None:
     """The model of the diode bridge should come first, the control system should be
-    given by the name of the drive, the filter should be an L filter, and the sensors
-    of the diode bridge should be ideal."""
+    given by the name of the drive, the filter should be an L filter, the sensors of
+    the diode bridge should be ideal, and its devices should not be gated."""
     lcl = grid_model.LCLFilter(L_fc=1e-3, C_f=10e-6, L_fg=1e-3)
     mdl, ctrl = _diode_bridge_drive(True, lcl if case == "filter" else None)
     error: type[Exception] = NotImplementedError
@@ -764,6 +872,8 @@ def test_unsupported_diode_bridge(tmp_path: Path, case: str) -> None:
         ctrl, error = ctrl["drive"], ValueError
     elif case == "sensor":
         cast(Any, mdl.models["grid"]).sensors.u_dc.offset = 1.0
+    elif case == "gated":
+        cast(Any, mdl.models["grid"]).converter.gated = np.eye(2, 3, dtype=bool)
     with pytest.raises(error):
         plecs.write_model(tmp_path / "drive.plecs", mdl, ctrl, T_STOP)
     assert not list(tmp_path.iterdir())  # Nothing is written
@@ -835,7 +945,7 @@ def test_threshold_voltage_single_update(tmp_path: Path) -> None:
     )
     for var in ("Vf_igbt", "Vf_d"):
         assert re.search(rf'Variable\s+"{var}"\s+Value\s+"converter.u_th"', text)
-    assert re.search(r'Variable\s+"fc"\s+Value\s+"1/cfg.T_s"', text)
+    assert re.search(r'Variable\s+"fc"\s+Value\s+"1/vector_ctrl.T_s"', text)
     for line in ("converter.u_th = 1;", "pwm.u_th = 1;", "pwm.single_update = 1;"):
         assert line in text
     with pytest.raises(NotImplementedError, match="threshold voltage"):
@@ -950,7 +1060,7 @@ def test_unsupported_single_update_grid(tmp_path: Path) -> None:
     mdl = grid_model.GridConverterSystem(ref.converter, ref.ac_filter, ref.ac_source)
     plecs.write_model(tmp_path / "grid.plecs", mdl, ctrl, 0.1)
     text = (tmp_path / "grid.plecs").read_text(encoding="utf-8")
-    assert re.search(r'Variable\s+"fc"\s+Value\s+"1/cfg.T_s"', text)
+    assert re.search(r'Variable\s+"fc"\s+Value\s+"1/inner_ctrl.T_s"', text)
     with pytest.raises(NotImplementedError, match="Single update"):
         simulink.write_model(tmp_path / "grid.slx", mdl, ctrl, 0.1)
     assert not (tmp_path / "grid.slx").exists()
@@ -989,7 +1099,8 @@ def test_library_references(tmp_path: Path, gradnet: bool) -> None:
         par = model.SpatialSaturatedSynchronousMachinePars(
             n_p=2, R_s=0.63, magnetic_map_fcn=current_map
         )
-        mdl.machine = model.SynchronousMachine(par)
+        machine = model.SynchronousMachine(par)
+        mdl = model.Drive(machine, mdl.mechanics, mdl.converter)
     path = tmp_path / "models" / "drive.plecs"
     path.parent.mkdir()
     text = plecs.write_model(path, mdl, ctrl, T_STOP, library=True).read_text()
@@ -1011,7 +1122,7 @@ def test_example_scripts(
     """
     The build scripts of the Simulink models of the examples (examples/simulink/)
     should be those written from the systems of the examples, apart from the path of
-    the package, i.e., up to date.
+    the package and the rounding errors of the computed parameters, i.e., up to date.
     """
     monkeypatch.syspath_prepend(str(EXAMPLES))  # The scripts import their helpers
     mdl, ctrl, t_stop = example_system(name)
@@ -1019,8 +1130,9 @@ def test_example_scripts(
     path = tmp_path / f"{name}{suffix}.slx"
     script = simulink.write_model(path, mdl, ctrl, t_stop, code=code)
 
-    def without_path(text: str) -> str:
-        return re.sub(r"^addpath\(.*\);$", "", text, flags=re.MULTILINE)
+    def normalized(text: str) -> str:
+        text = re.sub(r"^addpath\(.*\);$", "", text, flags=re.MULTILINE)
+        return re.sub(r"\d+\.\d{13,}", lambda m: f"{float(m[0]):.12g}", text)
 
     expected = (EXAMPLES / "simulink" / script.name).read_text(encoding="utf-8")
-    assert without_path(script.read_text(encoding="utf-8")) == without_path(expected)
+    assert normalized(script.read_text(encoding="utf-8")) == normalized(expected)

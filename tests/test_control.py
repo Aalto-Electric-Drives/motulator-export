@@ -5,10 +5,8 @@ The C blocks are S-functions, compiled with gcc against the mock of the Simulink
 API and executed as Simulink executes the model (`tests/netlist.py`). Their
 parameters are computed from the model initialization (`init_script`) through the
 masks, as Simulink and PLECS compute them (`tests/matlab.py`). The control systems
-are compared with motulator in closed-loop simulations and with the monolithic
-control systems (`tests/monolithic.py`), which should give the same results exactly.
-The layouts of the subsystems are checked for crossing wires. MATLAB and PLECS are
-not needed.
+are compared with motulator in closed-loop simulations. The layouts of the subsystems
+are checked for crossing wires. MATLAB and PLECS are not needed.
 
 Run from the repository root:
 
@@ -26,12 +24,11 @@ import motulator.drive.control.im as im_control
 import motulator.drive.control.sm as sm_control
 import numpy as np
 import pytest
-from motulator.common.utils import complex2abc
 from motulator.drive import model
-from motulator.drive.control._base import VectorControlSystem
+from motulator.drive.control.sm import VectorControlSystem
 from motulator.grid import control as grid_control
 from motulator.grid import model as grid_model
-from motulator.grid.control._gfm_observer import Observer
+from motulator.grid.control._gfm_observer import DisturbanceObserver
 
 from motulator_export.plecs import (
     _grid,
@@ -47,11 +44,10 @@ from motulator_export.plecs import (
     _sm_vhz_control,
 )
 from motulator_export.plecs._common import ControlBlock
+from motulator_export.plecs._control import init_script
 from motulator_export.plecs._netlist import PLECS, SIMULINK, Subsystem, layout, problems
-from tests import monolithic
 from tests.c_port import arr
 from tests.matlab import block_params
-from tests.monolithic import MonolithicBlock, sfunction_params
 from tests.netlist import Netlist
 from tests.sfunctions import (
     GFL_INPUTS,
@@ -93,21 +89,21 @@ from tests.systems import (
     vhz_system,
 )
 
-# Control systems: the block and its monolithic reference
-SYSTEMS: dict[str, tuple[ControlBlock, MonolithicBlock]] = {
-    "fvc": (_sm_control.FVC_BLOCK, monolithic.FVC),
-    "smcvc": (_sm_cvc_control.CVC_BLOCK, monolithic.SM_CVC),
-    "cvc": (_im_control.CVC_BLOCK, monolithic.CVC),
-    "imfvc": (_im_fvc_control.FVC_BLOCK, monolithic.IM_FVC),
-    "vhz": (_im_vhz_control.VHZ_BLOCK, monolithic.VHZ),
-    "olvhz": (_im_open_loop_vhz_control.VHZ_BLOCK, monolithic.OPEN_LOOP_VHZ),
-    "smvhz": (_sm_vhz_control.VHZ_BLOCK, monolithic.SM_VHZ),
-    "gfl": (_grid_control.GFL_BLOCK, monolithic.GFL),
-    "gfm": (_grid_control.GFM_BLOCK, monolithic.GFM),
-    "fvc_torque": (_sm_control.FVC_TORQUE_BLOCK, monolithic.FVC_TORQUE),
-    "smcvc_torque": (_sm_cvc_control.CVC_TORQUE_BLOCK, monolithic.SM_CVC_TORQUE),
-    "cvc_torque": (_im_control.CVC_TORQUE_BLOCK, monolithic.CVC_TORQUE),
-    "imfvc_torque": (_im_fvc_control.FVC_TORQUE_BLOCK, monolithic.IM_FVC_TORQUE),
+# Control systems
+SYSTEMS: dict[str, ControlBlock] = {
+    "fvc": _sm_control.FVC_BLOCK,
+    "smcvc": _sm_cvc_control.CVC_BLOCK,
+    "cvc": _im_control.CVC_BLOCK,
+    "imfvc": _im_fvc_control.FVC_BLOCK,
+    "vhz": _im_vhz_control.VHZ_BLOCK,
+    "olvhz": _im_open_loop_vhz_control.VHZ_BLOCK,
+    "smvhz": _sm_vhz_control.VHZ_BLOCK,
+    "gfl": _grid_control.GFL_BLOCK,
+    "gfm": _grid_control.GFM_BLOCK,
+    "fvc_torque": _sm_control.FVC_TORQUE_BLOCK,
+    "smcvc_torque": _sm_cvc_control.CVC_TORQUE_BLOCK,
+    "cvc_torque": _im_control.CVC_TORQUE_BLOCK,
+    "imfvc_torque": _im_fvc_control.FVC_TORQUE_BLOCK,
 }
 
 
@@ -122,7 +118,7 @@ def subsystems(sub: Subsystem) -> Iterator[Subsystem]:
 @pytest.mark.parametrize("geo", [PLECS, SIMULINK], ids=["plecs", "simulink"])
 @pytest.mark.parametrize(
     "sub",
-    [s for block, _ in SYSTEMS.values() for s in subsystems(block.netlist())],
+    [s for block in SYSTEMS.values() for s in subsystems(block.netlist())],
     ids=lambda s: s.name,
 )
 def test_layout(sub: Subsystem, geo: Any) -> None:
@@ -132,18 +128,17 @@ def test_layout(sub: Subsystem, geo: Any) -> None:
 
 # %%
 class Compiled:
-    """The compiled control systems and their references, compiled when needed."""
+    """The compiled control systems, compiled when needed."""
 
     def __init__(self, tmp_path_factory: pytest.TempPathFactory) -> None:
         self.tmp = tmp_path_factory
-        self.cache: dict[str, tuple[Netlist, ctypes.CDLL]] = {}
+        self.cache: dict[str, Netlist] = {}
 
-    def __call__(self, key: str) -> tuple[Netlist, ctypes.CDLL]:
+    def __call__(self, key: str) -> Netlist:
         if key not in self.cache:
-            block, mono = SYSTEMS[key]
-            net = Netlist(block.netlist(), self.tmp.mktemp(key), compile_sfunction)
-            ref = compile_sfunction(mono, self.tmp.mktemp(f"{key}_monolithic"))
-            self.cache[key] = net, ref
+            folder = self.tmp.mktemp(key)
+            net = Netlist(SYSTEMS[key].netlist(), folder, compile_sfunction)
+            self.cache[key] = net
         return self.cache[key]
 
 
@@ -152,72 +147,32 @@ def compiled(tmp_path_factory: pytest.TempPathFactory) -> Compiled:
     return Compiled(tmp_path_factory)
 
 
-def init_script(key: str, values: dict[str, Any], flux_map: Any = None) -> str:
-    """Model initialization of the control system (without the system model)."""
-    key = key.removesuffix("_torque")  # The same in the torque-control mode
-    if key in ("fvc", "smcvc", "smvhz"):
-        variables = []
-        if flux_map is not None:
-            variables = [(f"est_flux_map.{f}", flux_map[f]) for f in _sm.GRADNET_FIELDS]
-        module = {"fvc": _sm_control, "smcvc": _sm_cvc_control}.get(
-            key, _sm_vhz_control
-        )
-        return module.init_script(variables, values, "")
-    if key == "cvc":
-        return _im_control.init_script([], values, "")
-    if key == "imfvc":
-        return _im_fvc_control.init_script([], values, "")
-    if key == "vhz":
-        return _im_vhz_control.init_script([], values, "")
-    if key == "olvhz":
-        return _im_open_loop_vhz_control.init_script([], values, "")
-    return _grid_control.init_script([], values, "", gfl=key == "gfl")
-
-
 def check(
     compiled: Compiled,
     key: str,
     values: dict[str, Any],
-    run: Callable[[Netlist], list[list[float]]],
-    dc_bus_inputs: list[float] | None,
-    flux_map: Any = None,
+    run: Callable[[Netlist], Any],
+    dc_bus_inputs: list[float] | None = None,
 ) -> None:
     """
-    Start the control system with the parameters of its masks, and run it by `run`
-    (e.g., in a closed-loop simulation compared with motulator), which returns the
-    inputs at each step. The monolithic control system should give the same outputs
-    exactly with the same inputs, from the initial state. Finally, check the lower
-    limit of the measured DC-bus voltage with the constant inputs `dc_bus_inputs`.
-    The parameters are the same with the scoping of the masks in PLECS and in
-    Simulink.
+    Start the control system with the parameters of its masks, and compare it with
+    motulator by `run`. Then, check the lower limit of the measured DC-bus voltage with
+    the constant inputs `dc_bus_inputs`. The parameters are the same with the scoping
+    of the masks in PLECS and in Simulink.
     """
-    net, ref = compiled(key)
-    block, mono = SYSTEMS[key]
-    init = init_script(key, values, flux_map)
+    net, block = compiled(key), SYSTEMS[key]
+    init = init_script([], values, "")
     params = block_params(net.top, init, block)
     np.testing.assert_equal(block_params(net.top, init, block, plecs=True), params)
 
     def restart() -> None:
         assert net.start(params, start) is None
-        assert start(ref, sfunction_params(mono, values, flux_map)) is None
 
     restart()
-    inputs = run(net)
-    restart()
-    n = 3 + len(block.signals)
-    y1, y2 = (ctypes.c_double * n)(), (ctypes.c_double * n)()
-    for u in inputs:
-        net.sfun_step(arr(u), y1)
-        ref.sfun_step(arr(u), y2)
-        assert list(y1) == list(y2)
+    run(net)
     if dc_bus_inputs is not None:
-
-        def restart_net() -> None:
-            assert net.start(params, start) is None
-
-        check_dc_bus_limit(net, block, dc_bus_inputs, restart_net)
+        check_dc_bus_limit(net, block, dc_bus_inputs, restart)
     net.sfun_terminate()
-    ref.sfun_terminate()
 
 
 # %%
@@ -235,47 +190,59 @@ def check(
 def test_flux_vector_control(
     compiled: Compiled, sensorless: bool, t_d: float, blocked: bool, c_q: float
 ) -> None:
-    """Flux-vector control should agree with motulator, and exactly with the
-    monolithic control system, also with the gates blocked and with the q-axis
-    factor of the observer."""
+    """Flux-vector control, also with the gates blocked and with the q-axis factor of
+    the observer."""
     build, signals = sm_system(sensorless, t_d, blocked, c_q=c_q)
-    values, _ = _sm.export_values(build()[1])
+    values = _sm.export_values(build()[1])
 
-    def run(net: Netlist) -> list[list[float]]:
+    def run(net: Netlist) -> None:
         sfun = drive_sfun(net, _sm_control.FVC_BLOCK)
-        return compare(build, model.Simulation, sfun, signals, 0.3)
+        compare(build, model.Simulation, sfun, signals, 0.3)
 
     check(compiled, "fvc", values, run, SM_INPUTS)
 
 
 def test_interrupted_flying_start(compiled: Compiled) -> None:
-    """A new blocking of the gates right after the release should postpone the catch
-    of the flying start in the netlist as in the monolithic control system."""
-    build, _ = sm_system(True, 0.0, True)
-    values, _ = _sm.export_values(build()[1])
-    enabled = [0, 1, 0, 0, 1, 1, 1, 1]
-    i_s_ab = [0j, 0j, -1j, 0j, 0j, -1j, -2j, -2j]
+    """A new blocking of the gates right after their release postpones the catch of the
+    flying start."""
+    build, signals = sm_system(True, 0.0)
 
-    def run(net: Netlist) -> list[list[float]]:
-        return [
-            [e, 100.0, *complex2abc(i), 540.0, 0.0]
-            for e, i in zip(enabled, i_s_ab, strict=True)
-        ]
+    def build_interrupted() -> tuple[Any, Any]:
+        mdl, ctrl = build()
+        # The gates are released for one sampling period at 0.11 s
+        ctrl.set_enable(lambda t: not 0.1 <= t < 0.12 or 0.10995 < t < 0.11005)
+        return mdl, ctrl
 
-    check(compiled, "fvc", values, run, None)
+    def run(net: Netlist) -> None:
+        sfun = drive_sfun(net, SYSTEMS["fvc"])
+        compare(build_interrupted, model.Simulation, sfun, signals, 0.2)
+
+    check(compiled, "fvc", _sm.export_values(build()[1]), run)
 
 
 def test_gradnet_flux_vector_control(compiled: Compiled) -> None:
-    """Flux-vector control with a GradNet flux map should agree exactly with the
-    monolithic control system (which is compared with motulator in
-    `test_simulink`)."""
+    """Flux-vector control with a GradNet flux map."""
     ctrl = gradnet_control_system()
-    values, flux_map = _sm.export_values(ctrl)
+    ctrl.set_speed_ref(lambda t: 50.0 if t > 0.05 else 0.0)
+    names = ["d_a", "d_b", "d_c", *SYSTEMS["fvc"].signals]
+    compared = ["d_a", "d_b", "d_c", "w_M", "tau_M_ref", "psi_s_ref", "psi_s"]
 
-    def run(net: Netlist) -> list[list[float]]:
-        return [u for _, u in gradnet_inputs(ctrl, 1600)]
+    def run(net: Netlist) -> None:
+        y = (ctypes.c_double * len(names))()
+        res, res_py = [], []
+        for meas, u in gradnet_inputs(ctrl, 1600):
+            fbk = cast(Any, ctrl.get_feedback(meas))
+            ref = cast(Any, ctrl.compute_output(fbk))
+            ctrl.update(ref, fbk)
+            res_py.append([*ref.d_abc, fbk.w_M, ref.tau_M, ref.psi_s, abs(fbk.psi_s)])
+            u[1] = ref.w_M  # The speed reference sampled as in motulator
+            net.sfun_step(arr(u), y)
+            out = dict(zip(names, y, strict=True))
+            res.append([out[name] for name in compared])
+        err = np.max(np.abs(np.subtract(res, res_py)), axis=0)
+        assert np.all(err <= 1e-9 * np.maximum(np.max(np.abs(res_py), axis=0), 1.0))
 
-    check(compiled, "fvc", values, run, None, flux_map)
+    check(compiled, "fvc", _sm.export_values(ctrl), run)
 
 
 @pytest.mark.parametrize(
@@ -309,17 +276,16 @@ def test_current_vector_control(
     blocked: bool,
     discrete: bool,
 ) -> None:
-    """Current-vector control should agree with motulator, and exactly with the
-    monolithic control system, also with the threshold voltage, single update, the
-    gates blocked, and the direct discrete-time current controller."""
+    """Current-vector control, also with the threshold voltage, single update, the gates
+    blocked, and the direct discrete-time current controller."""
     build, signals = im_system(
         sensorless, t_d, i_0, u_th, single_update, blocked, discrete
     )
     values = _im.export_values(build()[1])
 
-    def run(net: Netlist) -> list[list[float]]:
+    def run(net: Netlist) -> None:
         sfun = drive_sfun(net, _im_control.CVC_BLOCK)
-        return compare(build, model.Simulation, sfun, signals, 0.3)
+        compare(build, model.Simulation, sfun, signals, 0.3)
 
     check(compiled, "cvc", values, run, IM_INPUTS)
 
@@ -337,17 +303,16 @@ IM_FVC_CASES = {
 
 @pytest.mark.parametrize("case", IM_FVC_CASES)
 def test_im_flux_vector_control(compiled: Compiled, case: str) -> None:
-    """Flux-vector control of an induction machine drive should agree with
-    motulator, and exactly with the monolithic control system, also with the dead
-    time and its compensation, the minimum pulses, and the gates blocked."""
+    """Flux-vector control of an induction machine drive, also with the dead time and
+    its compensation, the minimum pulses, and the gates blocked."""
     args = IM_FVC_CASES[case]
     build, signals = im_fvc_system(*args)
     values = _im.export_values(build()[1])
     rtol = IM_FVC_RTOL if args[2] else None  # With the gates blocked
 
-    def run(net: Netlist) -> list[list[float]]:
+    def run(net: Netlist) -> None:
         sfun = drive_sfun(net, _im_fvc_control.FVC_BLOCK)
-        return compare(build, model.Simulation, sfun, signals, 0.3, rtol)
+        compare(build, model.Simulation, sfun, signals, 0.3, rtol)
 
     check(compiled, "imfvc", values, run, IM_INPUTS)
 
@@ -358,15 +323,14 @@ def test_im_flux_vector_control(compiled: Compiled, case: str) -> None:
 def test_vhz_control(
     compiled: Compiled, open_loop: bool, t_d: float, d_min: float, blocked: bool
 ) -> None:
-    """Observer-based or open-loop V/Hz control should agree with motulator, and
-    exactly with the monolithic control system."""
+    """Observer-based or open-loop V/Hz control."""
     build, signals = vhz_system(open_loop, t_d, d_min, blocked)
-    values = _im.export_vhz_values(build()[1])
+    values = _im.export_values(build()[1])
     key = "olvhz" if open_loop else "vhz"
 
-    def run(net: Netlist) -> list[list[float]]:
-        sfun = drive_sfun(net, SYSTEMS[key][0])
-        return compare(build, model.Simulation, sfun, signals, 1.0, VHZ_RTOL)
+    def run(net: Netlist) -> None:
+        sfun = drive_sfun(net, SYSTEMS[key])
+        compare(build, model.Simulation, sfun, signals, 1.0, VHZ_RTOL)
 
     check(compiled, key, values, run, VHZ_INPUTS)
 
@@ -403,11 +367,11 @@ def test_sm_current_vector_control(
     """Current-vector control of a synchronous machine drive, also with the direct
     discrete-time current controller."""
     build, signals = sm_cvc_system(sensorless, t_d, blocked, discrete, d_min)
-    values, _ = _sm.export_values(build()[1])
+    values = _sm.export_values(build()[1])
 
-    def run(net: Netlist) -> list[list[float]]:
+    def run(net: Netlist) -> None:
         sfun = drive_sfun(net, _sm_cvc_control.CVC_BLOCK)
-        return compare(build, model.Simulation, sfun, signals, 0.3)
+        compare(build, model.Simulation, sfun, signals, 0.3)
 
     check(compiled, "smcvc", values, run, SM_INPUTS)
 
@@ -426,15 +390,14 @@ def test_sm_current_vector_control(
 )
 def test_torque_control(compiled: Compiled, key: str, sensorless: bool) -> None:
     """The vector control systems in the torque-control mode (without the speed
-    controller), with the external rotor speed, should agree with motulator, and
-    exactly with the monolithic control systems."""
+    controller), with the external rotor speed."""
     build, signals = torque_system(key, sensorless)
     ctrl = build()[1]
-    values = _sm.export_values(ctrl)[0] if key in SM_KEYS else _im.export_values(ctrl)
-    block = SYSTEMS[f"{key}_torque"][0]
+    values = (_sm if key in SM_KEYS else _im).export_values(ctrl)
+    block = SYSTEMS[f"{key}_torque"]
 
-    def run(net: Netlist) -> list[list[float]]:
-        return compare(build, model.Simulation, drive_sfun(net, block), signals, 0.3)
+    def run(net: Netlist) -> None:
+        compare(build, model.Simulation, drive_sfun(net, block), signals, 0.3)
 
     check(
         compiled,
@@ -445,55 +408,30 @@ def test_torque_control(compiled: Compiled, key: str, sensorless: bool) -> None:
     )
 
 
-@pytest.mark.parametrize("key", ["fvc", "smcvc", "cvc", "imfvc"])
-def test_vector_ctrl_without_observer(key: str) -> None:
-    """
-    Without the initial state of the observer in the struct vector_ctrl (e.g., in a
-    model written before it was exported), the parameters of the blocks should be
-    those of the zero initial speed estimate, with the scoping of PLECS and of
-    Simulink.
-    """
-    ctrl = torque_system(key, True)[0]()[1]
-    cast(Any, ctrl.inner_ctrl).observer.w_M = 0.0
-    values = _sm.export_values(ctrl)[0] if key in SM_KEYS else _im.export_values(ctrl)
-    block = SYSTEMS[f"{key}_torque"][0]
-    init = init_script(key, values)
-    lines = init.splitlines(keepends=True)
-    legacy = "".join(line for line in lines if "vector_ctrl.observer" not in line)
-    assert legacy != init
-    top = block.netlist()
-    for plecs in (False, True):
-        np.testing.assert_equal(
-            block_params(top, legacy, block, plecs=plecs),
-            block_params(top, init, block, plecs=plecs),
-        )
-
-
 @pytest.mark.parametrize(("t_d", "d_min", "blocked"), SM_VHZ_CASES, ids=SM_VHZ_IDS)
 def test_sm_vhz_control(
     compiled: Compiled, t_d: float, d_min: float, blocked: bool
 ) -> None:
     """Observer-based V/Hz control of a synchronous machine drive."""
     build, signals = sm_vhz_system(t_d, d_min, blocked)
-    values, _ = _sm.export_vhz_values(build()[1])
+    values = _sm.export_values(build()[1])
 
-    def run(net: Netlist) -> list[list[float]]:
+    def run(net: Netlist) -> None:
         sfun = drive_sfun(net, _sm_vhz_control.VHZ_BLOCK)
-        return compare(build, model.Simulation, sfun, signals, 1.0, VHZ_RTOL)
+        compare(build, model.Simulation, sfun, signals, 1.0, VHZ_RTOL)
 
     check(compiled, "smvhz", values, run, VHZ_INPUTS)
 
 
 @pytest.mark.parametrize("blocked", [False, True], ids=["enabled", "blocked"])
 def test_grid_following_control(compiled: Compiled, blocked: bool) -> None:
-    """Grid-following control should agree with motulator, and exactly with the
-    monolithic control system, also with the gates blocked."""
+    """Grid-following control, also with the gates blocked."""
     build, signals = gfl_system(blocked)
     values = _grid.export_values(build()[1])
 
-    def run(net: Netlist) -> list[list[float]]:
+    def run(net: Netlist) -> None:
         sfun = grid_sfun(net, _grid_control.GFL_BLOCK)
-        return compare(build, grid_model.Simulation, sfun, signals, 0.06)
+        compare(build, grid_model.Simulation, sfun, signals, 0.06)
 
     check(compiled, "gfl", values, run, GFL_INPUTS)
 
@@ -504,32 +442,32 @@ def test_grid_following_control(compiled: Compiled, blocked: bool) -> None:
     ids=["normal", "sag", "sag_blocked"],
 )
 def test_grid_forming_control(compiled: Compiled, sag: bool, blocked: bool) -> None:
-    """Grid-forming control should agree with motulator, and exactly with the
-    monolithic control system, also with the gates blocked."""
+    """Grid-forming control, also with the gates blocked."""
     build, signals = gfm_system(sag, blocked)
     values = _grid.export_values(build()[1])
 
-    def run(net: Netlist) -> list[list[float]]:
+    def run(net: Netlist) -> None:
         sfun = grid_sfun(net, _grid_control.GFM_BLOCK)
-        return compare(build, grid_model.Simulation, sfun, signals, 0.25)
+        compare(build, grid_model.Simulation, sfun, signals, 0.25)
 
     check(compiled, "gfm", values, run, GFM_INPUTS)
 
 
 def test_parameter_errors(compiled: Compiled) -> None:
     """Missing or invalid parameters should be reported by the blocks."""
-    net, _ = compiled("fvc")
+    net = compiled("fvc")
     build, _ = sm_system(True, 0.0)
-    values, _ = _sm.export_values(build()[1])
+    values = _sm.export_values(build()[1])
+    init = init_script([], values, "")
     for name, value, message in [
-        ("speed_J", None, "SpeedController: J must be a scalar."),
-        ("pwm_d_min", None, "PWM/compute_output: d_min must be a scalar."),
-        ("k_o", [1.0, 2.0, 3.0], "k_o must be [k0 k1]."),
-        ("c_q", 1.5, "c_q must be in the range 0 < c_q <= 1."),
-        ("L_d", None, "L_d, L_q, and psi_f needed without a flux map."),
+        ("speed_ctrl.J", "[]", "SpeedController: J must be a scalar."),
+        ("pwm.d_min", "[]", "PWM/compute_output: d_min must be a scalar."),
+        ("vector_ctrl.observer.k_o", "[1 2 3]", "k_o must be [k0 k1]."),
+        ("vector_ctrl.observer.c_q", "1.5", "c_q must be in the range 0 < c_q <= 1."),
+        ("vector_ctrl.par.L_d", "[]", "L_d, L_q, and psi_f needed without a flux map."),
     ]:
-        init = init_script("fvc", values | {name: value})
-        err = net.start(block_params(net.top, init, _sm_control.FVC_BLOCK), start)
+        init_error = f"{init}{name} = {value};\n"
+        err = net.start(block_params(net.top, init_error, _sm_control.FVC_BLOCK), start)
         assert err is not None and err.endswith(message), err
     net.sfun_terminate()
 
@@ -556,16 +494,44 @@ def test_reference_generator_errors(
     machine swapped), and the MTPV locus needs the characteristic current (here, the
     d-axis inductance is negative).
     """
-    net, _ = compiled("fvc")
+    net = compiled("fvc")
     build, _ = sm_system(True, 0.0)
-    values, _ = _sm.export_values(build()[1])
+    values = _sm.export_values(build()[1])
     pars: dict[str, Any] = {**SM_PAR, **changed}
-    par = model.SynchronousMachinePars(**pars)
-    cfg = sm_control.FluxVectorControllerCfg(i_s_max=values["i_s_max"])
+    vector_ctrl = values["vector_ctrl"]
     with pytest.raises(ValueError, match=re.escape(message)):
-        sm_control.FluxVectorController(par, cfg)
-    init = init_script("fvc", values | changed)
+        sm_control.ReferenceGenerator(
+            model.SynchronousMachinePars(**pars),
+            vector_ctrl["reference_gen"]["i_s_max"],
+        )
+    vector_ctrl["par"] = pars
+    vector_ctrl["reference_gen"]["psi_s_min"] = None
+    init = init_script([], values, "")
     err = net.start(block_params(net.top, init, _sm_control.FVC_BLOCK), start)
+    assert err is not None and message in err, err
+    net.sfun_terminate()
+
+
+def test_current_reference_generator_error(compiled: Compiled) -> None:
+    """
+    The block CurrentReferenceGenerator should report the error that
+    CurrentReferenceGenerator of motulator raises, when the current limit is less than
+    the magnetizing current.
+    """
+    message = "i_s_max is less than the magnetizing current at psi_s_nom"
+    net = compiled("cvc")
+    build, _ = im_system(True, 0.0, 0.0)
+    values = _im.export_values(build()[1])
+    reference_gen = values["vector_ctrl"]["reference_gen"]
+    reference_gen["i_s_max"] = 1.0
+    with pytest.raises(ValueError, match=message):
+        im_control.CurrentReferenceGenerator(
+            model.InductionMachineInvGammaPars(**IM_PAR),
+            reference_gen["psi_s_nom"],
+            reference_gen["i_s_max"],
+        )
+    init = init_script([], values, "")
+    err = net.start(block_params(net.top, init, _im_control.CVC_BLOCK), start)
     assert err is not None and message in err, err
     net.sfun_terminate()
 
@@ -577,16 +543,17 @@ def test_observer_gains(sensorless: bool, J: float | None) -> None:
     estimation poles matched to the sampling period."""
     # Flux-vector control of a synchronous machine
     sm_par = model.SynchronousMachinePars(**SM_PAR)
-    cfg = sm_control.FluxVectorControllerCfg(i_s_max=6.5, sensorless=sensorless, J=J)
-    fvc = sm_control.FluxVectorController(sm_par, cfg)
+    obs = sm_control.SpeedFluxObserver(sm_par, sensorless, J=J)
+    fvc = sm_control.FluxVectorController(
+        sm_par, sm_control.ReferenceGenerator(sm_par, i_s_max=6.5), observer=obs
+    )
     ctrl = VectorControlSystem(fvc, sm_control.SpeedController(**SM_SPEED))
-    values, _ = _sm.export_values(ctrl)
+    values = _sm.export_values(ctrl)
     params = block_params(
         _sm_control.FVC_BLOCK.netlist(),
-        init_script("fvc", values),
+        init_script([], values, ""),
         _sm_control.FVC_BLOCK,
     )
-    obs = fvc.observer
     path = "FluxVectorController/SpeedFluxObserver/"
     assert params[path + "FluxObserver"][0] == pytest.approx(
         obs.flux_observer.k_theta, rel=1e-14
@@ -598,18 +565,16 @@ def test_observer_gains(sensorless: bool, J: float | None) -> None:
 
     # Current-vector control of an induction machine
     im_par = model.InductionMachineInvGammaPars(**IM_PAR)
-    cfg = im_control.CurrentVectorControllerCfg(
-        psi_s_nom=1.04, i_s_max=10.6, sensorless=sensorless, J=J
-    )
-    cvc = im_control.CurrentVectorController(im_par, cfg)
+    gen = im_control.CurrentReferenceGenerator(im_par, psi_s_nom=1.04, i_s_max=10.6)
+    obs = im_control.SpeedFluxObserver(im_par, sensorless, J=J)
+    cvc = im_control.CurrentVectorController(im_par, gen, observer=obs)
     ctrl = VectorControlSystem(cvc, im_control.SpeedController(**IM_SPEED))
     values = _im.export_values(ctrl)
     params = block_params(
         _im_control.CVC_BLOCK.netlist(),
-        init_script("cvc", values),
+        init_script([], values, ""),
         _im_control.CVC_BLOCK,
     )
-    obs = cvc.observer
     k = params["CurrentVectorController/SpeedFluxObserver/SpeedObserver"][:2]
     assert k == pytest.approx(
         [obs.speed_observer.k_w, obs.speed_observer.k_tau], rel=1e-14
@@ -618,30 +583,29 @@ def test_observer_gains(sensorless: bool, J: float | None) -> None:
 
 def test_init_script() -> None:
     """The model initialization should define the parameters as in motulator."""
-    build, _ = gfm_system(False)
-    values = _grid.export_values(build()[1])
-    init = init_script("gfm", values)
-    assert "cfg.R_a = " in init
-    assert np.isfinite(values["R_a"])
+    build, _ = gfl_system()
+    init = init_script([], _grid.export_values(build()[1]), "")
+    assert f"inner_ctrl.current_ctrl.L = {0.073 * BASE.L:.15g}" in init
+    assert "inner_ctrl.observer.alpha_pll = 2*pi*20;\n" in init
+    assert "inner_ctrl.T_s = 0.0001;\n" in init
 
 
 @pytest.mark.parametrize("k_v", [None, 0.7], ids=["default_k_v", "k_v"])
-def test_gfm_configuration(k_v: float | None) -> None:
+def test_gfm_arguments(k_v: float | None) -> None:
     """
-    The parameters of grid-forming control should be read from its configuration,
-    also after a simulation has changed the state of its observer, and the mask of
-    the observer should give the observer gain of motulator.
+    The parameters of grid-forming control should be its arguments, also after a
+    simulation has changed the state of its observer, and the masks should give the
+    gains of motulator.
     """
-    cfg = grid_control.ObserverBasedGridFormingControllerCfg(
+    gfm = grid_control.ObserverBasedGridFormingController(
         i_max=1.3 * BASE.i,
         L=0.35 * BASE.L,
         R=0.05 * BASE.Z,
-        alpha_o=2 * np.pi * 37.5,
-        k_v=k_v,
         u_nom=BASE.u,
         w_nom=BASE.w,
+        k_v=k_v,
+        alpha_o=2 * np.pi * 37.5,
     )
-    gfm = grid_control.ObserverBasedGridFormingController(cfg)
     ctrl = grid_control.GridConverterControlSystem(gfm)
     ctrl.set_power_ref(0.5 * BASE.p)
     ctrl.set_ac_voltage_ref(BASE.u)
@@ -651,18 +615,14 @@ def test_gfm_configuration(k_v: float | None) -> None:
         grid_model.ThreePhaseSource(w_g=BASE.w, e_g=BASE.u),
     )
     grid_model.Simulation(mdl, ctrl, show_progress=False).simulate(t_stop=0.01)
-    assert gfm.observer.state.u_g != BASE.u  # The initial estimate has changed
-    values = _grid.export_values(ctrl)
-    assert (values["u_nom"], values["alpha_o"], values["k_v"]) == (
-        BASE.u,
-        cfg.alpha_o,
-        k_v,
-    )
+    assert gfm.observer.u_g != BASE.u  # The initial estimate has changed
     params = block_params(
         _grid_control.GFM_BLOCK.netlist(),
-        init_script("gfm", values),
+        init_script([], _grid.export_values(ctrl), ""),
         _grid_control.GFM_BLOCK,
     )
-    path = "ObserverBasedGridFormingController/Observer"
-    u_nom, w_nom, L, alpha, T_s, R = params[path]
-    assert Observer(u_nom, w_nom, L, alpha, T_s, R).k_o == gfm.observer.k_o
+    path = "ObserverBasedGridFormingController/"
+    u_nom, w_nom, L, R, alpha_o, T_s = params[path + "DisturbanceObserver"]
+    observer = DisturbanceObserver(u_nom, w_nom, L, R, alpha_o, T_s)
+    assert (u_nom, observer.k_o) == (BASE.u, gfm.observer.k_o)
+    assert params[path + "compute_output"] == [gfm.k_v, gfm.k_c]

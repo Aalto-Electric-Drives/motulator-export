@@ -7,13 +7,11 @@ classdef LFilter < motulator.internal.Object
         L_f       % Filter inductance (H)
         R_f = 0   % Filter resistance (Ohm)
         L_g = 0   % Grid inductance (H)
-        R_g = 0   % Grid resistance (Ohm), only 0
     end
 
     methods
         function obj = LFilter(varargin)
-            obj.set_args(varargin, {'L_f', 'R_f', 'L_g', 'R_g'}, {'L_f'});
-            motulator.internal.check_zero(obj, 'R_g', 'Grid resistance');
+            obj.set_args(varargin, {'L_f', 'R_f', 'L_g'}, {'L_f'});
         end
     end
 end

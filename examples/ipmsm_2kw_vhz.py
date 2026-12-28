@@ -54,8 +54,8 @@ def build_system() -> tuple[model.Drive, control.VHzControlSystem]:
             u_dc=540, modulator=model.CarrierComparison(N=2**24)
         ),
     )
-    cfg = control.ObserverBasedVHzControllerCfg(i_s_max=1.5 * base.i)
-    vhz_ctrl = control.ObserverBasedVHzController(par, cfg)
+    reference_gen = control.ReferenceGenerator(par, i_s_max=1.5 * base.i)
+    vhz_ctrl = control.ObserverBasedVHzController(par, reference_gen)
     ctrl = control.VHzControlSystem(vhz_ctrl, slew_rate=2 * pi * 120)
     return mdl, ctrl
 

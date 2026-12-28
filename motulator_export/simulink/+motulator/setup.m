@@ -4,8 +4,7 @@ function setup()
 %   the MATLAB functions of its blocks to the MATLAB path, for the session. The
 %   models built by Simulation call it when they are loaded. The package folder
 %   containing +motulator must be on the path. It warns of compiled S-functions
-%   of other folders that shadow those of the library, e.g., those next to the
-%   models of earlier versions of motulator-export.
+%   of other folders that shadow those of the library.
 folder = motulator.internal.library_folder();
 if ~any(strcmp(folder, strsplit(path, pathsep)))
     addpath(folder);
@@ -21,6 +20,6 @@ for k = 1:numel(files)
 end
 if ~isempty(shadowing)
     warning('motulator:shadowed', ['These compiled S-functions shadow those of ' ...
-        'the library of motulator; delete them:%s'], sprintf('\n  %s', shadowing{:}));
+        'the library of motulator. Delete them:%s'], sprintf('\n  %s', shadowing{:}));
 end
 end

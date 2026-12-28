@@ -7,45 +7,36 @@ with a mask of the arguments of its class (see `_control`):
 - GridConverterControlSystem (the masked subsystem of the control system),
   containing the blocks of its methods (`get_measurement` and `modulate`), the
   monitored signals, the `PWM`, and the inner controller
-- Grid-following control: CurrentVectorController(cfg), containing the `PLL`, the
-  `CurrentLimiter`, the `CurrentController`, and the blocks of its `compute_output`
-  before and after the current limiter: the current reference from the power
-  references and the power references corresponding to the limited current
-- Grid-forming control: ObserverBasedGridFormingController(cfg), containing the
-  `Observer`, the `CurrentLimiter`, and the blocks of its `compute_output` before and
-  after the current limiter: the correction of the reactive current, and the current
-  reference from the limited active-power reference and the voltage reference
+- Grid-following control: CurrentVectorController, containing the
+  `CurrentReferenceGenerator`, the `CurrentController`, and the `PLL`
+- Grid-forming control: ObserverBasedGridFormingController, containing the
+  `DisturbanceObserver`, the `CurrentLimiter`, and the blocks of its `compute_output`
+  before and after the current limiter: the correction of the reactive current, and
+  the current reference from the limited active-power reference and the voltage
+  reference
 
-The mask initializations of the inner controllers resolve the defaults of their
-configurations. The mask of the GridConverterControlSystem has its arguments,
-structs of the model initialization (`init_script`): the inner controller
-`inner_ctrl` (the configuration `cfg`) and the PWM `pwm`.
 The signal vectors are defined in `gfl_current_vector.h` and `gfm_observer.h`.
 
 """
 
-from typing import Any
-
 from motulator_export.plecs._common import ENABLE
 from motulator_export.plecs._control import (
     SAMPLING,
+    T_S,
     Signals,
     abc_input,
-    assign,
+    c_to_matlab,
     checks,
     complex_in,
     complex_out,
-    compute_standby_output,
     control_block,
     current_limiter,
     get_measurement,
     grid_converter_control_system,
-    init_header,
-    inner_ctrl_init,
     mask_params,
     monitor,
+    part,
     pcc_voltage_input,
-    pwm_init,
 )
 from motulator_export.plecs._netlist import (
     COMPLEX,
@@ -124,6 +115,55 @@ GFM_OUTPUTS = {
 
 
 # %%
+def _compute_standby_output(
+    sig: Signals, ports: list[Port], standby: list[str]
+) -> CBlock:
+    """
+    Pass through the references `ports` (the inputs named with the suffix "_in"), or
+    replace them while the gates are blocked (the input enable is zero) by the C
+    expressions `standby` (an element of the outputs each) of the feedback signals
+    fbk, as in compute_standby_output of the controller.
+    """
+    if len(standby) != sum(p.width for p in ports):
+        raise ValueError("The standby references must match the widths of the ports")
+    inputs = [Port(ENABLE, 1), *(Port(f"{p.name}_in", p.width) for p in ports)]
+    fbk = any("fbk" in e for e in standby)
+    if fbk:
+        inputs.append(sig.port("fbk"))
+    passed, replaced, m_passed, m_replaced = "", "", "", ""
+    values = iter(standby)
+    for k, p in enumerate(ports):
+        exprs = [next(values) for _ in range(p.width)]
+        for j, e in enumerate(exprs):
+            passed += f"    OutputSignal({k}, {j}) = InputSignal({k + 1}, {j});\n"
+            replaced += f"    OutputSignal({k}, {j}) = {e};\n"
+        m_passed += f"    {p.name} = {p.name}_in;\n"
+        m_exprs = "; ".join(c_to_matlab(e, inputs) for e in exprs)
+        m_exprs = f"[{m_exprs}]" if p.width > 1 else m_exprs
+        m_replaced += f"    {p.name} = {m_exprs};\n"
+    comment = "References, or while the gates are blocked, of compute_standby_output"
+    output = (
+        (sig.read(len(ports) + 1, "fbk") if fbk else "")
+        + f"/* {comment} */\n"
+        + f"if (InputSignal(0, 0) > 0.0) {{\n{passed}}} else {{\n{replaced}}}\n"
+    )
+    mcode = MCode(
+        output=f"% {comment}\nif enable > 0\n{m_passed}else\n{m_replaced}end\n",
+        inputs={"fbk": sig.vector("fbk")} if fbk else {},
+    )
+    return CBlock(
+        "compute_standby_output",
+        inputs,
+        [Port(p.name, p.width) for p in ports],
+        sig.function_code(output),
+        [],
+        sig.sfunction("standby_output"),
+        sample_time=None,
+        mcode=mcode,
+    )
+
+
+# %%
 # Grid-following control
 def _pll() -> CBlock:
     """Phase-locked loop (PLL)."""
@@ -137,13 +177,17 @@ def _pll() -> CBlock:
             Param(
                 "u_nom",
                 "u_nom: Nominal grid voltage (V), line-to-neutral peak value",
-                "cfg.u_nom",
+                "observer.u_nom",
             ),
             Param(
-                "w_nom", "w_nom: Nominal grid angular frequency (rad/s)", "cfg.w_nom"
+                "w_nom",
+                "w_nom: Nominal grid angular frequency (rad/s)",
+                "observer.w_nom",
             ),
-            Param("alpha_pll", "alpha_pll: PLL bandwidth (rad/s)", "cfg.alpha_pll"),
-            Param("T_s", "T_s: Sampling period (s)", "cfg.T_s"),
+            Param(
+                "alpha_pll", "alpha_pll: PLL bandwidth (rad/s)", "observer.alpha_pll"
+            ),
+            T_S,
         ],
     )
     params = mask_params(mask)
@@ -184,56 +228,41 @@ def _pll() -> CBlock:
     )
 
 
-def _gfl_current_reference() -> CBlock:
-    """Current reference from the power references before the current limiter."""
+def _current_reference_generator() -> CBlock:
+    """Current reference generator (CurrentReferenceGenerator)."""
+    mask = Mask(
+        "CurrentReferenceGenerator (motulator)",
+        "Current reference generator (CurrentReferenceGenerator): the current "
+        "reference i_c from the power references and the PCC voltage u_g, limited to "
+        "i_max, and the power references p_g and q_g corresponding to it.",
+        [
+            Param(
+                "i_max", "i_max: Maximum current (A), peak value", "reference_gen.i_max"
+            )
+        ],
+    )
+    start = checks(["i_max"], ["i_max"]) + "i_max = P(0, 0);\n"
     output = (
-        "/* Current reference from the power references and the PCC voltage */\n"
-        "double complex i_c_ref =\n"
-        "    gfl_current_reference(InputSignal(0, 0), InputSignal(1, 0), "
-        "InputSignal(2, 0));\n" + complex_out(0, "i_c_ref")
+        "GFLReferences ref;\n"
+        "gfl_compute_current_ref(i_max, InputSignal(0, 0), InputSignal(1, 0),\n"
+        "                        InputSignal(2, 0), &ref);\n"
+        "OutputSignal(0, 0) = ref.p_g;\n"
+        "OutputSignal(1, 0) = ref.q_g;\n" + complex_out(2, "ref.i_c")
     )
     return CBlock(
-        "compute_output",
+        "CurrentReferenceGenerator",
         [Port("p_g_ref", 1), Port("q_g_ref", 1), Port("u_g", 1)],
-        [Port("i_c", 2)],
-        GFL_SIGNALS.function_code(output),
-        ["cfg.T_s"],
-        GFL_SIGNALS.sfunction("current_reference"),
-        sample_time="cfg.T_s",
-        mcode=MCode(
-            output="% Current reference from the power references and the PCC voltage\n"
-            "i_c = gfl_current_reference(p_g_ref, q_g_ref, u_g);\n",
-            outputs={"i_c": COMPLEX},
-            checks=required("T_s"),
-        ),
-    )
-
-
-def _gfl_power_reference() -> CBlock:
-    """
-    References ref.p_g and ref.q_g corresponding to the limited current reference
-    ref.i_c, which is passed through (compute_output after the current limiter).
-    """
-    output = (
-        f"double complex i_c_ref = {complex_in(0)};\n"
-        "double p_g_ref, q_g_ref;\n"
-        "gfl_power_references(i_c_ref, InputSignal(1, 0), &p_g_ref, &q_g_ref);\n"
-        "OutputSignal(0, 0) = p_g_ref;\n"
-        "OutputSignal(1, 0) = q_g_ref;\n" + complex_out(2, "i_c_ref")
-    )
-    return CBlock(
-        "power_reference",
-        [Port("i_lim", 2), Port("u_g", 1)],
         [Port("p_g", 1), Port("q_g", 1), Port("i_c", 2)],
-        GFL_SIGNALS.function_code(output),
-        ["cfg.T_s"],
-        GFL_SIGNALS.sfunction("power_reference"),
-        sample_time="cfg.T_s",
+        GFL_SIGNALS.function_code(output, start, "static double i_max;\n"),
+        ["i_max"],
+        GFL_SIGNALS.sfunction("current_reference_generator"),
+        sample_time=None,
+        mask=mask,
         mcode=MCode(
-            output="[p_g, q_g] = gfl_power_references(i_lim, u_g);\ni_c = i_lim;\n",
-            inputs={"i_lim": COMPLEX},
+            output="[p_g, q_g, i_c] = gfl_compute_current_ref(p.i_max, p_g_ref, "
+            "q_g_ref, u_g);\n",
             outputs={"i_c": COMPLEX},
-            checks=required("T_s"),
+            checks=required("i_max"),
         ),
     )
 
@@ -248,18 +277,18 @@ def _gfl_current_controller() -> CBlock:
         "realized voltage fbk.u_c and the angular speed fbk.w_c of the coordinates for "
         "the integral state), and the output is the voltage reference.",
         [
-            Param("L", "L: Filter inductance (H)", "cfg.L"),
+            Param("L", "L: Filter inductance (H)", "current_ctrl.L"),
             Param(
                 "alpha_c",
                 "alpha_c: Reference-tracking bandwidth (rad/s)",
-                "cfg.alpha_c",
+                "current_ctrl.alpha_c",
             ),
             Param(
                 "alpha_i",
                 "alpha_i: Integral-action bandwidth (rad/s), [] = alpha_c",
-                "cfg.alpha_i",
+                "current_ctrl.alpha_i",
             ),
-            Param("T_s", "T_s: Sampling period (s)", "cfg.T_s"),
+            T_S,
         ],
     )
     params = mask_params(mask)
@@ -308,20 +337,23 @@ def _gfl_current_vector_controller() -> Subsystem:
     mask = Mask(
         "CurrentVectorController (motulator)",
         "Grid-following current-vector controller (CurrentVectorController) in the "
-        "power-control mode. The configuration cfg is a struct with the fields of "
-        "CurrentVectorControllerCfg ([] = None, i.e., the default), passed to the "
-        "blocks inside it, as CurrentVectorController. The blocks compute_output and "
-        "power_reference are its compute_output before and after the current "
-        "limiter: the power references ref.p_g and ref.q_g correspond to the limited "
-        "current reference.",
+        "power-control mode. Its parts are structs of their arguments, passed to the "
+        "blocks inside it. While the gates are blocked (the input enable is zero), the "
+        "power references are zero (compute_standby_output).",
         [
-            Param(
-                "cfg",
-                "cfg: Configuration (CurrentVectorControllerCfg) as a struct",
-                "inner_ctrl.cfg",
-            )
+            part(
+                "reference_gen",
+                "Reference generator (CurrentReferenceGenerator)",
+                "inner_ctrl",
+            ),
+            part(
+                "current_ctrl", "Current controller (CurrentController)", "inner_ctrl"
+            ),
+            part("observer", "Phase-locked loop (PLL)", "inner_ctrl"),
+            T_S,
         ],
     )
+    crg = "CurrentReferenceGenerator"
     return Subsystem(
         "CurrentVectorController",
         [
@@ -335,15 +367,10 @@ def _gfl_current_vector_controller() -> Subsystem:
         [
             _pll(),
             sig.selector("fbk", "u_g"),
-            _gfl_current_reference(),
-            current_limiter(sig),
-            _gfl_power_reference(),
-            # Standby: the current controller tracks the measured current
-            compute_standby_output(
-                sig,
-                [Port("p_g", 1), Port("q_g", 1), Port("i_c", 2)],
-                ["0.0", "0.0", "creal(fbk.i_c)", "cimag(fbk.i_c)"],
+            _compute_standby_output(
+                sig, [Port("p_g_ref", 1), Port("q_g_ref", 1)], ["0.0", "0.0"]
             ),
+            _current_reference_generator(),
             _gfl_current_controller(),
             Mux(
                 "Mux ref",
@@ -352,50 +379,40 @@ def _gfl_current_vector_controller() -> Subsystem:
         ],
         [
             (ENABLE, "compute_standby_output:enable"),
+            ("p_g_ref", "compute_standby_output:p_g_ref_in"),
+            ("q_g_ref", "compute_standby_output:q_g_ref_in"),
             ("meas", "PLL:meas"),
             ("u_c_ab", "PLL:u_c_ab"),
             ("PLL:out", "fbk.u_g:u"),
-            ("PLL:out", "compute_standby_output:fbk"),
             ("PLL:out", "CurrentController:fbk"),
             ("PLL:out", "fbk"),
-            ("p_g_ref", "compute_output:p_g_ref"),
-            ("q_g_ref", "compute_output:q_g_ref"),
-            ("fbk.u_g:y", "compute_output:u_g"),
-            ("fbk.u_g:y", "power_reference:u_g"),
-            ("compute_output:i_c", "CurrentLimiter:i"),
-            ("CurrentLimiter:i_lim", "power_reference:i_lim"),
-            ("power_reference:p_g", "compute_standby_output:p_g_in"),
-            ("power_reference:q_g", "compute_standby_output:q_g_in"),
-            ("power_reference:i_c", "compute_standby_output:i_c_in"),
-            ("compute_standby_output:i_c", "CurrentController:i_c_ref"),
-            ("compute_standby_output:i_c", "Mux ref:i_c"),
-            ("compute_standby_output:p_g", "Mux ref:p_g"),
-            ("compute_standby_output:q_g", "Mux ref:q_g"),
+            ("compute_standby_output:p_g_ref", f"{crg}:p_g_ref"),
+            ("compute_standby_output:q_g_ref", f"{crg}:q_g_ref"),
+            ("fbk.u_g:y", f"{crg}:u_g"),
+            (f"{crg}:i_c", "CurrentController:i_c_ref"),
+            (f"{crg}:i_c", "Mux ref:i_c"),
+            (f"{crg}:p_g", "Mux ref:p_g"),
+            (f"{crg}:q_g", "Mux ref:q_g"),
             ("CurrentController:u_c", "Mux ref:u_c"),
             ("Mux ref:y", "ref"),
         ],
         columns=[
             ["p_g_ref", "q_g_ref", "meas", "u_c_ab", ENABLE],
-            ["PLL"],
+            ["compute_standby_output", "PLL"],
             ["fbk.u_g"],
-            ["compute_output"],
-            ["CurrentLimiter"],
-            ["power_reference"],
-            ["compute_standby_output"],
+            [crg],
             ["CurrentController"],
             ["Mux ref"],
             ["ref", "fbk"],
         ],
         align={
-            "p_g_ref": "compute_output:p_g_ref-2",
-            "q_g_ref": "compute_output:q_g_ref-1",
-            "fbk.u_g:y": "compute_output:u_g",
+            "p_g_ref": "compute_standby_output:p_g_ref_in",
+            "q_g_ref": "compute_standby_output:q_g_ref_in",
+            f"{crg}:p_g_ref": "compute_standby_output:p_g_ref",
+            "fbk.u_g:y": f"{crg}:u_g+1",
             "PLL:out": "fbk.u_g:u+2",
             "meas": "PLL:meas",
-            "CurrentLimiter:i": "compute_output:i_c",
-            "power_reference:i_lim": "CurrentLimiter:i_lim",
-            "compute_standby_output:i_c_in": "power_reference:i_c",
-            "CurrentController:i_c_ref": "compute_standby_output:i_c",
+            "CurrentController:i_c_ref": f"{crg}:i_c",
             "Mux ref:u_c": "CurrentController:u_c",
             "ref": "Mux ref:y",
             "fbk": "PLL:out",
@@ -404,7 +421,6 @@ def _gfl_current_vector_controller() -> Subsystem:
             "Mux ref:p_g": "over:CurrentController:2",
             "Mux ref:q_g": "over:CurrentController:1",
             "Mux ref:i_c": "over:CurrentController:0",
-            "power_reference:u_g": "under:compute_output:0",
         },
         tags=[ENABLE],
         mask=mask,
@@ -463,28 +479,26 @@ GFL_BLOCK = control_block(
 
 # %%
 # Grid-forming control
-def _observer() -> CBlock:
-    """Disturbance observer (Observer)."""
+def _disturbance_observer() -> CBlock:
+    """Disturbance observer (DisturbanceObserver)."""
     mask = Mask(
-        "Observer (motulator)",
-        "Disturbance observer (Observer), designed directly in discrete time, giving "
-        "the feedback signals fbk in its coordinates from the measurements. The "
-        "observer uses the voltage u_c_zoh_ab of the ongoing sampling period, and the "
-        "output fbk.u_c is the voltage u_c_ab averaged over the previous and ongoing "
-        "periods (GridConverterControlSystem.get_feedback).",
+        "DisturbanceObserver (motulator)",
+        "Disturbance observer (DisturbanceObserver), designed directly in discrete "
+        "time, giving the feedback signals fbk in its coordinates from the "
+        "measurements. The observer uses the voltage u_c_zoh_ab of the ongoing "
+        "sampling period, and the output fbk.u_c is the voltage u_c_ab averaged over "
+        "the previous and ongoing periods (GridConverterControlSystem.get_feedback).",
         [
             Param(
                 "u_nom",
                 "u_nom: Nominal grid voltage (V), line-to-neutral peak value",
-                "cfg.u_nom",
+                "u_nom",
             ),
-            Param(
-                "w_nom", "w_nom: Nominal grid angular frequency (rad/s)", "cfg.w_nom"
-            ),
-            Param("L", "L: Total inductance estimate (H)", "cfg.L"),
-            Param("alpha_o", "alpha_o: Observer bandwidth (rad/s)", "cfg.alpha_o"),
-            Param("T_s", "T_s: Sampling period (s)", "cfg.T_s"),
-            Param("R", "R: Total series resistance estimate (Ω)", "cfg.R"),
+            Param("w_nom", "w_nom: Nominal grid angular frequency (rad/s)", "w_nom"),
+            Param("L", "L: Total inductance estimate (H)", "L"),
+            Param("R", "R: Total series resistance estimate (Ω)", "R"),
+            Param("alpha_o", "alpha_o: Observer bandwidth (rad/s)", "alpha_o"),
+            T_S,
         ],
     )
     params = mask_params(mask)
@@ -492,7 +506,7 @@ def _observer() -> CBlock:
         checks(params, params)
         + "gfm_observer_init(&self, P(0, 0), P(1, 0), P(2, 0), P(3, 0), P(4, 0),\n"
         "                  P(5, 0));\n"
-        "T_s = P(4, 0);\n"
+        "T_s = P(5, 0);\n"
     )
     output = (
         GFM_SIGNALS.read(0, "meas")
@@ -503,7 +517,7 @@ def _observer() -> CBlock:
     )
     fbk = GFM_SIGNALS.width("fbk")
     return CBlock(
-        "Observer",
+        "DisturbanceObserver",
         [GFM_SIGNALS.port("meas"), Port("u_c_ab", 2), Port("u_c_zoh_ab", 2)],
         [Port("out", fbk)],
         GFM_SIGNALS.class_code(
@@ -514,11 +528,11 @@ def _observer() -> CBlock:
             SAMPLING + "static GFMFeedbacks out;\n",
         ),
         params,
-        GFM_SIGNALS.sfunction("observer"),
+        GFM_SIGNALS.sfunction("disturbance_observer"),
         mask=mask,
         mcode=MCode(
-            start="self = gfm_observer_init(p.u_nom, p.w_nom, p.L, p.alpha_o, p.T_s, "
-            "p.R);\n",
+            start="self = gfm_observer_init(p.u_nom, p.w_nom, p.L, p.R, p.alpha_o, "
+            "p.T_s);\n",
             output="out = gfm_observer_compute_output(self, u_c_zoh_ab, "
             "meas.i_c_ab);\n"
             "% Voltage for the control laws (GridConverterControlSystem.get_feedback)\n"
@@ -540,7 +554,7 @@ def _gfm_reactive_current_correction() -> CBlock:
     Converter current with the reactive-current correction in the coordinates aligned
     with v_c (compute_output before the current limiter).
     """
-    params = ["k_v", "k_c"]
+    params = ["k_v_", "k_c"]
     start = checks(params, params) + "self.k_v = P(0, 0);\nself.k_c = P(1, 0);\n"
     output = (
         GFM_SIGNALS.read(1, "fbk") + "double complex i_c =\n"
@@ -556,7 +570,7 @@ def _gfm_reactive_current_correction() -> CBlock:
         GFM_SIGNALS.sfunction("reactive_current_correction"),
         sample_time=None,
         mcode=MCode(
-            output="i_c = gfm_reactive_current_correction(p.k_v, p.k_c, v_c_ref, "
+            output="i_c = gfm_reactive_current_correction(p.k_v_, p.k_c, v_c_ref, "
             "fbk);\n",
             inputs={"fbk": GFM_SIGNALS.vector("fbk")},
             outputs={"i_c": COMPLEX},
@@ -570,7 +584,7 @@ def _gfm_current_reference() -> CBlock:
     References ref.p_g, ref.v_c, and ref.i_c (in compute_output), the active power and
     the active current being limited to the rest of the current limit.
     """
-    params = ["i_max", "R_a", "k_c"]
+    params = ["i_max", "R_a_", "k_c"]
     start = (
         checks(params, params) + "self.i_max = P(0, 0);\n"
         "self.R_a = P(1, 0);\n"
@@ -597,7 +611,7 @@ def _gfm_current_reference() -> CBlock:
         GFM_SIGNALS.sfunction("current_reference"),
         sample_time=None,
         mcode=MCode(
-            output="ref = gfm_current_reference(p.i_max, p.R_a, p.k_c, p_g_ref, "
+            output="ref = gfm_current_reference(p.i_max, p.R_a_, p.k_c, p_g_ref, "
             "v_c_ref, i_lim, fbk);\n"
             "p_g = ref.p_g;\n"
             "v_c = ref.v_c;\n"
@@ -637,23 +651,31 @@ def _gfm_voltage_reference() -> CBlock:
     )
 
 
-# Mask initialization of the ObserverBasedGridFormingController:
-# ObserverBasedGridFormingController.__init__
+# Arguments of the ObserverBasedGridFormingController (without T_s)
+GFM_PROMPTS = {
+    "i_max": "i_max: Maximum current (A), peak value",
+    "L": "L: Total inductance estimate (H)",
+    "R": "R: Total series resistance estimate (Ω)",
+    "u_nom": "u_nom: Nominal grid voltage (V), line-to-neutral peak value",
+    "w_nom": "w_nom: Nominal grid angular frequency (rad/s)",
+    "R_a": "R_a: Active resistance (Ω), [] = 0.25*u_nom/i_max",
+    "k_v": "k_v: Voltage control gain, [] = alpha_o/w_nom",
+    "alpha_o": "alpha_o: Observer bandwidth (rad/s)",
+    "alpha_c": "alpha_c: Current-control bandwidth (rad/s)",
+}
+# Mask initialization: defaults and gain of ObserverBasedGridFormingController.__init__
 GFM_INIT = (
-    "% Defaults of R_a and k_v (ObserverBasedGridFormingController.__init__)\n"
-    "R_a = cfg.R_a;\n"
-    "if isempty(R_a)\n"
-    "  R_a = 0.25*cfg.u_nom/cfg.i_max;\n"
+    "% Defaults of R_a and k_v\n"
+    "R_a_ = R_a;\n"
+    "if isempty(R_a_)\n"
+    "  R_a_ = 0.25*u_nom/i_max;\n"
     "end\n"
-    "k_v = cfg.k_v;\n"
-    "if isempty(k_v)\n"
-    "  k_v = cfg.alpha_o/cfg.w_nom;\n"
+    "k_v_ = k_v;\n"
+    "if isempty(k_v_)\n"
+    "  k_v_ = alpha_o/w_nom;\n"
     "end\n"
-    "% Current-control gain (ObserverBasedGridFormingController.__init__)\n"
-    "k_c = cfg.alpha_c*cfg.L;\n"
-    "% Other parameters of compute_output\n"
-    "i_max = cfg.i_max;\n"
-    "R = cfg.R;\n"
+    "% Current-control gain\n"
+    "k_c = alpha_c*L;\n"
 )
 
 
@@ -667,20 +689,13 @@ def _gfm_controller() -> Subsystem:
         "ObserverBasedGridFormingController (motulator)",
         "Disturbance-observer-based grid-forming controller "
         "(ObserverBasedGridFormingController) in the power-control mode, with the "
-        "transparent current limitation. The configuration cfg is a struct with the "
-        "fields of ObserverBasedGridFormingControllerCfg ([] = None, i.e., the "
-        "default). The mask initialization resolves the defaults and passes the "
-        "parameters to the blocks inside it, as ObserverBasedGridFormingController. "
-        "The block compute_output is its compute_output before the current limiter "
-        "(the correction of the reactive current), and the blocks current_reference "
-        "and voltage_reference are that after it.",
+        "transparent current limitation. The block compute_output is its "
+        "compute_output before the current limiter (the correction of the reactive "
+        "current), and the blocks current_reference and voltage_reference are that "
+        "after it.",
         [
-            Param(
-                "cfg",
-                "cfg: Configuration (ObserverBasedGridFormingControllerCfg) as a "
-                "struct",
-                "inner_ctrl.cfg",
-            )
+            *(Param(n, prompt, f"inner_ctrl.{n}") for n, prompt in GFM_PROMPTS.items()),
+            T_S,
         ],
         init=GFM_INIT,
     )
@@ -696,13 +711,13 @@ def _gfm_controller() -> Subsystem:
         ],
         [sig.port("fbk"), sig.port("ref")],
         [
-            _observer(),
+            _disturbance_observer(),
             _gfm_reactive_current_correction(),
             current_limiter(sig),
             _gfm_current_reference(),
             # Standby: the voltage reference equals the estimated quasi-static
             # converter voltage (the voltage reference of the measured current)
-            compute_standby_output(
+            _compute_standby_output(
                 sig,
                 [Port("p_g", 1), Port("v_c", 1), Port("i_c", 2)],
                 ["fbk.p_g", "cabs(fbk.v_c)", "creal(fbk.i_c)", "cimag(fbk.i_c)"],
@@ -715,14 +730,14 @@ def _gfm_controller() -> Subsystem:
         ],
         [
             (ENABLE, "compute_standby_output:enable"),
-            ("meas", "Observer:meas"),
-            ("u_c_ab", "Observer:u_c_ab"),
-            ("u_c_zoh_ab", "Observer:u_c_zoh_ab"),
-            ("Observer:out", "compute_output:fbk"),
-            ("Observer:out", "current_reference:fbk"),
-            ("Observer:out", "compute_standby_output:fbk"),
-            ("Observer:out", "voltage_reference:fbk"),
-            ("Observer:out", "fbk"),
+            ("meas", "DisturbanceObserver:meas"),
+            ("u_c_ab", "DisturbanceObserver:u_c_ab"),
+            ("u_c_zoh_ab", "DisturbanceObserver:u_c_zoh_ab"),
+            ("DisturbanceObserver:out", "compute_output:fbk"),
+            ("DisturbanceObserver:out", "current_reference:fbk"),
+            ("DisturbanceObserver:out", "compute_standby_output:fbk"),
+            ("DisturbanceObserver:out", "voltage_reference:fbk"),
+            ("DisturbanceObserver:out", "fbk"),
             ("v_c_ref", "compute_output:v_c_ref"),
             ("v_c_ref", "current_reference:v_c_ref"),
             ("p_g_ref", "current_reference:p_g_ref"),
@@ -740,7 +755,7 @@ def _gfm_controller() -> Subsystem:
         ],
         columns=[
             ["p_g_ref", "v_c_ref", "meas", "u_c_ab", "u_c_zoh_ab", ENABLE],
-            ["Observer"],
+            ["DisturbanceObserver"],
             ["compute_output"],
             ["CurrentLimiter"],
             ["current_reference"],
@@ -752,15 +767,15 @@ def _gfm_controller() -> Subsystem:
         align={
             "p_g_ref": "compute_output:v_c_ref-2",
             "v_c_ref": "compute_output:v_c_ref",
-            "Observer:out": "compute_output:fbk+2",
-            "meas": "Observer:meas",
+            "DisturbanceObserver:out": "compute_output:fbk+2",
+            "meas": "DisturbanceObserver:meas",
             "CurrentLimiter:i": "compute_output:i_c",
             "current_reference:i_lim": "CurrentLimiter:i_lim",
             "compute_standby_output:i_c_in": "current_reference:i_c",
             "voltage_reference:i_c": "compute_standby_output:i_c",
             "Mux ref:u_c": "voltage_reference:u_c",
             "ref": "Mux ref:y",
-            "fbk": "Observer:out",
+            "fbk": "DisturbanceObserver:out",
         },
         lanes={
             "current_reference:p_g_ref": "over:compute_output:1",
@@ -780,10 +795,10 @@ GFM_MONITORED = {
     "q_g": "fbk.q_g",
     "v_c_ref": "ref.v_c",
     "v_c": "cabs(fbk.v_c)",
-    "i_c_d_ref": "creal(rot * ref.i_c)",
-    "i_c_d": "creal(rot * fbk.i_c)",
-    "i_c_q_ref": "cimag(rot * ref.i_c)",
-    "i_c_q": "cimag(rot * fbk.i_c)",
+    "i_c_d_ref": "creal(conj(exp_j_theta) * ref.i_c)",
+    "i_c_d": "creal(conj(exp_j_theta) * fbk.i_c)",
+    "i_c_q_ref": "cimag(conj(exp_j_theta) * ref.i_c)",
+    "i_c_q": "cimag(conj(exp_j_theta) * fbk.i_c)",
     "theta_c": "wrap(fbk.theta_c + carg(fbk.v_c))",
 }
 
@@ -806,7 +821,7 @@ def gfm_control_system() -> Subsystem:
         GFM_MONITORED,
         [],
         "/* The currents and the angle in the coordinates of v_c */\n"
-        "double complex rot = cexp(-I * carg(fbk.v_c));\n",
+        "double complex exp_j_theta = cexp(I * carg(fbk.v_c));\n",
     )
     return grid_converter_control_system(
         GFM_SIGNALS, GFM_NAME, GFM_INPUTS, measurement, _gfm_controller(), signals
@@ -824,39 +839,3 @@ GFM_BLOCK = control_block(
     "ObserverBasedGridFormingController",
     cls="GridConverterControlSystem",
 )
-
-
-# %%
-# Fields of the configurations of grid-following control (CurrentVectorControllerCfg)
-# and grid-forming control (ObserverBasedGridFormingControllerCfg), in the order of
-# the model initialization and of the native libraries
-GFL_CFG_FIELDS = ["i_max", "L", "alpha_c", "alpha_i", "u_nom", "w_nom", "alpha_pll"]
-GFL_CFG_FIELDS += ["T_s"]
-GFM_CFG_FIELDS = ["i_max", "L", "R", "R_a", "k_v", "alpha_o", "alpha_c", "u_nom"]
-GFM_CFG_FIELDS += ["w_nom", "T_s"]
-
-
-def init_script(
-    variables: list[tuple[str, Any]], values: dict[str, Any], comment: str, gfl: bool
-) -> str:
-    """
-    Model initialization: the variables of the system model, and the structs of the
-    control system (cfg, inner_ctrl, and pwm) from the parameter values of the
-    control system (`_grid.export_values`), of grid-following control (`gfl`) or
-    grid-forming control.
-    """
-    if gfl:
-        cfg = GFL_CFG_FIELDS
-        inner = "CurrentVectorController"
-        title = "% Grid-following control (CurrentVectorControllerCfg)\n"
-    else:
-        cfg = GFM_CFG_FIELDS
-        inner = "ObserverBasedGridFormingController"
-        title = "% Grid-forming control (ObserverBasedGridFormingControllerCfg)\n"
-    return (
-        init_header(variables, comment)
-        + title
-        + "".join(assign(f"cfg.{n}", values[n]) for n in cfg)
-        + inner_ctrl_init("inner_ctrl", inner, "Inner controller", ["cfg"])
-        + pwm_init(values)
-    )

@@ -36,7 +36,6 @@ from motulator.drive import model, utils
 
 from motulator_export import StepSignal
 
-MODEL_DIR = Path(__file__).parent / "trained_models"
 nom = utils.NominalValues(U=460, I=8.8, f=60, P=5.6e3, tau=29.7)
 base = utils.BaseValues.from_nominal(nom, n_p=2)
 
@@ -48,7 +47,7 @@ TAU_L = StepSignal(time=1.25, after=0.5 * base.tau)  # Load torque (Nm)
 # %%
 def build_system() -> tuple[model.Drive, control.VectorControlSystem]:
     """Build the drive system of the motulator example."""
-    path = MODEL_DIR / "baldor_fem_curr_map_harm_softmax_d48_sub10.npz"
+    path = utils.example_data("baldor_fem_curr_map_harm_softmax_d48_sub10.npz")
     magnetic_map = gn.CurrentMapWithHarmonics(gn.load_gradnet(path))
     par = model.SpatialSaturatedSynchronousMachinePars(
         n_p=2, R_s=0.63, magnetic_map_fcn=magnetic_map
@@ -63,16 +62,20 @@ def build_system() -> tuple[model.Drive, control.VectorControlSystem]:
         sensors=model.DriveSensors(theta_M=model.Sensor()),  # Sensored control
     )
 
-    path = MODEL_DIR / "baldor_fem_flux_map_pnorm_d12_sub20.npz"
+    path = utils.example_data("baldor_fem_flux_map_pnorm_d12_sub20.npz")
     est_flux_map = gn.FluxMap(gn.load_gradnet(path))
     est_par = control.SaturatedSynchronousMachinePars(
         n_p=2, R_s=0.63, psi_s_dq_fcn=est_flux_map
     )
-    cfg = control.FluxVectorControllerCfg(
-        i_s_max=2 * base.i, alpha_i=0, alpha_o=2 * pi * 8, J=0.05, sensorless=False
+    reference_gen = control.ReferenceGenerator(est_par, i_s_max=2 * base.i)
+    flux_torque_ctrl = control.FluxTorqueController(est_par, alpha_i=0)
+    observer = control.SpeedFluxObserver(
+        est_par, sensorless=False, alpha_o=2 * pi * 8, J=0.05
     )
     ctrl = control.VectorControlSystem(
-        control.FluxVectorController(est_par, cfg),
+        control.FluxVectorController(
+            est_par, reference_gen, flux_torque_ctrl, observer
+        ),
         control.SpeedController(J=0.05, alpha_s=2 * pi * 4),
     )
     return mdl, ctrl
@@ -87,7 +90,7 @@ if __name__ == "__main__":
     tmp = write_plecs_model(path, mdl, ctrl, T_STOP)
 
     # Simulate in PLECS first (fast), at a uniform grid
-    T_s = cast(control.FluxVectorController, ctrl.inner_ctrl).cfg.T_s
+    T_s = cast(control.FluxVectorController, ctrl.inner_ctrl).T_s
     start = time.time()
     simulate_plecs(tmp, np.arange(0, T_STOP, T_s / 4), mdl, ctrl)
     print(f"PLECS: {time.time() - start:.1f} s")

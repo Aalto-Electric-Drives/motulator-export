@@ -1,9 +1,8 @@
 """
 PLECS file format: formatting of values and the schematic writer.
 
-The functions in this module know nothing about motulator; they write components,
-connections, probes, scopes, masks, and C-Script parameters in the syntax of a PLECS
-model file.
+The functions write components, connections, probes, scopes, masks, and C-Script
+parameters in the syntax of a PLECS model file.
 
 """
 
@@ -275,7 +274,6 @@ def _cscript(
     num_outputs: str,
     parameters: str,
     ts: str,
-    num_disc_states: int = 0,
     num_cont_states: int = 0,
     feedthrough: str = "1",
 ) -> dict[str, str]:
@@ -285,7 +283,7 @@ def _cscript(
         "NumInputs": num_inputs,
         "NumOutputs": num_outputs,
         "NumContStates": str(num_cont_states),
-        "NumDiscStates": str(num_disc_states),
+        "NumDiscStates": "0",
         "NumZCSignals": "0",
         "DirectFeedthrough": feedthrough,
         "Ts": ts,

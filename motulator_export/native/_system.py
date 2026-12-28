@@ -13,15 +13,20 @@ subclasses set the parameters from the motulator objects.
 
 import ctypes
 import weakref
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from math import nan
 from typing import Any, cast
 
 import numpy as np
-from motulator.common.model import SolverCfg, ThreePhaseSource
-from motulator.common.model._base import Model
-from motulator.common.model._converter import DCBus, DiodeBridge, VoltageSourceConverter
-from motulator.common.model._pwm import ZOH, CarrierComparison
+from motulator.common.model import (
+    ZOH,
+    CarrierComparison,
+    DCBus,
+    DiodeBridge,
+    Model,
+    ThreePhaseSource,
+    VoltageSourceConverter,
+)
 from motulator.grid.model import GridConverterSystem, LFilter
 
 from motulator_export._common import (
@@ -31,6 +36,7 @@ from motulator_export._common import (
     check_supported_dc_bus,
     check_supported_front,
     check_supported_pwm,
+    check_supported_subsystems,
     gate_enable,
 )
 from motulator_export.native._build import Signatures, declare, load_library
@@ -46,7 +52,7 @@ SignalFunction = ctypes.CFUNCTYPE(c_double, c_double)
 API: Signatures = {
     "system_new": (c_void_p, []),
     "system_free": (None, [c_void_p]),
-    "start": (None, [c_void_p, c_double, c_double_p] + [c_double] * 5),
+    "start": (None, [c_void_p, c_double, c_double_p] + [c_double] * 4),
     "sim_run": (c_int, [c_void_p, c_double, c_int]),
     "sim_state": (c_double, [c_void_p, c_double_p]),
     "sim_converter_state": (c_int, [c_void_p, c_double_p, c_double_p]),
@@ -93,7 +99,7 @@ DC_BUS_TYPES = {DCBus: 1}
 # Status codes of the simulation (SIM_ERROR_* in sim.h)
 ERRORS = {
     1: "Required step size is less than spacing between numbers.",
-    2: "A state is not finite.",
+    2: "A state or a duty ratio is not finite.",
     3: "The sampling period must be positive.",
     4: "Out of memory for the results.",
     5: "Too many switching intervals in a sampling period.",
@@ -113,15 +119,15 @@ def value(x: float | None) -> float:
     return nan if x is None else float(x)
 
 
-def c_args(values: dict[str, Any], fields: Sequence[str]) -> list[Any]:
+def c_args(values: dict[str, Any] | list[Any]) -> list[Any]:
     """
-    Arguments of a function of a library from the parameter values of the fields
-    (e.g., `_sm_control.CFG_FIELDS`), None as NaN and a list as its elements.
+    Arguments of a function of a library from the parameter values, None as NaN, and
+    a struct (dict) or a list as its elements.
     """
     args: list[Any] = []
-    for x in (values[name] for name in fields):
-        args += [value(v) for v in x] if isinstance(x, list) else [x]
-    return [nan if x is None else x for x in args]
+    for x in values.values() if isinstance(values, dict) else values:
+        args += c_args(x) if isinstance(x, (dict, list)) else [nan if x is None else x]
+    return args
 
 
 class NativeSystem:
@@ -240,19 +246,26 @@ class NativeSystem:
         v = pwm_values(pwm)
         self.lib.set_pwm(
             self.handle,
-            v["pwm_overmodulation"] == "MME",
-            v["pwm_t_d"],
-            v["pwm_u_th"],
-            v["pwm_i_0"],
-            v["pwm_feedforward"],
-            v["pwm_d_min"],
-            v["pwm_single_update"],
+            v["overmodulation"] == "MME",
+            v["t_d"],
+            v["u_th"],
+            v["i_0"],
+            v["feedforward"],
+            v["d_min"],
+            v["single_update"],
         )
 
-    def start(self, mdl: Model, t_start: float, t_ctrl: float, cfg: SolverCfg) -> None:
+    def start(
+        self,
+        mdl: Model,
+        t_start: float,
+        max_step: float | None,
+        rtol: float,
+        atol: float,
+    ) -> None:
         """
         Start the simulation from the time and the states of the model, with the first
-        sampling instant `t_start` and the controller time `t_ctrl`.
+        sampling instant `t_start` and the settings of the solver.
         """
         # The names of the entries of the state vector, with an entry per element of
         # an array state (e.g., none for the empty array of a resistive cage)
@@ -270,10 +283,7 @@ class NativeSystem:
         x = np.asarray(mdl.get_states(), dtype=complex)
         xy = array(np.column_stack((np.real(x), np.imag(x))))
         # The default maximum step (None) is resolved in C, see `Simulation`
-        max_step = value(cfg.max_step)
-        self.lib.start(
-            self.handle, mdl.t0, xy, t_start, t_ctrl, max_step, cfg.rtol, cfg.atol
-        )
+        self.lib.start(self.handle, mdl.t0, xy, t_start, value(max_step), rtol, atol)
         # The gate enable and the diode states of the converter (e.g., blocked by an
         # earlier simulation), and those of the diode bridge, NaN if not latched yet
         for converter in [c for c in mdl.converters if isinstance(c, DiodeBridge)]:
@@ -340,8 +350,10 @@ def check_supported_converter(
 ) -> None:
     """
     Raise an error if the converter, its DC bus (fed from the diode bridge `front` if
-    given), or its modulator is not supported.
+    given), or its modulator is not supported, or if the model has additional
+    subsystems.
     """
+    check_supported_subsystems(mdl)
     converter, dc_bus = mdl.converter, mdl.dc_bus
     if type(converter) is not VoltageSourceConverter or converter.sign is not np.sign:
         raise NotImplementedError(
@@ -358,7 +370,9 @@ def check_supported_converter(
         check_supported_front(front)
     modulator = converter.modulator
     if type(modulator) not in (ZOH, CarrierComparison):
-        raise NotImplementedError("Only the modulators ZOH and CarrierComparison")
+        raise NotImplementedError(
+            "Only the modulators ZOH and CarrierComparison supported"
+        )
     if modulator.delay > DELAY_MAX_LENGTH:
         raise NotImplementedError(f"At most the delay {DELAY_MAX_LENGTH} supported")
     check_sampling_at_extrema(modulator)

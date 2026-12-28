@@ -4,36 +4,23 @@
 % functions of the blocks (mfun_*.m) by motulator_export.simulink.
 %
 % Python counterparts:
-%   motulator/drive/control/_im_flux_vector.py  ReferenceGenerator,
+%   motulator/drive/control/_im_flux_vector.py  FluxReferenceGenerator,
 %                                               FluxTorqueController
 %
 % The machine model par is a struct with the fields n_p, R_s, R_r, L_ell, and L_s of
 % the constant Gamma-model parameters (InductionMachinePars).
-%
-function y = py_min(a, b)
-%PY_MIN Minimum as the built-in min of Python: the first argument unless the second
-%   one is smaller, so that a NaN argument is skipped unless it is the first one.
-if b < a
-    y = b;
-else
-    y = a;
-end
-end
 
-function y = py_max(a, b)
-%PY_MAX Maximum as the built-in max of Python, see py_min.
-if b > a
-    y = b;
-else
-    y = a;
-end
-end
-
-function self = im_flux_torque_ctrl_init(par, alpha_psi, alpha_tau, alpha_i)
+function self = im_flux_torque_ctrl_init(par, alpha_tau, alpha_psi, alpha_i)
 %IM_FLUX_TORQUE_CTRL_INIT Flux and torque controller (FluxTorqueController) with the
-%   integral action of the bandwidth alpha_i (zero in observer-based V/Hz control).
-%   The control directions are given by the auxiliary current psi_r/L_ell of the
-%   Gamma model.
+%   integral action of the bandwidth alpha_i (zero in observer-based V/Hz control),
+%   alpha_psi = NaN and alpha_i = NaN meaning alpha_tau. The control directions are
+%   given by the auxiliary current psi_r/L_ell of the Gamma model.
+if isnan(alpha_psi)
+    alpha_psi = alpha_tau;
+end
+if isnan(alpha_i)
+    alpha_i = alpha_tau;
+end
 self = struct('par', par, 'alpha_psi', alpha_psi, 'alpha_tau', alpha_tau, ...
     'alpha_i', alpha_i, 'x_psi', 0, 'x_tau', 0, 'i_a', complex(0), ...
     'u_ff', complex(0));
@@ -91,15 +78,15 @@ end
 function self = im_flux_reference_gen_init(par, psi_s_nom, i_s_max, tau_M_max, k_u, ...
     k_b)
 %IM_FLUX_REFERENCE_GEN_INIT Reference generator with field weakening and torque
-%   limits (ReferenceGenerator), with the inverse-Gamma parameters op_par at the
+%   limits (FluxReferenceGenerator), with the inverse-Gamma parameters op_par at the
 %   operating point.
 self = struct('op_par', im_inv_gamma_pars(par), 'psi_s_nom', psi_s_nom, ...
     'i_s_max', i_s_max, 'tau_M_max', tau_M_max, 'k_u', k_u, 'k_b', k_b);
 end
 
-function [psi_s_ref, tau_M_ref] = im_reference_gen_flux_and_torque(self, tau_M_ref, ...
-    fbk, u_dc)
-%IM_REFERENCE_GEN_FLUX_AND_TORQUE Stator flux reference and limited torque
+function [psi_s_ref, tau_M_ref] = im_flux_reference_gen_compute_refs(self, ...
+    tau_M_ref, fbk, u_dc)
+%IM_FLUX_REFERENCE_GEN_COMPUTE_REFS Stator flux reference and limited torque
 %   reference, with the rotor flux magnitude psi_R = abs(psi_s - L_sgm*i_s) of the
 %   estimates.
 op_par = self.op_par;
@@ -115,8 +102,7 @@ end
 % Current limit
 psi_s_cl = op_par.L_sgm*self.i_s_max + psi_R;
 % Stator flux reference
-psi = py_min(py_min(psi_s_max, self.psi_s_nom), psi_s_cl);
-% Torque reference limiting
+psi = min(min(psi_s_max, self.psi_s_nom), psi_s_cl);
 % Breakdown torque limit
 k = self.k_b*op_par.L_M/(op_par.L_M + op_par.L_sgm);
 tau_b = 0.75*op_par.n_p*k*(psi*psi)/op_par.L_sgm;
@@ -127,12 +113,12 @@ tau_M_cl = 0;
 if psi_R > 0
     psi_cl = op_par.L_sgm*self.i_s_max;
     psi_sd = (psi*psi + psi_R*psi_R - psi_cl*psi_cl)/(2*psi_R);
-    psi_sd = py_max(psi_sd, 0);
-    psi_sq = sqrt(py_max(psi*psi - psi_sd*psi_sd, 0));
+    psi_sd = max(psi_sd, 0);
+    psi_sq = sqrt(max(psi*psi - psi_sd*psi_sd, 0));
     tau_M_cl = 1.5*op_par.n_p*psi_R*psi_sq/op_par.L_sgm;
 end
 % Limited torque reference
-tau = py_min(py_min(py_min(abs(tau_M_ref), self.tau_M_max), tau_b), tau_M_cl);
+tau = min(min(min(abs(tau_M_ref), self.tau_M_max), tau_b), tau_M_cl);
 tau_M_ref = tau*sign(tau_M_ref);
 psi_s_ref = psi;
 end

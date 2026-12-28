@@ -7,9 +7,8 @@ model, in the same way as `motulator_export.plecs._sm` does for drive systems. I
 the control system, each class of motulator is a block with a mask of its arguments
 (see `_grid_control`), with the C port in `c/gfl_current_vector.c` or
 `c/gfm_observer.c`. The parameters are defined in the initialization commands of
-the PLECS model as the structs cfg (`CurrentVectorControllerCfg` or
-`ObserverBasedGridFormingControllerCfg`) and pwm (`PWM`). The system model consists
-of PLECS blocks.
+the PLECS model as the structs inner_ctrl and pwm (`PWM`), nested as in motulator.
+The system model consists of PLECS blocks.
 
 Currently supported:
 
@@ -34,10 +33,12 @@ from pathlib import Path
 from typing import Any, cast
 
 import numpy as np
-from motulator.common.model._converter import VoltageSourceConverter
-from motulator.common.model._pwm import CarrierComparison
+from motulator.common.model import CarrierComparison, VoltageSourceConverter
 from motulator.common.utils import complex2abc
 from motulator.grid.control import (
+    PLL,
+    CurrentController,
+    CurrentReferenceGenerator,
     CurrentVectorController,
     GridConverterControlSystem,
     ObserverBasedGridFormingController,
@@ -52,8 +53,10 @@ from motulator.grid.model import (
 from motulator_export._common import (
     StepSignal,
     check_ideal_sensors,
+    check_parts,
     check_sampling_at_extrema,
     check_supported_pwm,
+    check_supported_subsystems,
     gate_enable,
     reference,
 )
@@ -73,14 +76,15 @@ from motulator_export.plecs._common import (
     _check_initial_states,
     _write_model,
 )
-from motulator_export.plecs._control import INIT_COMMENT, T_S_EXPR, VALUES, pwm_values
-from motulator_export.plecs._grid_control import (
-    GFL_BLOCK,
-    GFL_CFG_FIELDS,
-    GFM_BLOCK,
-    GFM_CFG_FIELDS,
+from motulator_export.plecs._control import (
+    INIT_COMMENT,
+    VALUES,
+    arguments,
     init_script,
+    pwm_values,
+    sampling_period,
 )
+from motulator_export.plecs._grid_control import GFL_BLOCK, GFM_BLOCK, GFM_PROMPTS
 from motulator_export.plecs._rpc import simulate_plecs
 from motulator_export.plecs._schematic import Tap, _probe, _Schematic, _scope
 
@@ -96,14 +100,19 @@ def _check_supported_plant(mdl: GridConverterSystem) -> None:
         raise NotImplementedError("DC-bus model not supported, only a stiff DC bus")
     f = mdl.ac_filter
     check_ideal_sensors(mdl.sensors)
+    check_supported_subsystems(mdl)
     if type(f) is LCLFilter:
         if f.R_fc or f.R_fg or f.L_g or f.R_g:
-            raise NotImplementedError("Only LCLFilter without resistances and L_g")
+            raise NotImplementedError(
+                "Only LCLFilter without resistances and L_g supported"
+            )
     elif type(f) is not LFilter or f.R_g:
         raise NotImplementedError("Only LFilter and LCLFilter without R_g supported")
     src = mdl.ac_source
     if type(src) is not ThreePhaseSource or callable(src.w_g) or callable(src.e_g):
-        raise NotImplementedError("Only ThreePhaseSource with constant w_g and e_g")
+        raise NotImplementedError(
+            "Only ThreePhaseSource with constant w_g and e_g supported"
+        )
     if src.phi != 0 or src.e_g_neg != 0:
         raise NotImplementedError("Phase shift and negative sequence not supported")
     modulator = mdl.converter.modulator
@@ -117,7 +126,9 @@ def _check_supported_plant(mdl: GridConverterSystem) -> None:
     _check_delay(mdl)
     # The capacitor voltage of the LCL filter is exported, the other states start
     # from their initial values
-    states = [("ac_source.state.theta_g", src.state.theta_g, 0j)]
+    states: list[tuple[str, complex, complex]] = [
+        ("ac_source.state.theta_g", src.state.theta_g, 0j)
+    ]
     states.append(("ac_filter.state.i_c_ab", f.state.i_c_ab, 0j))
     exported: list[tuple[str, complex]] = []
     if isinstance(f, LCLFilter):
@@ -132,8 +143,7 @@ def check_supported(mdl: GridConverterSystem, ctrl: GridConverterControlSystem) 
     check_supported_pwm(ctrl)
     f = mdl.ac_filter
     inner = ctrl.inner_ctrl
-    if type(inner) not in (CurrentVectorController, ObserverBasedGridFormingController):
-        raise NotImplementedError("Only CurrentVectorController and DO-GFM supported")
+    check_supported_inner_ctrl(inner)
     # The PCC voltage of grid-following control is measured after the LCL filter
     if isinstance(inner, CurrentVectorController) != isinstance(f, LCLFilter):
         raise NotImplementedError(
@@ -142,6 +152,22 @@ def check_supported(mdl: GridConverterSystem, ctrl: GridConverterControlSystem) 
         )
     if ctrl.dc_bus_voltage_ctrl is not None:
         raise NotImplementedError("DC-bus voltage control not supported")
+
+
+def check_supported_inner_ctrl(inner_ctrl: Any) -> None:
+    """Raise an error if the inner controller or one of its parts is not supported."""
+    if type(inner_ctrl) is CurrentVectorController:
+        check_parts(
+            inner_ctrl,
+            reference_gen=(CurrentReferenceGenerator,),
+            current_ctrl=(CurrentController,),
+            observer=(PLL,),
+        )
+    elif type(inner_ctrl) is not ObserverBasedGridFormingController:
+        raise NotImplementedError(
+            "Only CurrentVectorController and ObserverBasedGridFormingController "
+            "supported"
+        )
 
 
 def export_plant_variables(mdl: GridConverterSystem) -> list[tuple[str, Any]]:
@@ -192,19 +218,24 @@ def control_block(ctrl: GridConverterControlSystem) -> ControlBlock:
 
 def export_values(ctrl: GridConverterControlSystem) -> dict[str, Any]:
     """
-    Get the parameter values of the control system in the motulator API, None for
-    the defaults (see `_grid_control.init_script`).
+    Get the arguments of the control system, nested as in motulator (see
+    `_control.init_script`).
     """
-    inner = ctrl.inner_ctrl
-    if isinstance(inner, CurrentVectorController):
-        cfg, fields = inner.cfg, GFL_CFG_FIELDS
-    else:
-        cfg, fields = (
-            cast(ObserverBasedGridFormingController, inner).cfg,
-            GFM_CFG_FIELDS,
-        )
-    values = {n: getattr(cfg, n) for n in fields}
-    return values | pwm_values(ctrl.pwm)
+    values = inner_ctrl_values(ctrl.inner_ctrl)
+    return {"inner_ctrl": values, "pwm": pwm_values(ctrl.pwm)}
+
+
+def inner_ctrl_values(inner_ctrl: Any) -> dict[str, Any]:
+    """Get the arguments of the grid-following or grid-forming controller."""
+    if isinstance(inner_ctrl, CurrentVectorController):
+        gen, law = inner_ctrl.reference_gen, inner_ctrl.current_ctrl
+        return {
+            "reference_gen": arguments(gen, "i_max"),
+            "current_ctrl": arguments(law, "L", "alpha_c", "alpha_i"),
+            "observer": arguments(inner_ctrl.observer, "u_nom", "w_nom", "alpha_pll"),
+            "T_s": inner_ctrl.T_s,
+        }
+    return arguments(inner_ctrl, *GFM_PROMPTS, "T_s")
 
 
 # %%
@@ -407,17 +438,16 @@ def write_model(
     """
     path = Path(path)
     check_supported(mdl, ctrl)
-    block, values = control_block(ctrl), export_values(ctrl)
-    init = init_script(
-        export_plant_variables(mdl), values, INIT_COMMENT, gfl=block is GFL_BLOCK
-    )
-    T_s = T_S_EXPR
+    init = init_script(export_plant_variables(mdl), export_values(ctrl), INIT_COMMENT)
+    block = control_block(ctrl)
+    T_s = sampling_period(block)
     lcl = isinstance(mdl.ac_filter, LCLFilter)
     sch = _Schematic()
+    inner_ctrl = cast(Any, ctrl.inner_ctrl)
     sources: list[tuple[str, StepSignal | float | str]] = [
-        (ENABLE, gate_enable(ctrl, values["T_s"]))
+        (ENABLE, gate_enable(ctrl, inner_ctrl.T_s))
     ]
-    sources += list(grid_references(ctrl, block is GFL_BLOCK, values["T_s"]))
+    sources += list(grid_references(ctrl, block is GFL_BLOCK, inner_ctrl.T_s))
     sources += [("i_c_abc", _abc_probe("i_c", "Measured current"))]
     voltages = _probe("u_gab", ["Measured voltage"])
     voltages += _probe("u_gbc", ["Measured voltage"])
@@ -445,9 +475,4 @@ def simulate(
     ctrl: GridConverterControlSystem,
 ) -> tuple[dict[str, np.ndarray], dict[str, np.ndarray]]:
     """Simulate the PLECS model of a grid converter system, see `plecs.simulate`."""
-    return simulate_plecs(
-        path,
-        t_eval,
-        mdl_outputs=mdl_outputs(mdl),
-        ctrl_outputs=control_block(ctrl).signals,
-    )
+    return simulate_plecs(path, t_eval, mdl_outputs(mdl), control_block(ctrl).signals)

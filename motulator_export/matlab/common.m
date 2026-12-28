@@ -15,7 +15,7 @@
 %   motulator/common/utils/_dead_time.py     averaged_gate_signals
 %   motulator/grid/control/_common.py        CurrentLimiter
 %   motulator/drive/control/_common.py       SpeedController, SpeedObserver,
-%                                            hold_equivalent, matched_pole
+%                                            hold_equivalent
 %
 % Complex space vectors use peak-value scaling, as in motulator. A class is a struct
 % with its functions, which return the modified struct (e.g., self = pi_update(self,
@@ -267,7 +267,7 @@ end
 end
 
 function ctrl = speed_controller(J, alpha_s, alpha_i, tau_M_max)
-%SPEED_CONTROLLER 2DOF PI speed controller (SpeedController); alpha_i = NaN means
+%SPEED_CONTROLLER 2DOF PI speed controller (SpeedController), alpha_i = NaN being
 %   alpha_s.
 if isnan(alpha_i)
     alpha_i = alpha_s;
@@ -279,8 +279,8 @@ ctrl = pi_init(k_p, k_t, k_i/k_t, tau_M_max);
 end
 
 function self = speed_observer_init(k_w, k_tau, J)
-%SPEED_OBSERVER_INIT Speed observer (SpeedObserver); the mechanical system model is
-%   used if J > 0.
+%SPEED_OBSERVER_INIT Speed observer (SpeedObserver), with the mechanical system
+%   model if J > 0.
 self = struct('k_w', k_w, 'k_tau', k_tau, 'J', J, 'w_M', 0, 'tau_L', 0);
 end
 
@@ -324,8 +324,8 @@ self = struct('rate_limit', rate_limit, 'old_y', 0);
 end
 
 function y = rate_limiter_compute_output(self, T_s, u)
-%RATE_LIMITER_COMPUTE_OUTPUT Limited signal; the state is updated with it by
-%   rate_limiter_update.
+%RATE_LIMITER_COMPUTE_OUTPUT Limited signal, with which rate_limiter_update
+%   updates the state.
 du_max = T_s*self.rate_limit;
 y = clip(u, self.old_y - du_max, self.old_y + du_max);
 end
@@ -337,9 +337,9 @@ end
 
 function d_err = inverter_nonlinearity(t_d, u_th, i_0, i_abc, d_abc, u_dc, T_half)
 %INVERTER_NONLINEARITY Duty-ratio error due to the dead time t_d and the threshold
-%   voltage u_th of the power devices (InverterNonlinearity), u_dc being the DC-bus
-%   voltage and T_half the half carrier period. The current direction is sign =
-%   tanh(i/i_0), or the signum function (numpy.sign) if i_0 = 0.
+%   voltage u_th of the power semiconductor devices (InverterNonlinearity), u_dc being
+%   the DC-bus voltage and T_half the half carrier period. The current direction is
+%   sign = tanh(i/i_0), or the signum function (numpy.sign) if i_0 = 0.
 d = d_abc(:);
 % Switching-cycle averaged on-times of the upper and lower switches
 % (averaged_gate_signals), the dead time affecting only the switching legs

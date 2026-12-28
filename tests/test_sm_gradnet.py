@@ -1,12 +1,11 @@
 """
-Test the C port with a GradNet flux map against motulator.
+Test the GradNet maps of the C port against motulator.
 
-This test uses the control system of the example
-examples/drive/flux_vector/plot_6kw_pmsyrm_gn_fvc_fem_harm.py: sensored flux-vector
-control, where the estimated machine model is a GradNet flux map trained on FEM data.
-
-Both the C port and motulator evaluate the GradNets in double precision, so the
-results agree to the rounding errors, within the relative tolerance `RTOL`.
+The maps are those of the example
+examples/drive/flux_vector/plot_6kw_pmsyrm_gn_fvc_fem_harm.py of motulator: the flux
+map of the control system, the lookup tables computed from it, and the current map with
+spatial harmonics of the machine model. The C port and motulator evaluate the GradNets
+in double precision, so the results agree to the rounding errors.
 
 Run from the repository root (requires gcc):
 
@@ -17,17 +16,14 @@ Run from the repository root (requires gcc):
 # %%
 import ctypes
 from math import pi
-from typing import Any, cast
+from typing import Any
 
 import motulator.drive.control.sm as control
 import motulator.drive.gradnet as gn
 import numpy as np
 import pytest
-from motulator.common.utils import abc2complex
-from motulator.common.utils._utils import wrap
 from motulator.drive import model as mdl_model
 from motulator.drive import utils
-from motulator.drive.control._base import Measurements
 
 from motulator_export.plecs._sm import export_gradnet
 from tests.c_port import arr, compile_library, d
@@ -44,7 +40,6 @@ CAPI = r"""
 static GradNet net;
 static SynchronousMachinePars par;
 static SpatialSaturatedSynchronousMachinePars plant_par;
-static VectorControlSystem ctrl;
 
 void set_net(int m, int mu_dim, int n, const double *W, const double *b,
              const double *mu_log, const double *bias, int activation,
@@ -77,17 +72,16 @@ void set_plant(double n_p, double R_s, int k, double *out)
 }
 
 void eval_plant(double psi_d, double psi_q, double theta_M, double w_M,
-                double u_a, double u_b, double tau_L, double J, double *out)
+                double u_a, double u_b, double *out)
 {
-    double complex i_s_dq, d_psi;
-    double tau_M, d_theta_M, d_w_M;
+    double complex i_s_dq;
+    double tau_M;
     double complex psi = psi_d + I * psi_q;
     machine_magnetic_map(&plant_par, psi, plant_par.n_p * theta_M, &i_s_dq, &tau_M);
-    machine_rhs(&plant_par, J, u_a + I * u_b, tau_L, psi, theta_M, w_M, &d_psi,
-                &d_theta_M, &d_w_M);
-    double o[7] = {creal(i_s_dq), cimag(i_s_dq), tau_M, creal(d_psi), cimag(d_psi),
-                   d_theta_M, d_w_M};
-    for (int k = 0; k < 7; k++) {
+    double complex d_psi =
+        machine_flux_rhs(&plant_par, u_a + I * u_b, psi, theta_M, w_M);
+    double o[5] = {creal(i_s_dq), cimag(i_s_dq), tau_M, creal(d_psi), cimag(d_psi)};
+    for (int k = 0; k < 5; k++) {
         out[k] = o[k];
     }
 }
@@ -124,32 +118,6 @@ void luts(double i_s_max, double *out)
     }
 }
 
-void init(const double *c, const double *s)
-{
-    FluxVectorControllerCfg cfg = flux_vector_controller_cfg(c[0]);
-    cfg.alpha_i = c[1];
-    cfg.alpha_o = c[2];
-    cfg.J = c[3];
-    cfg.sensorless = (int)c[4];
-    PIController speed_ctrl = speed_controller(s[0], s[1], NAN, INFINITY);
-    vector_control_system_init(&ctrl, par, &cfg, speed_ctrl);
-}
-
-void step(const double *i_s_abc, double u_dc, double w_M_ref, double theta_M,
-          double *out)
-{
-    Measurements meas = {abc2complex(i_s_abc), u_dc, theta_M, 0.0};
-    vector_control_system_compute_output(&ctrl, &meas, w_M_ref, 1);
-    out[0] = ctrl.ref.d_abc[0];
-    out[1] = ctrl.ref.d_abc[1];
-    out[2] = ctrl.ref.d_abc[2];
-    out[3] = ctrl.fbk.w_M;
-    out[4] = ctrl.fbk.tau_M;
-    out[5] = ctrl.ref.tau_M;
-    out[6] = ctrl.ref.psi_s;
-    out[7] = ctrl.fbk.theta_m;
-    vector_control_system_update(&ctrl);
-}
 """
 
 
@@ -177,7 +145,7 @@ def set_net(dll: ctypes.CDLL, g: dict[str, Any]) -> None:
 
 
 # %%
-# Machine model and control system of the example
+# Machine models of the example
 nom = utils.NominalValues(U=460, I=8.8, f=60, P=5.6e3, tau=29.7)
 base = utils.BaseValues.from_nominal(nom, n_p=2)
 RTOL = 1e-9  # Rounding errors, e.g., of the root finding of the loci
@@ -225,59 +193,6 @@ def test_luts(dll: ctypes.CDLL) -> None:
     check_reference_luts(np.array(out).reshape(6, 111).T, rg, RTOL)
 
 
-def test_control_system(dll: ctypes.CDLL) -> None:
-    """Sensored control system of the example for a sequence of measurements."""
-    est_par = setup(dll)
-    cfg = control.FluxVectorControllerCfg(
-        i_s_max=2 * base.i, alpha_i=0, alpha_o=2 * pi * 8, J=0.05, sensorless=False
-    )
-    speed = {"J": 0.05, "alpha_s": 2 * pi * 4}
-    ctrl = control.VectorControlSystem(
-        control.FluxVectorController(est_par, cfg), control.SpeedController(**speed)
-    )
-    dll.init(arr([cfg.i_s_max, 0.0, 2 * pi * 8, 0.05, 0.0]), arr(list(speed.values())))
-
-    # Measurements: accelerating rotor, current vector in rotor coordinates
-    T_s, n = cfg.T_s, 3000
-    t = np.arange(n) * T_s
-    w_M = 100.0 * t / t[-1]
-    theta_M = np.cumsum(w_M) * T_s
-    i_s_dq = (5 + 10 * np.sin(2 * pi * 5 * t)) + 1j * (8 + 12 * np.cos(2 * pi * 3 * t))
-    i_s_ab = np.exp(1j * 2 * theta_M) * i_s_dq
-    ctrl.set_speed_ref(lambda t_: 50.0 if t_ > 0.05 else 0.0)
-
-    out = (ctypes.c_double * 8)()
-    res_c, res_py = np.zeros((n, 8)), np.zeros((n, 8))
-    for k in range(n):
-        i_abc = [
-            i_s_ab[k].real,
-            0.5 * (-i_s_ab[k].real + np.sqrt(3) * i_s_ab[k].imag),
-            0.5 * (-i_s_ab[k].real - np.sqrt(3) * i_s_ab[k].imag),
-        ]
-        th = float(wrap(theta_M[k]))
-        meas = Measurements(abc2complex(i_abc), 540.0, w_M[k], th)
-        fbk = cast(Any, ctrl.get_feedback(meas))
-        ref = cast(Any, ctrl.compute_output(fbk))
-        ctrl.update(ref, fbk)
-        res_py[k] = [*ref.d_abc, fbk.w_M, fbk.tau_M, ref.tau_M, ref.psi_s, fbk.theta_m]
-        # Same speed reference as in motulator (evaluated at the controller time)
-        dll.step(arr(i_abc), d(540.0), d(ref.w_M), d(th), out)
-        res_c[k] = np.array(out)
-    names = ["d_a", "d_b", "d_c", "w_M", "tau_M", "tau_M_ref", "psi_s_ref", "theta_m"]
-    dev = np.max(np.abs(res_c - res_py) / np.maximum(np.abs(res_py), 1.0), axis=1)
-    k0 = int(np.argmax(dev > 1e-3)) if np.any(dev > 1e-3) else -1
-    if k0 >= 0:
-        print(f"  first deviation at k = {k0}, t = {t[k0]:.5f}")
-        for kk in range(max(k0 - 2, 0), k0 + 2):
-            print("   C ", kk, np.round(res_c[kk], 5))
-            print("   Py", kk, np.round(res_py[kk], 5))
-    err = np.max(np.abs(res_c - res_py), axis=0)
-    scale = np.max(np.abs(res_py), axis=0)
-    for name, e, s in zip(names, err, scale, strict=True):
-        print(f"  {name}: max error {e:.3g} (max value {s:.3g})")
-    assert np.all(err <= RTOL * np.maximum(scale, 1.0))
-
-
 def test_plant(dll: ctypes.CDLL) -> None:
     """Machine model with the GradNet current map with spatial harmonics."""
     current_map = gn.CurrentMapWithHarmonics(gn.load_gradnet(CURRENT_MAP))
@@ -286,13 +201,13 @@ def test_plant(dll: ctypes.CDLL) -> None:
     )
     machine = mdl_model.SynchronousMachine(par)
     set_net(dll, export_gradnet(current_map))
-    out = (ctypes.c_double * 7)()
+    out = (ctypes.c_double * 5)()
     dll.set_plant(d(2), d(0.63), 6, out)
     print(f"  psi_f: C {out[0]:.12f}, Python {par.psi_f:.12f}")
     assert abs(out[0] - par.psi_f) < RTOL * par.psi_f
 
     rng = np.random.default_rng(1)
-    err, scale = np.zeros(4), np.zeros(4)
+    err, scale = np.zeros(3), np.zeros(3)
     for _ in range(200):
         psi = rng.uniform(-0.3, 1.0) + 1j * rng.uniform(-0.8, 0.8)
         theta_M, w_M = rng.uniform(-pi, pi), rng.uniform(-200, 200)
@@ -304,21 +219,19 @@ def test_plant(dll: ctypes.CDLL) -> None:
             d(w_M),
             d(u_s_ab.real),
             d(u_s_ab.imag),
-            d(0.0),
-            d(0.05),
             out,
         )
         # motulator
         machine.state.psi_s_dq = psi
-        machine.state.theta_m = complex(2 * theta_M)
+        machine.state.theta_m = 2 * theta_M
         machine.inp.u_s_ab, machine.inp.w_M = u_s_ab, w_M
         machine.set_outputs(0.0)
         d_psi = machine.rhs(0.0)[0]
-        c = [out[0] + 1j * out[1], out[2], out[3] + 1j * out[4], out[6]]
-        py = [machine.out.i_s_dq, machine.out.tau_M, d_psi, machine.out.tau_M / 0.05]
+        c = [out[0] + 1j * out[1], out[2], out[3] + 1j * out[4]]
+        py = [machine.out.i_s_dq, machine.out.tau_M, d_psi]
         err = np.maximum(err, np.abs(np.subtract(c, py)))
         scale = np.maximum(scale, np.abs(py))
-    names = ["i_s_dq", "tau_M", "d_psi_s_dq", "d_w_M"]
+    names = ["i_s_dq", "tau_M", "d_psi_s_dq"]
     for name, e, s in zip(names, err, scale, strict=True):
         print(f"  {name}: max error {e:.3g} (max value {s:.3g})")
     assert np.all(err <= RTOL * scale)

@@ -4,8 +4,8 @@ PLECS rendering of the netlists of the control systems (see `_netlist`).
 The C blocks are C-Script blocks, the subsystems are PLECS subsystems, and the
 selectors and multiplexers are the Signal Selector and Signal Multiplexer blocks.
 The tags are distributed by Goto and From blocks. A block with a mask is a masked
-subsystem; a C block with a mask contains the C-Script block, whose parameters
-refer to the variables of the mask.
+subsystem, which contains the C-Script block of a C block, whose parameters refer to
+the variables of the mask.
 
 """
 

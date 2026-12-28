@@ -16,12 +16,3 @@ static void native_pwm_settings(PWM *pwm, int mme, double t_d, double u_th,
     pwm_set_min_pulse(pwm, d_min);
     pwm_set_single_update(pwm, single_update);
 }
-
-/* Copy the settings of the PWM (native_pwm_settings) into the PWM of a constructed
- * control system */
-static void native_pwm_copy_settings(PWM *pwm, const PWM *settings)
-{
-    native_pwm_settings(pwm, settings->mme, settings->t_d, settings->u_th,
-                        settings->i_0, settings->feedforward, settings->d_min,
-                        settings->single_update);
-}

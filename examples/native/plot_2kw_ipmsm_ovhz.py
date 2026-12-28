@@ -9,14 +9,12 @@ the *motulator* example :doc:`motulator:drive_examples/vhz/plot_2kw_ipmsm_ovhz`.
 """
 
 # %%
+import matplotlib.pyplot as plt
 import motulator.drive.control.sm as control
 import numpy as np
 from motulator.drive import model, utils
 
 from motulator_export import native
-
-# %%
-# Compute base values based on the nominal values.
 
 nom = utils.NominalValues(U=370, I=4.3, f=75, P=2.2e3, tau=14)
 base = utils.BaseValues.from_nominal(nom, n_p=3)
@@ -34,8 +32,8 @@ mdl = model.Drive(machine, mechanics, converter)
 # Configure the control system.
 
 est_par = par  # Assume accurate model parameter estimates
-cfg = control.ObserverBasedVHzControllerCfg(i_s_max=1.5 * base.i)
-vhz_ctrl = control.ObserverBasedVHzController(est_par, cfg)
+reference_gen = control.ReferenceGenerator(est_par, i_s_max=1.5 * base.i)
+vhz_ctrl = control.ObserverBasedVHzController(est_par, reference_gen)
 ctrl = control.VHzControlSystem(vhz_ctrl)
 
 # %%
@@ -56,3 +54,4 @@ mdl.mechanics.set_external_load_torque(utils.SequenceGenerator(times, values))
 sim = native.Simulation(mdl, ctrl)
 res = sim.simulate(t_stop)
 utils.plot(res, base)
+plt.show()

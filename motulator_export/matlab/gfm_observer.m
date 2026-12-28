@@ -4,15 +4,15 @@
 % blocks (mfun_*.m) by motulator_export.simulink.
 %
 % Python counterpart:
-%   motulator/grid/control/_gfm_observer.py  Observer,
+%   motulator/grid/control/_gfm_observer.py  DisturbanceObserver,
 %                                            ObserverBasedGridFormingController
 
-function self = gfm_observer_init(u_nom, w_nom, L, alpha_o, T_s, R)
-%GFM_OBSERVER_INIT Discrete-time disturbance observer (Observer), with the
+function self = gfm_observer_init(u_nom, w_nom, L, R, alpha_o, T_s)
+%GFM_OBSERVER_INIT Discrete-time disturbance observer (DisturbanceObserver), with the
 %   coefficients of the hold-equivalent model and the observer gain.
-phi = exp(-1i*w_nom*T_s);
-gamma_g = (phi - 1)/(1i*w_nom*L);
-self = struct('L', L, 'R', R, 'w_g', w_nom, 'phi', phi, 'gamma_c', T_s*phi/L, ...
+Phi = exp(-1i*w_nom*T_s);
+gamma_g = (Phi - 1)/(1i*w_nom*L);
+self = struct('L', L, 'R', R, 'w_g', w_nom, 'Phi', Phi, 'gamma_c', T_s*Phi/L, ...
     'gamma_g', gamma_g, 'k_o', (1 - exp(-alpha_o*T_s))/gamma_g, 'theta_c', 0, ...
     'u_g', complex(u_nom), 'i_c', complex(0));
 end
@@ -23,9 +23,8 @@ function out = gfm_observer_compute_output(self, u_c_ab, i_c_ab)
 %   (the field u_c is zero, and u_dc is not included).
 theta_c = self.theta_c;
 % Measured values in synchronous coordinates
-rot = exp(-1i*theta_c);
-i_c = rot*i_c_ab;
-u_c_zoh = rot*u_c_ab;
+i_c = exp(-1i*theta_c)*i_c_ab;
+u_c_zoh = exp(-1i*theta_c)*u_c_ab;
 % Correct the predicted grid-voltage estimate
 u_g = self.u_g + self.k_o*(i_c - self.i_c);
 v_c = u_g + 1i*self.w_g*self.L*i_c;
@@ -39,7 +38,7 @@ end
 function self = gfm_observer_update(self, T_s, out)
 %GFM_OBSERVER_UPDATE Predict the current, the grid voltage being constant in these
 %   coordinates.
-self.i_c = self.phi*out.i_c + self.gamma_c*out.u_c_zoh ...
+self.i_c = self.Phi*out.i_c + self.gamma_c*out.u_c_zoh ...
     + self.gamma_g*(out.u_g + self.R*out.i_c);
 self.u_g = out.u_g;
 self.theta_c = wrap(self.theta_c + T_s*self.w_g);

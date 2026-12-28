@@ -97,7 +97,7 @@ static void mdlStart(SimStruct *S)
         return;
     }
     if (PDIM(1) != 1) {
-        SetErrorMessage("R_a must be a scalar.");
+        SetErrorMessage("R_a_ must be a scalar.");
         return;
     }
     if (PDIM(2) != 1) {

@@ -38,6 +38,8 @@
 #define PARAM(i) (PDIM(i) > 0 ? P(i, 0) : NAN)
 
 static IMFluxTorqueController self;
+static double T_s; /* Sampling period */
+static IMObserverOutputs fbk;
 
 /* Ports and parameters of the C-Script */
 static const int INPUT_WIDTHS[] = {2, 22};
@@ -45,7 +47,7 @@ static const int FEEDTHROUGH[] = {1, 1};
 static const int OUTPUT_WIDTHS[] = {2};
 #define NUM_INPUTS 2
 #define NUM_OUTPUTS 1
-#define NUM_PARAMS 7
+#define NUM_PARAMS 9
 
 static void mdlInitializeSizes(SimStruct *S)
 {
@@ -81,12 +83,21 @@ static void mdlInitializeSizes(SimStruct *S)
         }
         ssSetSFcnParamTunable(S, k, SS_PRM_NOT_TUNABLE);
     }
+    if (ssGetSimMode(S) == SS_SIMMODE_SIZES_CALL_ONLY
+        && mxIsEmpty(ssGetSFcnParam(S, 3))) {
+        return; /* Not evaluated yet, e.g., in a library */
+    }
+    if (ParamDim(3, 0) * ParamDim(3, 1) != 1
+        || !(ParamRealData(3, 0) > 0.0)) {
+        SetErrorMessage("The sampling period must be a positive scalar.");
+        return;
+    }
 #endif
 }
 
 static void mdlInitializeSampleTimes(SimStruct *S)
 {
-    ssSetSampleTime(S, 0, INHERITED_SAMPLE_TIME);
+    ssSetSampleTime(S, 0, ParamRealData(3, 0));
     ssSetOffsetTime(S, 0, 0.0);
 }
 
@@ -94,38 +105,39 @@ static void mdlInitializeSampleTimes(SimStruct *S)
 static void mdlStart(SimStruct *S)
 {
     if (PDIM(0) != 1) {
-        SetErrorMessage("alpha_psi must be a scalar.");
-        return;
-    }
-    if (PDIM(1) != 1) {
         SetErrorMessage("alpha_tau must be a scalar.");
         return;
     }
-    if (PDIM(2) != 1) {
-        SetErrorMessage("par_n_p must be a scalar.");
-        return;
-    }
     if (PDIM(3) != 1) {
-        SetErrorMessage("par_R_s must be a scalar.");
+        SetErrorMessage("T_s must be a scalar.");
         return;
     }
     if (PDIM(4) != 1) {
-        SetErrorMessage("par_R_r must be a scalar.");
+        SetErrorMessage("par_n_p must be a scalar.");
         return;
     }
     if (PDIM(5) != 1) {
-        SetErrorMessage("par_L_ell must be a scalar.");
+        SetErrorMessage("par_R_s must be a scalar.");
         return;
     }
     if (PDIM(6) != 1) {
+        SetErrorMessage("par_R_r must be a scalar.");
+        return;
+    }
+    if (PDIM(7) != 1) {
+        SetErrorMessage("par_L_ell must be a scalar.");
+        return;
+    }
+    if (PDIM(8) != 1) {
         SetErrorMessage("par_L_s must be a scalar.");
         return;
     }
     /* Machine model (InductionMachinePars) */
-    InductionMachinePars par = {P(2, 0), P(3, 0), P(4, 0),
-                                P(5, 0), P(6, 0)};
-    im_flux_torque_ctrl_init(&self, par, P(0, 0), P(1, 0),
-                             0.0); /* No integral action */
+    InductionMachinePars par = {P(4, 0), P(5, 0), P(6, 0),
+                                P(7, 0), P(8, 0)};
+    im_flux_torque_ctrl_init(&self, par, P(0, 0), PARAM(1),
+                             PARAM(2));
+    T_s = P(3, 0);
 }
 
 static void mdlOutputs(SimStruct *S, int_T tid)
@@ -135,13 +147,19 @@ static void mdlOutputs(SimStruct *S, int_T tid)
     for (int k = 0; k < FBK_WIDTH; k++) {
         fbk_u[k] = InputSignal(1, k);
     }
-    IMObserverOutputs fbk;
     im_observer_outputs_unpack(fbk_u, &fbk);
     double complex u_s_ref =
         im_flux_torque_ctrl_compute_output(&self, InputSignal(0, 0),
                                            InputSignal(0, 1), &fbk);
     OutputSignal(0, 0) = creal(u_s_ref);
     OutputSignal(0, 1) = cimag(u_s_ref);
+}
+
+#define MDL_UPDATE
+static void mdlUpdate(SimStruct *S, int_T tid)
+{
+    UNUSED_ARG(tid);
+    im_flux_torque_ctrl_update(&self, T_s, &fbk);
 }
 
 static void mdlTerminate(SimStruct *S)

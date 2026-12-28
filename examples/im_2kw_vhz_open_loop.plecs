@@ -9,7 +9,7 @@ Plecs {
   InitStep      "-1"
   RelTol        "1e-6"
   AbsTol        "-1"
-  InitializationCommands "% Generated from motulator. The blocks of the control system have masks of the\n% arguments of their classes, which refer to the structs below, as in the\n% motulator API.\n\n%% System model\nmachine.n_p = 2;\nmachine.R_s = 3.7;\nmachine.R_R = 2.1;\nmachine.L_sgm = 0.021;\nmachine.L_M = 0.224;\nmechanics.J = 0.015;\nmechanics.w_M0 = 0;\nmechanics.theta_M0 = 0;\nconverter.u_dc = 540;\n\n%% Control system ([] = None, the default)\n% Open-loop V/Hz control (OpenLoopVHzController): the V/Hz curve\n% u_s_ref = u_0 + k*w_s by the voltage u_0 at zero frequency (V) and the\n% slope k (Vs), each [real part, imaginary part]\nvhz_ctrl.n_p = 2;\nvhz_ctrl.u_s_ref.u_0 = [0.0 0.0];\nvhz_ctrl.u_s_ref.k = [0.0 1.0395957349782348];\nvhz_ctrl.T_s = 0.00025;\n% Slew rate of the speed reference (VHzControlSystem), mechanical rad/s^2\nslew_rate = 2*pi*60;\n% PWM: the duty-ratio error model d_err = InverterNonlinearity(t_d, u_th,\n% sign) with sign = tanh(i/i_0) (np.sign if i_0 = 0, no error model if\n% t_d = u_th = 0), its compensation, the minimum duty ratio of a switching\n% leg, the single update (1) or the double update (0) of the duty ratios,\n% and the overmodulation ('MPE' or 'MME')\npwm.t_d = 0;\npwm.u_th = 0;\npwm.i_0 = 0;\npwm.feedforward = 1;\npwm.d_min = 0;\npwm.single_update = 0;\npwm.overmodulation = 'MME';\n"
+  InitializationCommands "% Generated from motulator. The blocks of the control system have masks of the\n% arguments of their classes, which refer to the structs below, as in the\n% motulator API.\n\n%% System model\nmachine.n_p = 2;\nmachine.R_s = 3.7;\nmachine.R_R = 2.1;\nmachine.L_sgm = 0.021;\nmachine.L_M = 0.224;\nmechanics.J = 0.015;\nmechanics.w_M0 = 0;\nmechanics.theta_M0 = 0;\nconverter.u_dc = 540;\n\n%% Control system ([] = None, the default)\n% V/Hz curve u_0 + k*w_s\nvhz_ctrl.u_s_ref.u_0 = [0.0 0.0];\nvhz_ctrl.u_s_ref.k = [0.0 1.0395957349782348];\n% V/Hz controller\nvhz_ctrl.n_p = 2;\nvhz_ctrl.T_s = 0.00025;\n% Slew rate of the speed reference (mechanical rad/s^2)\nslew_rate = 2*pi*60;\n% PWM: the duty-ratio error model d_err = InverterNonlinearity(t_d, u_th,\n% sign) with sign = tanh(i/i_0) (np.sign if i_0 = 0, no error model if\n% t_d = u_th = 0), its compensation, the minimum duty ratio of a switching\n% leg, the single update (1) or the double update (0) of the duty ratios,\n% and the overmodulation ('MPE' or 'MME')\npwm.t_d = 0;\npwm.u_th = 0;\npwm.i_0 = 0;\npwm.feedforward = 1;\npwm.d_min = 0;\npwm.single_update = 0;\npwm.overmodulation = 'MME';\n"
   Schematic {
     Location      [0, 0; 1000, 520]
     ZoomFactor    1
@@ -119,14 +119,14 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "Open-loop VHz control (motulator)"
-      MaskDescription "Open-loop V/Hz control of an induction machine drive (VHzControlSystem with OpenLoopVHzController). The speed reference is in mechanical rad/s, and the monitored current is in the coordinates of the controller. Each class of motulator is a block with a mask of its arguments, nested as in motulator: the arguments of VHzControlSystem are structs of the arguments of its parts, from which the blocks inside get their parameters as in the constructors of motulator. The sampling period is cfg.T_s of the inner controller. The input enable is the gate enable (ControlSystem.set_enable): while it is zero, the control system runs in standby for the blocked gates, computing its standby output without measuring the converter voltage, as in motulator."
-      MaskInit      "% Sampling period (cfg.T_s of ObserverBasedVHzController, or T_s of\n% OpenLoopVHzController)\nif isfield(vhz_ctrl, 'cfg')\n  T_s = vhz_ctrl.cfg.T_s;\nelse\n  T_s = vhz_ctrl.T_s;\nend\n"
+      MaskDescription "Open-loop V/Hz control of an induction machine drive (VHzControlSystem with OpenLoopVHzController). The speed reference is in mechanical rad/s, and the monitored current is in the coordinates of the controller. Each class of motulator is a block with a mask of its arguments, nested as in motulator: the arguments of VHzControlSystem are structs of the arguments of its parts, from which the blocks inside get their parameters. The input enable is the gate enable (ControlSystem.set_enable): while it is zero, the gates are blocked, and the control system runs in standby, as in motulator."
+      MaskInit      "T_s = vhz_ctrl.T_s;\n"
       MaskIconFrame on
       MaskIconOpaque off
       MaskIconRotates on
       Parameter {
         Variable      "vhz_ctrl"
-        Prompt        "vhz_ctrl: V/Hz controller (OpenLoopVHzController) as a struct of its arguments"
+        Prompt        "vhz_ctrl: V/Hz controller (OpenLoopVHzController) as a struct"
         Type          FreeText
         Value         "vhz_ctrl"
         Show          off
@@ -616,7 +616,7 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "PWM (motulator)"
-      MaskDescription "Space-vector PWM with the minimum-phase-error (MPE) or the minimum-magnitude-error (MME) overmodulation (PWM), with the duty-ratio error model d_err = InverterNonlinearity(t_d, u_th, sign) and its compensation, the minimum pulses, and the single update. The blocks inside are its methods compute_output and get_realized_voltage. While the gates are blocked (the input enable is zero), the realized voltage is unknown (NaN), so the observers run on their open-circuit model, as in get_feedback of the control system."
+      MaskDescription "Space-vector PWM with the minimum-phase-error (MPE) or the minimum-magnitude-error (MME) overmodulation (PWM), with the duty-ratio error model d_err = InverterNonlinearity(t_d, u_th, sign) and its compensation, the minimum pulses, and the single update. The blocks inside are its methods compute_output and get_realized_voltages. While the gates are blocked (the input enable is zero), the realized voltage is unknown (NaN), so the observers run on their open-circuit model, as in get_feedback of the control system."
       MaskInit      "% MME overmodulation, or MPE\nmme = strcmp(overmodulation, 'MME');\n"
       MaskIconFrame on
       MaskIconOpaque off
@@ -979,7 +979,7 @@ Plecs {
     }
     Component {
       Type          CScript
-      Name          "get_realized_voltage"
+      Name          "get_realized_voltages"
       Show          on
       Position      [430, 55]
       Direction     up
@@ -1089,7 +1089,7 @@ Plecs {
     }
     Component {
       Type          From
-      Name          "From get_realized_voltage.enable"
+      Name          "From get_realized_voltages.enable"
       Show          off
       Position      [341, 45]
       Direction     right
@@ -1127,9 +1127,9 @@ Plecs {
     }
     Connection {
       Type          Signal
-      SrcComponent  "From get_realized_voltage.enable"
+      SrcComponent  "From get_realized_voltages.enable"
       SrcTerminal   1
-      DstComponent  "get_realized_voltage"
+      DstComponent  "get_realized_voltages"
       DstTerminal   1
     }
     Connection {
@@ -1143,7 +1143,7 @@ Plecs {
         DstTerminal   1
       }
       Branch {
-        DstComponent  "get_realized_voltage"
+        DstComponent  "get_realized_voltages"
         DstTerminal   2
       }
     }
@@ -1175,20 +1175,20 @@ Plecs {
       }
       Branch {
         Points        [300, 65]
-        DstComponent  "get_realized_voltage"
+        DstComponent  "get_realized_voltages"
         DstTerminal   3
       }
     }
     Connection {
       Type          Signal
-      SrcComponent  "get_realized_voltage"
+      SrcComponent  "get_realized_voltages"
       SrcTerminal   4
       DstComponent  "u_c_ab"
       DstTerminal   1
     }
     Connection {
       Type          Signal
-      SrcComponent  "get_realized_voltage"
+      SrcComponent  "get_realized_voltages"
       SrcTerminal   5
       Points        [510, 60; 510, 90]
       DstComponent  "u_c_zoh_ab"

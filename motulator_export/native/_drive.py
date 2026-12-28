@@ -25,20 +25,19 @@ Supported:
 from typing import Any, cast
 
 import motulator.drive.gradnet as gn
-from motulator.common.control._controllers import PIController
-from motulator.drive.control._base import VectorControlSystem
+from motulator.common.control import PIController
+from motulator.drive.control.im import (
+    InductionMachineInvGammaPars,
+    InductionMachinePars,
+)
+from motulator.drive.control.sm import SynchronousMachinePars, VectorControlSystem
 from motulator.drive.model import (
     Drive,
     ExternalRotorSpeed,
     InductionMachine,
     MechanicalSystem,
-    SynchronousMachine,
-)
-from motulator.drive.utils._parameters import (
-    InductionMachineInvGammaPars,
-    InductionMachinePars,
     SpatialSaturatedSynchronousMachinePars,
-    SynchronousMachinePars,
+    SynchronousMachine,
 )
 from motulator.grid.model import GridConverterSystem
 
@@ -67,7 +66,6 @@ DRIVE_API: Signatures = {
     "external_rotor_speed": (c_void_p, [c_void_p]),
     "friction": (c_void_p, [c_void_p]),
     "load_torque": (c_void_p, [c_void_p]),
-    "set_observer_speed": (None, [c_void_p, c_double]),
     "set_speed_controller": (None, [c_void_p] + [c_double] * 4),
     "set_torque_control": (None, [c_void_p]),
     "speed_reference": (c_void_p, [c_void_p]),

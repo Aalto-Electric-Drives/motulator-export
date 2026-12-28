@@ -2,7 +2,8 @@
  * Current-vector control of synchronous machine drives, ported from motulator.
  *
  * Python counterparts:
- *   motulator/drive/control/_sm_current_vector.py  CurrentVectorControllerCfg,
+ *   motulator/drive/control/_sm_current_vector.py  CurrentController,
+ *                                                  DiscreteCurrentController,
  *                                                  CurrentVectorController
  *   motulator/drive/control/_base.py               VectorControlSystem
  *   motulator/common/control/_controllers.py       ComplexPIController,
@@ -10,8 +11,7 @@
  *
  * The observer (SpeedFluxObserver) and the reference generator (ReferenceGenerator,
  * with the current reference) are those of flux-vector control (sm_flux_vector.h),
- * and so are the feedback signals, the references, and the measurements. Only the
- * offline reference generation is supported.
+ * and so are the feedback signals, the references, and the measurements.
  */
 
 #ifndef MOTULATOR_SM_CURRENT_VECTOR_H
@@ -19,9 +19,9 @@
 
 #include "sm_flux_vector.h"
 
-/* Current controller (current_ctrl of CurrentVectorController): the currents are
- * mapped to the flux linkages by the machine model, which are controlled by the 2DOF
- * PI controller (ComplexPIController) or, if discrete is nonzero, by the direct
+/* Current controller (CurrentController, or DiscreteCurrentController if discrete is
+ * nonzero): the currents are mapped to the flux linkages by the machine model, which
+ * are controlled by the 2DOF PI controller (ComplexPIController) or the direct
  * discrete-time controller (DiscreteComplexController) */
 typedef struct {
     SynchronousMachinePars par;
@@ -38,9 +38,9 @@ typedef struct {
     SpeedFluxObserver observer;
 } SMCurrentVectorController;
 
-/* Current-vector controller configuration (CurrentVectorControllerCfg). As in
- * FluxVectorControllerCfg, the optional parameters default to None, represented by
- * NAN, k_f is zero, and the observer gain is k_o(w_m) = k_o[0] + k_o[1]*abs(w_m). */
+/* Arguments of the parts of the current-vector controller (ReferenceGenerator, the
+ * current controller, and SpeedFluxObserver) and its sampling period, as those of the
+ * flux-vector controller */
 typedef struct {
     double i_s_max;
     double alpha_c;
@@ -77,7 +77,6 @@ typedef struct {
     int release_step; /* First sampling instant after the release */
 } SMCVCControlSystem;
 
-static SMCurrentVectorControllerCfg sm_current_vector_controller_cfg(double i_s_max);
 
 static void sm_cvc_control_system_init(SMCVCControlSystem *self,
                                        SynchronousMachinePars par,

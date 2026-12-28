@@ -8,33 +8,25 @@ with a mask of the arguments of its class (see `_control`):
   blocks of its methods (`get_measurement` and `modulate`), the monitored signals,
   the `RateLimiter` of the speed reference, the `PWM` (with the MME overmodulation by
   default), and the `OpenLoopVHzController`
-- OpenLoopVHzController(n_p, u_s_ref, T_s), whose affine V/Hz curve u_s_ref is
-  given by its coefficients (see `_im.vhz_curve`)
+- OpenLoopVHzController, whose affine V/Hz curve u_s_ref is given by its coefficients
+  (see `_im.vhz_curve`)
 
-The mask of the VHzControlSystem has its arguments from the model initialization
-(`init_script`): the V/Hz controller `vhz_ctrl` (the struct of its arguments), the
-slew rate `slew_rate` of the speed reference, and the PWM `pwm`. The signal vectors
-are defined in `im_open_loop_vhz.h`.
+The signal vectors are defined in `im_open_loop_vhz.h`.
 
 """
-
-from typing import Any
 
 from motulator_export.plecs._common import ENABLE
 from motulator_export.plecs._control import (
     SAMPLING,
     Signals,
     abc_input,
-    assign,
     checks,
     complex_in,
     complex_out,
     control_block,
     get_measurement,
-    init_header,
     mask_params,
     monitor,
-    pwm_init,
     vhz_control_system,
 )
 from motulator_export.plecs._netlist import (
@@ -227,27 +219,3 @@ VHZ_BLOCK = control_block(
     "OpenLoopVHzController",
     cls="VHzControlSystem",
 )
-
-
-# %%
-def init_script(
-    variables: list[tuple[str, Any]], values: dict[str, Any], comment: str
-) -> str:
-    """
-    Model initialization: the variables of the system model, and the structs of the
-    control system (vhz_ctrl, slew_rate, and pwm) from the parameter values of the
-    control system (`_im.export_vhz_values`).
-    """
-    return (
-        init_header(variables, comment)
-        + "% Open-loop V/Hz control (OpenLoopVHzController): the V/Hz curve\n"
-        "% u_s_ref = u_0 + k*w_s by the voltage u_0 at zero frequency (V) and the\n"
-        "% slope k (Vs), each [real part, imaginary part]\n"
-        + assign("vhz_ctrl.n_p", values["n_p"])
-        + assign("vhz_ctrl.u_s_ref.u_0", values["u_0"])
-        + assign("vhz_ctrl.u_s_ref.k", values["k"])
-        + assign("vhz_ctrl.T_s", values["T_s"])
-        + "% Slew rate of the speed reference (VHzControlSystem), mechanical rad/s^2\n"
-        + assign("slew_rate", values["slew_rate"])
-        + pwm_init(values)
-    )

@@ -38,11 +38,11 @@
 
 
 /* Ports and parameters of the C-Script */
-static const int INPUT_WIDTHS[] = {1, 1, 1, 2, 13};
-static const int FEEDTHROUGH[] = {1, 1, 1, 1, 1};
-static const int OUTPUT_WIDTHS[] = {1, 1, 2};
-#define NUM_INPUTS 5
-#define NUM_OUTPUTS 3
+static const int INPUT_WIDTHS[] = {1, 1, 1};
+static const int FEEDTHROUGH[] = {1, 1, 1};
+static const int OUTPUT_WIDTHS[] = {1, 1};
+#define NUM_INPUTS 3
+#define NUM_OUTPUTS 2
 #define NUM_PARAMS 0
 
 static void mdlInitializeSizes(SimStruct *S)
@@ -96,24 +96,13 @@ static void mdlStart(SimStruct *S)
 static void mdlOutputs(SimStruct *S, int_T tid)
 {
     UNUSED_ARG(tid);
-    double fbk_u[FBK_WIDTH];
-    for (int k = 0; k < FBK_WIDTH; k++) {
-        fbk_u[k] = InputSignal(4, k);
-    }
-    GFLFeedbacks fbk;
-    gfl_feedbacks_unpack(fbk_u, &fbk);
-    /* References of compute_output, or while the gates are blocked, of
-     * compute_standby_output */
+    /* References, or while the gates are blocked, of compute_standby_output */
     if (InputSignal(0, 0) > 0.0) {
         OutputSignal(0, 0) = InputSignal(1, 0);
         OutputSignal(1, 0) = InputSignal(2, 0);
-        OutputSignal(2, 0) = InputSignal(3, 0);
-        OutputSignal(2, 1) = InputSignal(3, 1);
     } else {
         OutputSignal(0, 0) = 0.0;
         OutputSignal(1, 0) = 0.0;
-        OutputSignal(2, 0) = creal(fbk.i_c);
-        OutputSignal(2, 1) = cimag(fbk.i_c);
     }
 }
 

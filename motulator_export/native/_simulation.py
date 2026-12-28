@@ -3,26 +3,29 @@
 import os
 import warnings
 from collections.abc import Mapping
-from dataclasses import replace
+from math import isclose
 from types import SimpleNamespace
 from typing import Any, cast
 
 import numpy as np
-from motulator.common.control._base import ControlSystem
+from motulator.common.control import ControlSystem
 from motulator.common.model import (
     CompositeModel,
     CompositeModelTimeSeries,
     DiodeBridge,
-    SolverCfg,
+    Model,
+    ModelTimeSeries,
+    SimulationResults,
+    Subsystem,
     VoltageSourceConverter,
 )
-from motulator.common.model._base import Model, ModelTimeSeries
-from motulator.common.model._simulation import SimulationResults
+from motulator.common.utils import wrap
 from tqdm import tqdm
 
 from motulator_export._common import split_system
 from motulator_export.native._grid import GridConverterNativeSystem
 from motulator_export.native._im import InductionMachineDriveSystem
+from motulator_export.native._signals import save_signals
 from motulator_export.native._sm import SynchronousMachineDriveSystem
 from motulator_export.native._system import ERRORS, NativeSystem
 
@@ -33,7 +36,7 @@ SYSTEMS = [
     GridConverterNativeSystem,
 ]
 
-# Number of runs between the updates of the progress bar
+# Number of parts of a simulation, the progress bar being updated after each
 _CHUNKS = 100
 
 
@@ -45,13 +48,13 @@ class Simulation:
     the interface and the results of `motulator.common.model.Simulation`. As in
     motulator, the results are also stored in the time series of `mdl` and `ctrl`,
     and the states of `mdl` are updated. The control system runs in C from its
-    initial state, so the states of `ctrl` are not used or updated. A drive fed from a
-    diode bridge is given as a composite model of the diode bridge and the drive, with
-    the control system of the drive by its name, as in motulator.
+    initial state, and the states of `ctrl` are not updated. A drive fed from a diode
+    bridge is given as a composite model of the diode bridge and the drive, with the
+    control system of the drive by its name, as in motulator.
 
-    The parameters are read at the first call of `simulate`, and the references and
-    the load torque at each call. They can be constants, `StepSignal` objects
-    (fastest), or functions of time.
+    The parameters are read at the first call of `simulate`, and the references, the
+    load torque, the external rotor speed, and the grid voltage at each call. These
+    signals can be constants, `StepSignal` objects (fastest), or functions of time.
 
     Parameters
     ----------
@@ -63,11 +66,18 @@ class Simulation:
         Discrete-time control system, of a composite model by the name of the drive.
     show_progress : bool, optional
         Show progress during simulation, defaults to True.
-    cfg : SolverCfg, optional
-        Solver configuration parameters. Only the method "RK45" is supported.
     t_start : float, optional
         First sampling instant (s) of the control system, defaults to the initial
         time of the model.
+    max_step : float, optional
+        Maximum step size (s) of the solver. Defaults to None, i.e., 1e-4 s while the
+        gates of a converter are blocked, and unlimited otherwise.
+    method : str, optional
+        Integration method, only "RK45" (the default) supported.
+    rtol : float, optional
+        Relative tolerance of the solver, defaults to 1e-3.
+    atol : float, optional
+        Absolute tolerance of the solver, defaults to 1e-6.
 
     """
 
@@ -76,13 +86,15 @@ class Simulation:
         mdl: Model,
         ctrl: ControlSystem | Mapping[str, ControlSystem],
         show_progress: bool = True,
-        cfg: SolverCfg | None = None,
         t_start: float | None = None,
+        max_step: float | None = None,
+        method: str = "RK45",
+        rtol: float = 1e-3,
+        atol: float = 1e-6,
     ) -> None:
         if os.environ.get("BUILDING_DOCS") == "1":
             show_progress = False
         self.show_progress = show_progress
-        self.cfg = cfg if cfg is not None else SolverCfg()
         self.mdl = mdl
         self.ctrl = ctrl
         # The model and the control system of the drive or the grid converter, and the
@@ -96,13 +108,24 @@ class Simulation:
                 "converter systems (GridConverterSystem) supported"
             )
         system.check_supported(sub_mdl, sub_ctrl, front)
-        self._solver_cfg = _solver_cfg(self.cfg)
-        if t_start is not None:
-            if not mdl.t0 <= t_start < np.inf:
-                raise ValueError("t_start must not be earlier than the model time")
-            sub_ctrl.t = t_start
+        if method != "RK45":
+            raise NotImplementedError("Only the solver method RK45 supported")
+        if not atol >= 0:
+            raise ValueError("atol must be nonnegative")
+        if max_step is not None and not max_step > 0:
+            raise ValueError("max_step must be positive")
+        rtol_min = 100 * np.finfo(float).eps  # As in scipy
+        if rtol < rtol_min:
+            msg = f"rtol is too small, setting rtol = {rtol_min}"
+            warnings.warn(msg, UserWarning, stacklevel=2)
+        self.max_step = max_step
+        self.method = method
+        self.rtol = max(rtol, rtol_min)
+        self.atol = atol
         self._system_type = system
         self._t_start = mdl.t0 if t_start is None else t_start
+        if not mdl.t0 <= self._t_start < np.inf:
+            raise ValueError("t_start must not be earlier than the model time")
         self._system: NativeSystem | None = None
 
     def simulate(self, t_stop: float = 1.0, N_eval: int = 0) -> SimulationResults:
@@ -123,17 +146,21 @@ class Simulation:
             points is selected by the solver.
 
         """
-        if not np.isfinite(t_stop):
-            raise ValueError("t_stop must be finite")
         if N_eval < 0:
             raise ValueError("N_eval must be nonnegative")
         mdl = self.mdl
-        sub_mdl, ctrl, front = self._parts
+        # The tolerance covers the rounding errors of the accumulated sampling periods
+        if not all(isclose(model.t0, mdl.t0) for model in _models(mdl)):
+            raise ValueError("The models of a composite model must be at the same time")
+        if not mdl.t0 <= t_stop < np.inf:
+            raise ValueError(
+                f"The model is at t = {mdl.t0:.6g} s. Give a later t_stop to continue "
+                "or create a new model to start again."
+            )
+        sub_mdl, ctrl, _ = self._parts
+        if self._system is None:
+            self._system = self._start()
         system = self._system
-        if system is None:
-            system = self._system_type(sub_mdl, ctrl, front)
-            system.start(mdl, self._t_start, ctrl.t, self._solver_cfg)
-            self._system = system
         system.set_signals(sub_mdl, ctrl)
         system.set_enable(ctrl)
 
@@ -161,9 +188,7 @@ class Simulation:
         finally:
             if progress_bar is not None:
                 progress_bar.close()
-            # Save the results, and the model ends at the states of the simulation,
-            # with the switching state of the converter (set by the simulation of
-            # motulator at the switching instants)
+            # Save the results, and set the model to the final states of the simulation
             _save(system, mdl, ctrl)
             _set_final_state(system, mdl)
         if status != 0:
@@ -171,20 +196,19 @@ class Simulation:
             warnings.warn(msg, RuntimeWarning, stacklevel=2)
         return _results(mdl, self.ctrl, status == 0)
 
-
-def _solver_cfg(cfg: SolverCfg) -> SolverCfg:
-    """Check the solver configuration, limiting the relative tolerance as scipy."""
-    if cfg.method != "RK45":
-        raise NotImplementedError("Only the solver method RK45 supported")
-    if not cfg.atol >= 0:
-        raise ValueError("atol must be nonnegative")
-    if cfg.max_step is not None and not cfg.max_step > 0:
-        raise ValueError("max_step must be positive")
-    rtol_min = 100 * np.finfo(float).eps
-    if cfg.rtol < rtol_min:
-        msg = f"rtol is too small, setting rtol = {rtol_min}"
-        warnings.warn(msg, UserWarning, stacklevel=3)
-    return replace(cfg, rtol=max(cfg.rtol, rtol_min))
+    def _start(self) -> NativeSystem:
+        """Create the system and start it at the first sampling instant."""
+        mdl, ctrl, front = self._parts
+        if ctrl._has_run:
+            raise ValueError(
+                "The control system has already been run. Create a new one."
+            )
+        system = self._system_type(mdl, ctrl, front)
+        t_start = max(self._t_start, self.mdl.t0)
+        system.start(self.mdl, t_start, self.max_step, self.rtol, self.atol)
+        ctrl.start(t_start)
+        ctrl._has_run = True
+        return system
 
 
 def _set_final_state(system: NativeSystem, mdl: Model) -> None:
@@ -241,21 +265,28 @@ def _save(system: NativeSystem, mdl: Model, ctrl: ControlSystem) -> None:
     n = len(system.fields(control=False))
     m = 1 + 2 * n
     z = data[:, 1:m:2] + 1j * data[:, 2:m:2]
-    for model in _models(mdl):
-        model._t.extend(data[:, 0])
+    known: dict[Subsystem, dict[str, np.ndarray]] = {}
     index = 0
     for subsystem in mdl.subsystems.values():
-        index = subsystem.extend_state_history(z.T, index)
+        known[subsystem] = {}
+        for name, x0 in vars(subsystem.state).items() if subsystem.state else ():
+            size = np.size(x0)
+            x = z[:, index : index + size] if np.ndim(x0) else z[:, index]
+            x = x if np.iscomplexobj(x0) else x.real
+            known[subsystem][name] = wrap(x) if name in subsystem.angles else x
+            index += size
     for converter in mdl.converters:
         if isinstance(converter, VoltageSourceConverter):
-            history = converter._history
-            history["q_c_ab"].extend(data[:, m] + 1j * data[:, m + 1])
-            history["s_c_ab"].extend(data[:, m + 2] + 1j * data[:, m + 3])
-            history["enabled"].extend(bool(e) for e in data[:, m + 4])
-            history["u_c_ab"].extend(data[:, m + 5] + 1j * data[:, m + 6])
+            known[converter] = {
+                "q_c_ab": data[:, m] + 1j * data[:, m + 1],
+                "s_c_ab": data[:, m + 2] + 1j * data[:, m + 3],
+                "enabled": data[:, m + 4] != 0,
+                "u_c_ab": data[:, m + 5] + 1j * data[:, m + 6],
+            }
         else:
-            u_c_ab = data[:, m + 7] + 1j * data[:, m + 8]
-            converter.extend_history(len(data), list(u_c_ab))
+            known[converter] = {"u_c_ab": data[:, m + 7] + 1j * data[:, m + 8]}
+    if len(data) > 0:
+        save_signals(mdl, data[:, 0], known)
 
     # Control system: the controller time and the signal groups
     data = system.fetch(control=True)
@@ -276,8 +307,6 @@ def _fields(fields: list[str], data: np.ndarray) -> list[tuple[str, str, Any]]:
         group, name = path.split(".")
         if kind == "c":  # Complex
             width, values = 2, data[:, col] + 1j * data[:, col + 1]
-        elif kind == "n":  # None, not logged
-            width, values = 0, [None] * len(data)
         elif kind == "b":  # Bool
             width, values = 1, data[:, col] != 0
         elif kind:  # Array, as rows

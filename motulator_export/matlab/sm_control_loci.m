@@ -9,9 +9,9 @@
 % are supported, see sm_parameters.m. The loci are computed at 16 points, the MTPV
 % locus also at up to 94 points beyond the current limit, and stored as lookup
 % tables, as in ReferenceGenerator of motulator. The tables are computed by the
-% function sm_reference_luts.m next to the Simulink model (written by
-% motulator_export.simulink), which the mask initialization of the block
-% ReferenceGenerator calls, so that the block does not compute them at its start.
+% function sm_reference_luts.m of the Simulink library, which the mask initialization
+% of the block ReferenceGenerator (S-functions) or the function of the parameters of
+% the control system (MATLAB Function blocks) calls.
 
 function y = mtpa_cond(gamma, d)
 %MTPA_COND Condition of the MTPA current angle gamma, d.magnitude being the current

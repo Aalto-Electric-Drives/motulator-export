@@ -231,7 +231,7 @@ static void drive_compute_ac_port(const DriveACPortStates *s, double w_m,
     double complex exp_j_theta_m = s->exp_j_theta_m;
     double complex i_s_dq =
         drive_stator_current(s->drive, s->psi_s_dq, s->psi_r_dq, s->theta_m);
-    /* Inverse differential inductance in stator coordinates */
+    /* Inverse incremental inductance in stator coordinates */
     jacobian(drive_i_s_ab, s, 0.0, AC_PORT_H, port->Y);
     /* Current derivative at a constant stator flux linkage in rotor coordinates, i.e.,
      * at u_s = R_s*i_s + 1j*w_m*psi_s, due to the other states, the spatial harmonics,

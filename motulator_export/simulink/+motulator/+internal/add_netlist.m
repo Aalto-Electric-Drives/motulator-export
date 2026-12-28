@@ -15,8 +15,8 @@ function add_netlist(blk, net)
 %              'block/number' and the corners as in motulator.internal.route.
 %     masks    Masks of the blocks of the classes {path, type, description,
 %              initialization, parameters {variable, prompt, value}, display}
-%              (only with S-functions; the MATLAB Function blocks refer to the
-%              struct ctrl_par of the parameters of the blocks instead)
+%              (only with S-functions, since the MATLAB Function blocks refer to
+%              the struct ctrl_par)
 %     sfunctions  Parameters of the S-functions {path, parameters} (only with
 %              S-functions)
 %     folder   Folder of the files of the functions that the MATLAB Function

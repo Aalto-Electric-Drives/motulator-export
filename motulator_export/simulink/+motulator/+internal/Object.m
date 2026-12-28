@@ -8,6 +8,8 @@ classdef Object < handle
     %
     %   PARAMS returns the arguments as a struct (nested for the arguments that
     %   are objects), which the masks of the blocks of the Simulink library take.
+    %   The arguments that an object and its parts have in common (par and T_s of
+    %   a controller) are only in the struct of the object.
 
     methods
         function s = params(obj)
@@ -15,7 +17,11 @@ classdef Object < handle
             s = struct();
             names = fieldnames(obj);
             for k = 1:numel(names)
-                s.(names{k}) = value(obj.(names{k}));
+                v = value(obj.(names{k}));
+                if isa(obj.(names{k}), 'motulator.internal.Object')
+                    v = rmfield(v, intersect(fieldnames(v), names));
+                end
+                s.(names{k}) = v;
             end
         end
     end

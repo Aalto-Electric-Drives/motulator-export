@@ -16,8 +16,10 @@ converter = VoltageSourceConverter(u_dc=540);
 mdl = Drive(machine, mechanics, converter);
 
 %% Control system ([] = None, the default)
-cfg = FluxVectorControllerCfg(psi_s_nom=0.987615948229323, i_s_max=10.606601717798213, alpha_i=0, J=0.015);
-vector_ctrl = FluxVectorController(par, cfg);
+reference_gen = FluxReferenceGenerator(par, psi_s_nom=0.987615948229323, i_s_max=10.606601717798213);
+flux_torque_ctrl = FluxTorqueController(par, alpha_i=0);
+observer = SpeedFluxObserver(par, J=0.015);
+vector_ctrl = FluxVectorController(par, reference_gen, flux_torque_ctrl=flux_torque_ctrl, observer=observer);
 speed_ctrl = SpeedController(J=0.015, alpha_s=2*pi*4);
 ctrl = VectorControlSystem(vector_ctrl, speed_ctrl);
 ctrl.set_speed_ref(StepSignal(time=0.2, after=2*pi*50));

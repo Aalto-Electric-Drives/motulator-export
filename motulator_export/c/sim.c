@@ -259,20 +259,6 @@ static void modulator_delay(Modulator *self, const double d_abc[3], double out[3
     self->head = (self->head + 1) % self->delay;
 }
 
-/* Gate signals averaged over the half carrier period T_half (averaged_gate_signals) */
-static void averaged_gate_signals(const double d_abc[3], double t_d, double T_half,
-                                  double q_abc[3], double b_abc[3])
-{
-    for (int k = 0; k < 3; k++) {
-        double d = d_abc[k];
-        double delta = (d > 0.0 && d < 1.0) ? t_d / (2.0 * T_half) : 0.0;
-        double q_hi = fmax(d - delta, 0.0);
-        double q_lo = fmax(1.0 - d - delta, 0.0);
-        q_abc[k] = q_hi;
-        b_abc[k] = 1.0 - q_hi - q_lo;
-    }
-}
-
 /* Append a switching interval to the sequence */
 static int append_interval(SwitchingSequence *seq, double t_step, const double q_abc[3],
                            const double b_abc[3])
@@ -289,8 +275,8 @@ static int append_interval(SwitchingSequence *seq, double t_step, const double q
     return SIM_OK;
 }
 
-/* Carrier comparison over the half carrier period T_s (CarrierComparison.__call__) */
-static int carrier_comparison(Modulator *self, double T_s, const double d_abc[3],
+/* Carrier comparison over the half carrier period (CarrierComparison.schedule) */
+static int carrier_comparison(Modulator *self, double T_half, const double d_abc[3],
                               SwitchingSequence *seq)
 {
     double t_d = self->t_d;
@@ -298,8 +284,8 @@ static int carrier_comparison(Modulator *self, double T_s, const double d_abc[3]
     for (int k = 0; k < 3; k++) {
         double d = nearbyint(self->N * d_abc[k]) / self->N;
         command[k] = (self->rising_edge ? d == 1.0 : d > 0.0) ? 1.0 : 0.0;
-        t_sw[k] =
-            (d > 0.0 && d < 1.0) ? T_s * (self->rising_edge ? 1.0 - d : d) : INFINITY;
+        double t_rel = self->rising_edge ? 1.0 - d : d;
+        t_sw[k] = (d > 0.0 && d < 1.0) ? T_half * t_rel : INFINITY;
         double old_command = self->has_command ? self->command[k] : command[k];
         t_on[k] = (command[k] != old_command) ? t_d : self->remaining_dead_time[k];
     }
@@ -314,7 +300,7 @@ static int carrier_comparison(Modulator *self, double T_s, const double d_abc[3]
     }
     for (int j = 0; j < 10; j++) {
         double t = candidates[j];
-        if (!(t < T_s)) {
+        if (!(t < T_half)) {
             continue;
         }
         int i = m;
@@ -340,17 +326,17 @@ static int carrier_comparison(Modulator *self, double T_s, const double d_abc[3]
             b_abc[k] = blanked ? 1.0 : 0.0;
             q_abc[k] = blanked ? 0.0 : state;
         }
-        double t_end = (i + 1 < m) ? t_n[i + 1] : T_s;
+        double t_end = (i + 1 < m) ? t_n[i + 1] : T_half;
         if (append_interval(seq, t_end - t_n[i], q_abc, b_abc)) {
             return SIM_ERROR_SWITCHING;
         }
     }
 
     for (int k = 0; k < 3; k++) {
-        int switches = t_sw[k] < T_s;
+        int switches = t_sw[k] < T_half;
         double t_end = switches ? t_sw[k] + t_d : t_on[k];
         self->command[k] = switches ? 1.0 - command[k] : command[k];
-        self->remaining_dead_time[k] = fmax(t_end - T_s, 0.0);
+        self->remaining_dead_time[k] = fmax(t_end - T_half, 0.0);
     }
     self->has_command = 1;
     self->rising_edge = !self->rising_edge;
@@ -439,16 +425,21 @@ static double complex converter_voltage(const VoltageSourceConverter *self,
     return self->q_c_ab * u_dc - self->u_th * self->s_c_ab;
 }
 
+/* Current rectified by the diodes from the phase currents (rectified_current) */
+static double rectified_current(double complex i_ab)
+{
+    double i_abc[3];
+    complex2abc(i_ab, i_abc);
+    return 0.5 * (fabs(i_abc[0]) + fabs(i_abc[1]) + fabs(i_abc[2]));
+}
+
 static double converter_dc_current(const VoltageSourceConverter *self,
                                    double complex i_c_ab)
 {
     if (self->enabled) {
         return 1.5 * creal(self->q_c_ab * conj(i_c_ab));
     }
-    /* With blocked gates, the diodes rectify the phase currents */
-    double i_abc[3];
-    complex2abc(i_c_ab, i_abc);
-    return -0.5 * (fabs(i_abc[0]) + fabs(i_abc[1]) + fabs(i_abc[2]));
+    return -rectified_current(i_c_ab);
 }
 
 /* Transformation from the real and imaginary parts of a space vector to the phase
@@ -699,16 +690,13 @@ static void dc_bus_rhs(const DCBus *self, const double complex *x, double i_dc_i
                        double complex *dx)
 {
     if (self->type == DC_BUS_CAPACITOR) {
-        /* Net current fed to the capacitor (DCBus.compute_dc_current), without an
+        /* Net current fed to the capacitor (DCBus._compute_dc_current), without an
          * external DC current */
-        dx[0] = (0.0 - i_dc_int) / self->C_dc;
+        dx[0] = -i_dc_int / self->C_dc;
     } else if (self->type == DC_BUS_DIODE_BRIDGE) {
-        /* The diode bridge draws the internal DC current
+        /* The diode bridge feeds the rectified current to the DC bus
          * (DiodeBridge.compute_internal_dc_current) */
-        double i_abc[3];
-        complex2abc(x[1], i_abc);
-        double i_dc_bridge = -0.5 * (fabs(i_abc[0]) + fabs(i_abc[1]) + fabs(i_abc[2]));
-        dx[0] = (0.0 - (i_dc_bridge + i_dc_int)) / self->C_dc;
+        dx[0] = (rectified_current(x[1]) - i_dc_int) / self->C_dc;
         double complex u_c_ab = bridge_voltage(self, x, NULL);
         double complex e_g_ab = self->e_g * cexp(I * wrap(creal(x[2])));
         dx[1] = (u_c_ab - e_g_ab - self->R_t * x[1]) / self->L_t;
@@ -731,7 +719,7 @@ static double model_dc_voltage(const Model *self, const double complex *x)
 }
 
 /* Voltage (V) between the rails of the converter, including the drops of the diodes
- * (VoltageSourceConverter._rail_voltage) */
+ * (VoltageSourceConverter._dc_side) */
 static double model_rail_voltage(const Model *self, const double complex *x)
 {
     return model_dc_voltage(self, x) + 2.0 * self->converter.u_th;
@@ -818,8 +806,8 @@ static void log_free(Log *self)
 }
 
 /* Number of doubles in a row of the logged fields, given as space-separated names
- * with the suffixes ":c" (complex, two doubles), ":b" (bool, one double), ":n" (None,
- * not logged), or ":<n>" (an array of n doubles), plus one for the time */
+ * with the suffixes ":c" (complex, two doubles), ":b" (bool, one double), or ":<n>"
+ * (an array of n doubles), plus one for the time */
 static int log_fields_width(const char *fields)
 {
     int width = 1;
@@ -839,8 +827,6 @@ static int log_fields_width(const char *fields)
             p++;
             if (*p == 'c') {
                 n = 2;
-            } else if (*p == 'n') {
-                n = 0;
             } else if (*p >= '0' && *p <= '9') {
                 n = (int)strtol(p, NULL, 10);
             }

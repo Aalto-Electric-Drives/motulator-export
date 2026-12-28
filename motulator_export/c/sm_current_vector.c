@@ -4,30 +4,6 @@
 
 #include "sm_current_vector.h"
 
-/* Configuration ------------------------------------------------------------ */
-
-static SMCurrentVectorControllerCfg sm_current_vector_controller_cfg(double i_s_max)
-{
-    SMCurrentVectorControllerCfg cfg;
-    cfg.i_s_max = i_s_max;
-    cfg.alpha_c = 2.0 * M_PI * 200.0;
-    cfg.alpha_i = NAN;
-    cfg.alpha_o = NAN;
-    cfg.alpha_ref = 2.0 * M_PI * 100.0;
-    cfg.k_o[0] = NAN;
-    cfg.k_o[1] = NAN;
-    cfg.c_q = 1.0;
-    cfg.psi_s_min = NAN;
-    cfg.psi_s_max = INFINITY;
-    cfg.k_u = 0.9;
-    cfg.k_mtpv = 0.9;
-    cfg.J = NAN;
-    cfg.T_s = 125e-6;
-    cfg.sensorless = 1;
-    cfg.discrete = 0;
-    return cfg;
-}
-
 /* CurrentController and DiscreteCurrentController --------------------------- */
 
 static void sm_current_ctrl_init(SMCurrentController *self, SynchronousMachinePars par,
@@ -89,16 +65,16 @@ static void sm_current_vector_ctrl_init(SMCurrentVectorController *self,
     self->sensorless = cfg->sensorless;
     reference_gen_init(&self->reference_gen, &par, cfg->i_s_max, cfg->psi_s_min,
                        cfg->psi_s_max, cfg->k_u, cfg->k_mtpv, NULL);
-    self->reference_gen.alpha = cfg->alpha_ref;
+    self->reference_gen.alpha_ref = cfg->alpha_ref;
     sm_current_ctrl_init(&self->current_ctrl, par, cfg->alpha_c, cfg->alpha_i,
                          cfg->discrete, cfg->T_s);
     create_speed_flux_observer(&self->observer, par, cfg->alpha_o, cfg->T_s, cfg->k_o,
                                cfg->sensorless, cfg->J, cfg->c_q);
 }
 
-/* Restart from the zero-torque operating point of the caught speed (get_feedback):
- * in standby, the states tracked the speed estimate held by the observer (zero
- * current, since the catch requires magnets) */
+/* Restart from the zero-torque operating point of the caught speed after a flying
+ * start: zero current and the back-EMF (ReferenceGeneratorBase.compute_current_ref and
+ * _control_flux_linkages) */
 static void sm_current_vector_ctrl_caught(SMCurrentVectorController *self,
                                           const ObserverOutputs *fbk)
 {
@@ -128,12 +104,12 @@ static void sm_current_vector_ctrl_update(SMCurrentVectorController *self,
                                           const ObserverOutputs *fbk)
 {
     speed_flux_observer_update(&self->observer, ref->T_s, fbk);
+    reference_gen_update(&self->reference_gen, ref->T_s);
     /* The discrete-time controller takes its limited output, except with blocked
      * gates, when the open-circuit voltage of the observer is the realized one */
     double complex u_s =
         (self->current_ctrl.discrete && ref->enabled) ? ref->u_s_lim : fbk->u_s;
     sm_current_ctrl_update(&self->current_ctrl, ref->T_s, u_s, fbk->w_c);
-    reference_gen_update(&self->reference_gen, ref->T_s);
 }
 
 /* VectorControlSystem -------------------------------------------------------- */
@@ -149,8 +125,6 @@ static void sm_cvc_control_system_init(SMCVCControlSystem *self,
     self->k_comp = cfg->discrete ? 0.0 : 1.5;
     sm_current_vector_ctrl_init(&self->vector_ctrl, par, cfg);
     self->speed_ctrl = speed_ctrl;
-    self->speed_ctrl.u_i = 0.0;
-    self->speed_ctrl.v = 0.0;
     self->enabled = 1;
     self->release_step = 0;
     self->torque_mode = 0;
@@ -179,9 +153,11 @@ static void sm_cvc_control_system_compute_output(SMCVCControlSystem *self,
         tau_M_ref = pi_compute_output(&self->speed_ctrl, ext_ref, fbk->w_M, 0.0);
     }
     sm_current_vector_ctrl_compute_output(&self->vector_ctrl, tau_M_ref, fbk, ref);
-    vector_control_modulate(&self->pwm, self->k_comp, sensorless && standby, meas, fbk,
-                            ref);
-    ref->w_M = self->torque_mode ? NAN : ext_ref; /* None in torque mode */
+    double complex u_s_ref = (sensorless && standby) ? 0.0 : ref->u_s;
+    ref->u_s_lim = converter_control_modulate(&self->pwm, self->k_comp, ref->T_s,
+                                              u_s_ref, fbk->theta_c, fbk->w_c,
+                                              fbk->u_dc, meas->i_c_ab, ref->d_abc);
+    ref->w_M = self->torque_mode ? NAN : ext_ref; /* Not used in torque mode */
     ref->enabled = enabled;
 }
 

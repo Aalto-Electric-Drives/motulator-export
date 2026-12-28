@@ -30,7 +30,7 @@ classdef InductionMachine < motulator.internal.Object
                     L_sgm=gamma*par.L_ell, L_M=gamma*par.L_s);
             end
             s = struct('par', struct('n_p', par.n_p, 'R_s', par.R_s, ...
-                'R_R', par.R_R, 'L_sgm', par.L_sgm, 'L_M', par.L_M, 'G_c', par.G_c));
+                'R_R', par.R_R, 'L_sgm', par.L_sgm, 'L_M', par.L_M));
         end
     end
 end

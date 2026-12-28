@@ -11,7 +11,7 @@ system are MATLAB Function blocks instead of S-functions
 
 Run from the repository root:
 
-    python examples/im_2kw_cvc_simulink.py
+    python examples/im_2kw_cvc_simulink.py [--matlab]
 
 Without the MATLAB Engine API, run the generated script in MATLAB.
 

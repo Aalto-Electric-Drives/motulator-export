@@ -6,11 +6,11 @@
 %   motulator/drive/gradnet/_maps.py  GradNetFunction, FluxMap, CurrentMap,
 %                                     CurrentMapWithHarmonics
 %
-% Only the inference is ported (the networks are trained in motulator). The
-% computations use double precision, as in motulator. A GradNet
-% has a single module, and the input dimension is 2 for the flux and current maps
-% and 4 for the current map with spatial harmonics. The linear term is applied to
-% the first mu_dim inputs. The activation is 1 (PNormGradient) or 2 (Softmax). The
+% Only the inference is ported (the networks are trained in the related package
+% motulator-gradnet). The computations use double precision, as in motulator. A
+% GradNet has a single module, and the input dimension is 2 for the flux and current
+% maps and 4 for the current map with spatial harmonics. The linear term is applied
+% to the first mu_dim inputs. The activation is 1 (PNormGradient) or 2 (Softmax). The
 % computations are vectorized (unlike in the C port, whose results they equal within
 % the rounding errors), the sizes being fixed by the weights.
 

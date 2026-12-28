@@ -6,7 +6,7 @@
 %
 % Python counterparts:
 %   motulator/drive/utils/_parameters.py  SpatialSaturatedSynchronousMachinePars
-%   motulator/drive/model/_machines.py    SynchronousMachine
+%   motulator/drive/model/_machine.py     SynchronousMachine
 
 function [i_s_dq, tau_M] = machine_magnetic_map(par, psi_s_dq, theta_m)
 %MACHINE_MAGNETIC_MAP Stator current (A) in rotor coordinates and the

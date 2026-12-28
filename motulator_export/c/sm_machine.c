@@ -1,5 +1,5 @@
 /*
- * Continuous-time model of a synchronous machine drive, ported from motulator. See
+ * Continuous-time model of a synchronous machine, ported from motulator. See
  * sm_machine.h.
  */
 
@@ -73,19 +73,4 @@ static double complex machine_flux_rhs(const SpatialSaturatedSynchronousMachineP
     machine_magnetic_map(par, psi_s_dq, theta_m, &i_s_dq, &tau_M);
     double complex u_s_dq = u_s_ab * cexp(-I * theta_m);
     return u_s_dq - par->R_s * i_s_dq - I * par->n_p * w_M * psi_s_dq;
-}
-
-static void machine_rhs(const SpatialSaturatedSynchronousMachinePars *par, double J,
-                        double complex u_s_ab, double tau_L, double complex psi_s_dq,
-                        double theta_M, double w_M, double complex *d_psi_s_dq,
-                        double *d_theta_M, double *d_w_M)
-{
-    double complex i_s_dq;
-    double tau_M;
-    machine_magnetic_map(par, psi_s_dq, par->n_p * theta_M, &i_s_dq, &tau_M);
-    *d_psi_s_dq = machine_flux_rhs(par, u_s_ab, psi_s_dq, theta_M, w_M);
-
-    /* Mechanical system */
-    *d_theta_M = w_M;
-    *d_w_M = (tau_M - tau_L) / J;
 }

@@ -7,50 +7,40 @@ with a mask of the arguments of its class (see `_control`):
 - VectorControlSystem (the masked subsystem of the control system), containing the
   blocks of its methods (`get_measurement` and `modulate`), the monitored signals,
   the `PWM`, the `SpeedController`, and the `CurrentVectorController`
-- CurrentVectorController(par, cfg), containing the `CurrentReferenceGenerator`,
-  the `CurrentController`, and the `SpeedFluxObserver`, which contains the
+- CurrentVectorController, containing the `CurrentReferenceGenerator`, the
+  `CurrentController`, and the `SpeedFluxObserver`, which contains the
   `SpeedObserver` and the `FluxObserver`
 
-The mask initialization of the CurrentVectorController resolves the default of
-alpha_i of the current controller, and that of the SpeedFluxObserver resolves the
-defaults of `create_speed_flux_observer` and computes the gains of
-`SpeedFluxObserver.__init__`.
-The mask of the VectorControlSystem has its arguments, structs of the model
-initialization (`init_script`): the vector controller `vector_ctrl` (the machine
-model `par` and the configuration `cfg`), the speed controller `speed_ctrl`, and the
-PWM `pwm`. The signal vectors are defined in `im_current_vector.h`.
+The mask initialization of the SpeedFluxObserver resolves the defaults and computes
+the gains of `SpeedFluxObserver.__init__`. The signal vectors are defined in
+`im_current_vector.h`.
 
 """
 
 from functools import partial
-from typing import Any
 
 from motulator_export.plecs._common import ENABLE
 from motulator_export.plecs._control import (
+    CURRENT_CTRL,
+    CURRENT_CTRL_PARAMS,
     CURRENT_CTRL_UPDATE,
     M_CURRENT_CTRL_OUTPUT,
     M_CURRENT_CTRL_START,
     M_CURRENT_CTRL_UPDATE,
     OBSERVER,
     OBSERVER_W_M,
-    PAR_CFG,
     SAMPLING,
     T_S,
     Signals,
     abc_input,
-    assign,
     checks,
     complex_in,
     complex_out,
     control_block,
     drive_monitor,
     get_measurement,
-    init_header,
-    inner_ctrl_init,
     mask_params,
-    observer_init,
-    pwm_init,
-    speed_ctrl_init,
+    part,
     speed_observer,
     torque_inputs,
     torque_outputs,
@@ -112,11 +102,6 @@ PAR_INIT = (
     + "".join(f"par_{f} = par.{f};\n" for f in PAR_FIELDS)
 )
 PAR_PROMPT = "par: Machine model (InductionMachinePars) as a struct"
-
-# Fields of the configuration of current-vector control (CurrentVectorControllerCfg),
-# in the order of the model initialization and of the native library
-CFG_FIELDS = ["psi_s_nom", "i_s_max", "alpha_c", "alpha_i", "alpha_o", "w_s_nom"]
-CFG_FIELDS += ["k_u", "k_fw", "J", "sensorless", "T_s", "discrete"]
 PAR_DESCRIPTION = (
     " The machine model par is a struct with the fields n_p, R_s, R_r, L_ell, and "
     "L_s of the constant Gamma-model parameters (InductionMachinePars, see "
@@ -141,6 +126,7 @@ M_PAR = (
     "    'L_ell', p.par_L_ell, 'L_s', p.par_L_s);\n"
 )
 M_PAR_CHECKS = required(*PAR["par"])
+I_S_MAX_ERROR = "i_s_max is less than the magnetizing current at psi_s_nom."
 
 
 # %%
@@ -157,14 +143,14 @@ def _flux_observer(sig: Signals = SIGNALS) -> CBlock:
         "are unknown (NaN), and the flux estimate follows the current model alone, "
         "also at the next sampling instant, with the voltage of the current model at a "
         "constant stator current as the voltage. In the sensored mode (h = 1), the "
-        "speed error signal is computed from the measured rotor speed "
-        "(compute_feedback)." + PAR_DESCRIPTION,
+        "speed error signal is computed from the measured rotor speed."
+        + PAR_DESCRIPTION,
         [
             Param("par", PAR_PROMPT, "par"),
             Param(
                 "k_o",
-                "k_o: Observer gain k_o(w_m, alpha), the default of "
-                "create_speed_flux_observer in the sensorless (1) or sensored (0) mode",
+                "k_o: Observer gain k_o(w_m, alpha), the default of SpeedFluxObserver "
+                "in the sensorless (1) or sensored (0) mode",
                 "k_o",
             ),
             Param(
@@ -243,11 +229,10 @@ def _flux_observer(sig: Signals = SIGNALS) -> CBlock:
     )
 
 
-# Mask initialization of the SpeedFluxObserver: create_speed_flux_observer and
-# SpeedFluxObserver.__init__
+# Mask initialization of the SpeedFluxObserver: SpeedFluxObserver.__init__
 SFO_INIT = (
-    "% Default speed estimation poles of create_speed_flux_observer. With J, the\n"
-    "% double pole at alpha_o/2 keeps the speed gain about the same.\n"
+    "% Default speed estimation poles. With J, the double pole at alpha_o/2 keeps\n"
+    "% the speed gain about the same.\n"
     "alpha_o_obs = alpha_o;\n"
     "if isempty(alpha_o_obs)\n"
     "  if sensorless\n"
@@ -269,8 +254,8 @@ SFO_INIT = (
     "  k_w = 2*alpha_o_obs;\n"
     "  k_tau = J*alpha_o_obs^2;\n"
     "end\n"
-    "% Default observer gain of create_speed_flux_observer, and the weight of the\n"
-    "% measured rotor speed in the FluxObserver\n"
+    "% Default observer gain, and the weight of the measured rotor speed in the\n"
+    "% FluxObserver\n"
     "k_o = sensorless;\n"
     "h = 1 - sensorless;\n"
 )
@@ -280,26 +265,25 @@ def _speed_flux_observer(sig: Signals = SIGNALS) -> Subsystem:
     """Speed and flux observer (SpeedFluxObserver)."""
     mask = Mask(
         "SpeedFluxObserver (motulator)",
-        "Flux observer with speed estimation, created by create_speed_flux_observer "
-        "with the default observer gain k_o. The mask initialization resolves the "
-        "defaults of create_speed_flux_observer and computes the gains of the "
-        "SpeedObserver and the FluxObserver inside it, as in SpeedFluxObserver."
-        + PAR_DESCRIPTION,
+        "Flux observer with speed estimation (SpeedFluxObserver) with the default "
+        "observer gain k_o. The mask initialization resolves the defaults and "
+        "computes the gains of the SpeedObserver and the FluxObserver inside it, as "
+        "SpeedFluxObserver." + PAR_DESCRIPTION,
         [
             Param("par", PAR_PROMPT, "par"),
             Param(
-                "alpha_o",
-                "alpha_o: Speed estimation poles (rad/s), [] = default",
-                "cfg.alpha_o",
-            ),
-            Param(
                 "sensorless",
                 "sensorless: Sensorless mode (1) or sensored mode (0)",
-                "cfg.sensorless",
+                "observer.sensorless",
             ),
-            Param("J", "J: Inertia (kgm²), [] = the model not used", "cfg.J"),
+            Param(
+                "alpha_o",
+                "alpha_o: Speed estimation poles (rad/s), [] = default",
+                "observer.alpha_o",
+            ),
+            Param("J", "J: Inertia (kgm²), [] = the model not used", "observer.J"),
             OBSERVER_W_M,
-            Param("T_s", "T_s: Sampling period (s)", "cfg.T_s"),
+            T_S,
         ],
         init=SFO_INIT,
     )
@@ -359,21 +343,25 @@ def _current_reference_generator() -> CBlock:
             Param(
                 "psi_s_nom",
                 "psi_s_nom: Nominal stator flux linkage (Vs)",
-                "cfg.psi_s_nom",
+                "reference_gen.psi_s_nom",
             ),
-            Param("i_s_max", "i_s_max: Maximum stator current (A)", "cfg.i_s_max"),
+            Param(
+                "i_s_max",
+                "i_s_max: Maximum stator current (A)",
+                "reference_gen.i_s_max",
+            ),
             Param(
                 "w_s_nom",
                 "w_s_nom: Nominal stator angular frequency (rad/s)",
-                "cfg.w_s_nom",
+                "reference_gen.w_s_nom",
             ),
-            Param("k_u", "k_u: Voltage utilization factor", "cfg.k_u"),
+            Param("k_u", "k_u: Voltage utilization factor", "reference_gen.k_u"),
             Param(
                 "k_fw",
                 "k_fw: Field-weakening gain (1/H), [] = 2*R_r/(w_s_nom*L_ell^2)",
-                "cfg.k_fw",
+                "reference_gen.k_fw",
             ),
-            Param("T_s", "T_s: Sampling period (s)", "cfg.T_s"),
+            T_S,
         ],
         init=PAR_INIT,
     )
@@ -386,13 +374,18 @@ def _current_reference_generator() -> CBlock:
         f"P({i['i_s_max']}, 0),\n"
         f"                      P({i['w_s_nom']}, 0), P({i['k_u']}, 0), "
         f"PARAM({i['k_fw']}));\n"
+        "/* Error of CurrentReferenceGenerator of motulator */\n"
+        "if (self.i_s_max < self.i_sd_nom) {\n"
+        f'    SetErrorMessage("{I_S_MAX_ERROR}");\n'
+        "    return;\n"
+        "}\n"
         f"T_s = P({i['T_s']}, 0);\n"
     )
     output = (
         SIGNALS.read(3, "fbk") + "double tau_M_ref;\n"
         "double complex i_s_ref;\n"
-        "im_reference_gen_compute_output(&self, InputSignal(0, 0), &fbk, &i_s_ref,\n"
-        "                                &tau_M_ref);\n"
+        "im_reference_gen_compute_current_ref(&self, InputSignal(0, 0), &fbk,\n"
+        "                                     &i_s_ref, &tau_M_ref);\n"
         "OutputSignal(0, 0) = tau_M_ref;\n" + complex_out(1, "i_s_ref")
     )
     update = (
@@ -414,8 +407,8 @@ def _current_reference_generator() -> CBlock:
         mcode=MCode(
             start=M_PAR + "self = im_reference_gen_init(par, p.psi_s_nom, p.i_s_max, "
             "p.w_s_nom, p.k_u, p.k_fw);\n",
-            output="[i_s, tau_M] = im_reference_gen_compute_output(self, tau_M_ref, "
-            "fbk);\n",
+            output="[i_s, tau_M] = im_reference_gen_compute_current_ref(self, "
+            "tau_M_ref, fbk);\n",
             update="% Field weakening based on the unlimited voltage reference\n"
             "self = im_reference_gen_update(self, p.T_s, u_s, u_dc);\n",
             inputs={"u_s": COMPLEX, "fbk": SIGNALS.vector("fbk")},
@@ -423,6 +416,7 @@ def _current_reference_generator() -> CBlock:
             checks=(
                 *required("psi_s_nom", "i_s_max", "w_s_nom", "k_u", "T_s"),
                 *M_PAR_CHECKS,
+                ("p.i_s_max < p.psi_s_nom/p.par_L_s", I_S_MAX_ERROR),
             ),
         ),
     )
@@ -430,52 +424,32 @@ def _current_reference_generator() -> CBlock:
 
 def _current_controller() -> CBlock:
     """
-    Current controller (current_ctrl of CurrentVectorController): ComplexPIController,
-    or DiscreteComplexController with the parameter `discrete`.
+    Current controller (CurrentController, or DiscreteCurrentController with the
+    parameter `discrete`).
     """
     mask = Mask(
         "CurrentController (motulator)",
-        "Current controller (current_ctrl of CurrentVectorController): the currents "
-        "are mapped at the rotor flux estimate to the stator flux linkages relative to "
-        "that at zero current, which are controlled by the 2DOF PI controller "
-        "(ComplexPIController) or, if discrete = 1, by the direct discrete-time "
-        "controller (DiscreteComplexController). The inputs are the current "
-        "reference, the feedback signals fbk (the estimates fbk.psi_s and fbk.psi_r, "
-        "and the realized voltage fbk.u_s and the angular speed fbk.w_c of the "
-        "coordinates for the update), and for the update of the discrete-time "
-        "controller, the limited "
-        "voltage reference u_c_lim_ab of the PWM in stationary coordinates, used "
-        "while the gates are enabled (the input enable nonzero), as in "
-        "CurrentVectorController.update. The output is the voltage reference."
+        "Current controller (CurrentController, or if discrete = 1, "
+        "DiscreteCurrentController): the currents are mapped at the rotor flux "
+        "estimate to the stator flux linkages relative to that at zero current, which "
+        "are controlled by the 2DOF PI controller or the direct discrete-time "
+        "controller. The inputs are the current reference, the feedback signals fbk "
+        "(the estimates fbk.psi_s and fbk.psi_r, and the realized voltage fbk.u_s "
+        "and the angular speed fbk.w_c of the coordinates for the update), and for "
+        "the update of the discrete-time controller, the limited voltage reference "
+        "u_c_lim_ab of the PWM in stationary coordinates, used while the gates are "
+        "enabled (the input enable nonzero). The output is the voltage reference."
         + PAR_DESCRIPTION,
-        [
-            Param("par", PAR_PROMPT, "par"),
-            Param(
-                "alpha_c",
-                "alpha_c: Reference-tracking bandwidth (rad/s)",
-                "cfg.alpha_c",
-            ),
-            Param(
-                "alpha_i",
-                "alpha_i: Integral-action bandwidth (rad/s), not used if discrete",
-                "alpha_i",
-            ),
-            Param(
-                "discrete",
-                "discrete: Direct discrete-time current controller (1) or not (0)",
-                "cfg.discrete",
-            ),
-            Param("T_s", "T_s: Sampling period (s)", "cfg.T_s"),
-        ],
+        [Param("par", PAR_PROMPT, "par"), *CURRENT_CTRL_PARAMS, T_S],
         init=PAR_INIT,
     )
     params = mask_params(mask, PAR)
     i = {p: k for k, p in enumerate(params)}
     start = (
-        checks(params, ["alpha_c", "alpha_i", "discrete", "T_s"])
+        checks(params, ["alpha_c", "discrete", "T_s"])
         + _par_code(params)
         + f"im_current_ctrl_init(&self, &par, P({i['alpha_c']}, 0), "
-        f"P({i['alpha_i']}, 0),\n"
+        f"PARAM({i['alpha_i']}),\n"
         f"                     (int)P({i['discrete']}, 0), P({i['T_s']}, 0));\n"
         f"T_s = P({i['T_s']}, 0);\n"
     )
@@ -518,19 +492,9 @@ def _current_controller() -> CBlock:
                 "u_c_lim_ab": COMPLEX,
             },
             outputs={"u_s": COMPLEX},
-            checks=(*required("alpha_c", "alpha_i", "discrete", "T_s"), *M_PAR_CHECKS),
+            checks=(*required("alpha_c", "discrete", "T_s"), *M_PAR_CHECKS),
         ),
     )
-
-
-# Mask initialization of the CurrentVectorController: CurrentVectorController.__init__
-CVC_INIT = (
-    "% Default of alpha_i (CurrentVectorController.__init__)\n"
-    "alpha_i = cfg.alpha_i;\n"
-    "if isempty(alpha_i)\n"
-    "  alpha_i = cfg.alpha_c;\n"
-    "end\n"
-)
 
 
 def _current_vector_controller() -> Subsystem:
@@ -540,23 +504,18 @@ def _current_vector_controller() -> Subsystem:
         raise RuntimeError("The layout of ref does not match its multiplexer")
     mask = Mask(
         "CurrentVectorController (motulator)",
-        "Current-vector controller (CurrentVectorController). The configuration cfg is "
-        "a struct with the fields of CurrentVectorControllerCfg ([] = None, i.e., the "
-        "default; the default observer gain k_o only). The mask initialization "
-        "resolves the defaults and passes the parameters to the blocks inside it, as "
-        "CurrentVectorController. The inputs u_c_lim_ab (the limited voltage "
-        "reference of the PWM) and enable (the gate enable) are used by the direct "
-        "discrete-time current controller." + PAR_DESCRIPTION,
+        "Current-vector controller (CurrentVectorController). Its parts are structs "
+        "of their arguments ([] = None, i.e., the default), passed to the blocks "
+        "inside it. The inputs u_c_lim_ab (the limited voltage reference of the PWM) "
+        "and enable (the gate enable) are used by the direct discrete-time current "
+        "controller." + PAR_DESCRIPTION,
         [
             Param("par", PAR_PROMPT, "vector_ctrl.par"),
-            Param(
-                "cfg",
-                "cfg: Configuration (CurrentVectorControllerCfg) as a struct",
-                "vector_ctrl.cfg",
-            ),
+            part("reference_gen", "Reference generator (CurrentReferenceGenerator)"),
+            CURRENT_CTRL,
             OBSERVER,
+            T_S,
         ],
-        init=CVC_INIT,
     )
     crg = "CurrentReferenceGenerator"
     return Subsystem(
@@ -637,10 +596,10 @@ MONITORED = {
     "tau_M": "fbk.tau_M",
     "psi_s": "cabs(fbk.psi_s)",
     "psi_r": "cabs(fbk.psi_r)",
-    "i_sd_ref": "creal(rot * ref.i_s)",
-    "i_sd": "creal(rot * fbk.i_s)",
-    "i_sq_ref": "cimag(rot * ref.i_s)",
-    "i_sq": "cimag(rot * fbk.i_s)",
+    "i_sd_ref": "creal(conj(exp_j_theta) * ref.i_s)",
+    "i_sd": "creal(conj(exp_j_theta) * fbk.i_s)",
+    "i_sq_ref": "cimag(conj(exp_j_theta) * ref.i_s)",
+    "i_sq": "cimag(conj(exp_j_theta) * fbk.i_s)",
 }
 
 
@@ -665,7 +624,7 @@ def control_system(torque: bool = False) -> Subsystem:
         MONITORED,
         torque,
         "/* The currents in estimated rotor flux coordinates */\n"
-        "double complex rot = cexp(-I * carg(fbk.psi_r));\n",
+        "double complex exp_j_theta = cexp(I * carg(fbk.psi_r));\n",
     )
     return vector_control_system(
         SIGNALS,
@@ -697,30 +656,3 @@ CVC_TORQUE_BLOCK = control_block(
     "CurrentVectorController",
     torque=True,
 )
-
-
-# %%
-def init_script(
-    variables: list[tuple[str, Any]], values: dict[str, Any], comment: str
-) -> str:
-    """
-    Model initialization: the variables of the system model, and the structs of the
-    control system (par, cfg, vector_ctrl, speed_ctrl, and pwm) from the parameter
-    values of the control system (`_im.export_values`).
-    """
-    return (
-        init_header(variables, comment)
-        + "% Machine model of the control system (InductionMachinePars)\n"
-        + "".join(assign(f"par.{n}", values[n]) for n in PAR_FIELDS)
-        + "% Current-vector control (CurrentVectorControllerCfg)\n"
-        + "".join(assign(f"cfg.{n}", values[n]) for n in CFG_FIELDS)
-        + inner_ctrl_init(
-            "vector_ctrl",
-            "CurrentVectorController",
-            "Current-vector controller",
-            PAR_CFG,
-        )
-        + observer_init(values)
-        + speed_ctrl_init(values)
-        + pwm_init(values)
-    )

@@ -14,8 +14,8 @@ mechanics = MechanicalSystem(J=0.015);
 converter = VoltageSourceConverter(u_dc=540);
 mdl = Drive(machine, mechanics, converter);
 
-cfg = FluxVectorControllerCfg(i_s_max=6.5);
-vector_ctrl = FluxVectorController(par, cfg);
+reference_gen = ReferenceGenerator(par, i_s_max=6.5);
+vector_ctrl = FluxVectorController(par, reference_gen);
 speed_ctrl = SpeedController(J=0.015, alpha_s=25);
 ctrl = VectorControlSystem(vector_ctrl, speed_ctrl);
 ctrl.set_speed_ref(StepSignal(time=0.1, after=50));
@@ -39,15 +39,15 @@ class: invert-colors-dark
 
 ## Setup
 
-Add the folder `motulator_export/simulink` of the package (see [](getting_started.md#installation)) to the MATLAB path, e.g., `addpath('motulator-export/motulator_export/simulink')` for a clone of the repository. The first model with S-functions (the default) builds the library of the blocks (`motulator.build_library`), which takes a few minutes, since it compiles the blocks of the control systems into S-functions; this needs a C compiler, see [](getting_started.md#requirements). The library is built again only when the package changes.
+Add the folder `motulator_export/simulink` of the package (see [](getting_started.md#installation)) to the MATLAB path, e.g., `addpath('motulator-export/motulator_export/simulink')` for a clone of the repository. The first model with S-functions (the default) builds the library of the blocks (`motulator.build_library`), which takes a few minutes, since it compiles the blocks of the control systems into S-functions. This needs a C compiler, see [](getting_started.md#requirements). The library is built again only when the package changes.
 
-The MATLAB classes have the names of the classes of *motulator*, in the same packages, e.g., `motulator.drive.control.sm.FluxVectorController`, and the arguments that the export supports, with the defaults of *motulator* (`[]` means `None`). They are listed in [](supported.md), and their help shows their arguments, e.g., `help motulator.drive.control.sm.FluxVectorControllerCfg`. The references and the load torque are constants or step signals (`StepSignal`).
+The MATLAB classes have the names of the classes of *motulator*, in the same packages, e.g., `motulator.drive.control.sm.FluxVectorController`, and the arguments that the export supports, with the defaults of *motulator* (`[]` means `None`). They are listed in [](supported.md), and their help shows their arguments, e.g., `help motulator.drive.control.sm.FluxVectorController`. The references and the load torque are constants or step signals (`StepSignal`).
 
 ## The library
 
-Once built, the library is in the Library Browser as *motulator*; in a new MATLAB session, add the folder `motulator_export/simulink` to the path again (or save the path with `savepath`), after which `motulator.setup()` adds the library to the path. It has the blocks of the control systems (e.g., `Flux-vector control`, a `VectorControlSystem` with a `FluxVectorController`, and `Flux-vector control (torque)`, the same in the torque-control mode without the speed controller) and those of the parts of the system models (e.g., `SynchronousMachine`, `MechanicalSystem`, and `ExternalRotorSpeed`). Inside the control systems, each class is a block, as in the [PLECS models](plecs.md#control-system).
+Once built, the library is in the Library Browser as *motulator*. In a new MATLAB session, add the folder `motulator_export/simulink` to the path again (or save the path with `savepath`), after which `motulator.setup()` adds the library to the path. It has the blocks of the control systems (e.g., `Flux-vector control`, a `VectorControlSystem` with a `FluxVectorController`, and `Flux-vector control (torque)`, the same in the torque-control mode without the speed controller) and those of the parts of the system models (e.g., `SynchronousMachine`, `MechanicalSystem`, and `ExternalRotorSpeed`). Inside the control systems, each class is a block, as in the [PLECS models](plecs.md#control-system).
 
-The mask of a control system has the arguments of its top-level class as structs, e.g., `vector_ctrl`, `speed_ctrl`, and `pwm` of `VectorControlSystem`, and passes them to the blocks inside it. A model built by `Simulation.build` has the arguments of the parts of the system and the control system as structs in its model workspace, named as in *motulator* (e.g., `machine`, `mechanics`, `vector_ctrl`, and `pwm`), and the masks refer to them. To change a parameter, change the script and build the model again, or change the struct in the model workspace (in the Model Explorer). In a model of your own, drag the blocks from the Library Browser and give their masks the structs of the arguments, which the method `params` of the objects gives, e.g., `vector_ctrl = vector_ctrl.params()`.
+The mask of a control system has its parts as structs, named as in the examples of *motulator*, e.g., `vector_ctrl`, `speed_ctrl`, and `pwm` of `VectorControlSystem`, and passes them to the blocks inside it. A model built by `Simulation.build` has these structs and those of the parts of the system model (e.g., `machine` and `mechanics`) in its model workspace, and the masks refer to them. To change a parameter, change the script and build the model again, or change the struct in the model workspace (in the Model Explorer). In a model of your own, drag the blocks from the Library Browser and give their masks the structs of the arguments, which the method `params` of the objects gives, e.g., `vector_ctrl = vector_ctrl.params()`.
 
 ## MATLAB Function blocks
 
@@ -69,13 +69,13 @@ The initialization script has the arguments of the classes once, as the build sc
 
 ```matlab
 vector_ctrl.par.n_p = 3;
-vector_ctrl.cfg.i_s_max = 6.5;
+vector_ctrl.reference_gen.i_s_max = 6.5;
 speed_ctrl.J = 0.015;
 % ...
 ctrl_par = fvc_params(vector_ctrl, speed_ctrl, pwm);
 ```
 
-The blocks of the control system have no masks. Each block reads its parameters from its struct in the struct `ctrl_par`, e.g., `ctrl_par.SpeedController` and `ctrl_par.FluxVectorController.ReferenceGenerator`, nested as the blocks, and `fvc_params.m` shows how the parameters of each block follow from the arguments, e.g., the gains of the observer from `cfg.alpha_o`. To change a parameter, change it in the initialization script, or change the build script and build the model again.
+The blocks of the control system have no masks. Each block reads its parameters from its struct in the struct `ctrl_par`, e.g., `ctrl_par.SpeedController` and `ctrl_par.FluxVectorController.ReferenceGenerator`, nested as the blocks, and `fvc_params.m` shows how the parameters of each block follow from the arguments, e.g., the gains of the observer from `vector_ctrl.observer.alpha_o`. To change a parameter, change it in the initialization script, or change the build script and build the model again.
 
 To use the model, or a single subsystem of its control system, elsewhere, e.g., in a model of a real-time target in the laboratory, copy it with these files.
 

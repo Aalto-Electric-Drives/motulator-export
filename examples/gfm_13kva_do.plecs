@@ -5,11 +5,11 @@ Plecs {
   StartTime     "0.0"
   TimeSpan      "1.4"
   Solver        "dopri"
-  MaxStep       "cfg.T_s"
+  MaxStep       "inner_ctrl.T_s"
   InitStep      "-1"
   RelTol        "1e-6"
   AbsTol        "-1"
-  InitializationCommands "% Generated from motulator. The blocks of the control system have masks of the\n% arguments of their classes, which refer to the structs below, as in the\n% motulator API.\n\n%% System model\nconverter.u_dc = 650;\nac_filter.L_f = 0.006125876615797688;\nac_filter.R_f = 0.6415002990995841;\nac_filter.L_g = 0.030220991304601926;\nac_source.e_g = 326.5986323710904;\nac_source.w_g = 2*pi*50;\n\n%% Control system ([] = None, the default)\n% Grid-forming control (ObserverBasedGridFormingControllerCfg)\ncfg.i_max = 33.09259735953043;\ncfg.L = 0.014293712103527936;\ncfg.R = 0.6415002990995841;\ncfg.R_a = 2.5660011963983362;\ncfg.k_v = [];\ncfg.alpha_o = 2*pi*50;\ncfg.alpha_c = 2*pi*400;\ncfg.u_nom = 326.5986323710904;\ncfg.w_nom = 2*pi*50;\ncfg.T_s = 0.000125;\n% Inner controller (ObserverBasedGridFormingController)\ninner_ctrl.cfg = cfg;\n% PWM: the duty-ratio error model d_err = InverterNonlinearity(t_d, u_th,\n% sign) with sign = tanh(i/i_0) (np.sign if i_0 = 0, no error model if\n% t_d = u_th = 0), its compensation, the minimum duty ratio of a switching\n% leg, the single update (1) or the double update (0) of the duty ratios,\n% and the overmodulation ('MPE' or 'MME')\npwm.t_d = 0;\npwm.u_th = 0;\npwm.i_0 = 0;\npwm.feedforward = 1;\npwm.d_min = 0;\npwm.single_update = 0;\npwm.overmodulation = 'MPE';\n"
+  InitializationCommands "% Generated from motulator. The blocks of the control system have masks of the\n% arguments of their classes, which refer to the structs below, as in the\n% motulator API.\n\n%% System model\nconverter.u_dc = 650;\nac_filter.L_f = 0.006125876615797688;\nac_filter.R_f = 0.6415002990995841;\nac_filter.L_g = 0.030220991304601926;\nac_source.e_g = 326.5986323710904;\nac_source.w_g = 2*pi*50;\n\n%% Control system ([] = None, the default)\n% Inner controller\ninner_ctrl.i_max = 33.09259735953043;\ninner_ctrl.L = 0.014293712103527936;\ninner_ctrl.R = 0.6415002990995841;\ninner_ctrl.u_nom = 326.5986323710904;\ninner_ctrl.w_nom = 2*pi*50;\ninner_ctrl.R_a = 2.5660011963983362;\ninner_ctrl.k_v = 1;\ninner_ctrl.alpha_o = 2*pi*50;\ninner_ctrl.alpha_c = 2*pi*400;\ninner_ctrl.T_s = 0.000125;\n% PWM: the duty-ratio error model d_err = InverterNonlinearity(t_d, u_th,\n% sign) with sign = tanh(i/i_0) (np.sign if i_0 = 0, no error model if\n% t_d = u_th = 0), its compensation, the minimum duty ratio of a switching\n% leg, the single update (1) or the double update (0) of the duty ratios,\n% and the overmodulation ('MPE' or 'MME')\npwm.t_d = 0;\npwm.u_th = 0;\npwm.i_0 = 0;\npwm.feedforward = 1;\npwm.d_min = 0;\npwm.single_update = 0;\npwm.overmodulation = 'MPE';\n"
   Schematic {
     Location      [0, 0; 1320, 440]
     ZoomFactor    1
@@ -181,14 +181,14 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "Grid-forming control (motulator)"
-      MaskDescription "Disturbance-observer-based grid-forming control in the power-control mode, with the transparent current limitation (GridConverterControlSystem with ObserverBasedGridFormingController). Each class of motulator is a block with a mask of its arguments, nested as in motulator: the arguments of GridConverterControlSystem are structs of the arguments of its parts, from which the blocks inside get their parameters as in the constructors of motulator. The sampling period is cfg.T_s of the inner controller. The input enable is the gate enable (ControlSystem.set_enable): while it is zero, the control system runs in standby for the blocked gates, computing its standby output without measuring the converter voltage, as in motulator."
-      MaskInit      "T_s = inner_ctrl.cfg.T_s;\n"
+      MaskDescription "Disturbance-observer-based grid-forming control in the power-control mode, with the transparent current limitation (GridConverterControlSystem with ObserverBasedGridFormingController). Each class of motulator is a block with a mask of its arguments, nested as in motulator: the arguments of GridConverterControlSystem are structs of the arguments of its parts, from which the blocks inside get their parameters. The input enable is the gate enable (ControlSystem.set_enable): while it is zero, the gates are blocked, and the control system runs in standby, as in motulator."
+      MaskInit      "T_s = inner_ctrl.T_s;\n"
       MaskIconFrame on
       MaskIconOpaque off
       MaskIconRotates on
       Parameter {
         Variable      "inner_ctrl"
-        Prompt        "inner_ctrl: Inner controller (ObserverBasedGridFormingController) as a struct: cfg"
+        Prompt        "inner_ctrl: Inner controller (ObserverBasedGridFormingController) as a struct"
         Type          FreeText
         Value         "inner_ctrl"
         Show          off
@@ -501,7 +501,7 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "PWM (motulator)"
-      MaskDescription "Space-vector PWM with the minimum-phase-error (MPE) or the minimum-magnitude-error (MME) overmodulation (PWM), with the duty-ratio error model d_err = InverterNonlinearity(t_d, u_th, sign) and its compensation, the minimum pulses, and the single update. The blocks inside are its methods compute_output and get_realized_voltage. While the gates are blocked (the input enable is zero), the realized voltage is the measured PCC voltage, as in get_feedback of the control system."
+      MaskDescription "Space-vector PWM with the minimum-phase-error (MPE) or the minimum-magnitude-error (MME) overmodulation (PWM), with the duty-ratio error model d_err = InverterNonlinearity(t_d, u_th, sign) and its compensation, the minimum pulses, and the single update. The blocks inside are its methods compute_output and get_realized_voltages. While the gates are blocked (the input enable is zero), the realized voltage is the measured PCC voltage, as in get_feedback of the control system."
       MaskInit      "% MME overmodulation, or MPE\nmme = strcmp(overmodulation, 'MME');\n"
       MaskIconFrame on
       MaskIconOpaque off
@@ -864,7 +864,7 @@ Plecs {
     }
     Component {
       Type          CScript
-      Name          "get_realized_voltage"
+      Name          "get_realized_voltages"
       Show          on
       Position      [430, 55]
       Direction     up
@@ -974,7 +974,7 @@ Plecs {
     }
     Component {
       Type          From
-      Name          "From get_realized_voltage.enable"
+      Name          "From get_realized_voltages.enable"
       Show          off
       Position      [341, 45]
       Direction     right
@@ -1012,9 +1012,9 @@ Plecs {
     }
     Connection {
       Type          Signal
-      SrcComponent  "From get_realized_voltage.enable"
+      SrcComponent  "From get_realized_voltages.enable"
       SrcTerminal   1
-      DstComponent  "get_realized_voltage"
+      DstComponent  "get_realized_voltages"
       DstTerminal   1
     }
     Connection {
@@ -1028,7 +1028,7 @@ Plecs {
         DstTerminal   1
       }
       Branch {
-        DstComponent  "get_realized_voltage"
+        DstComponent  "get_realized_voltages"
         DstTerminal   2
       }
     }
@@ -1060,20 +1060,20 @@ Plecs {
       }
       Branch {
         Points        [300, 65]
-        DstComponent  "get_realized_voltage"
+        DstComponent  "get_realized_voltages"
         DstTerminal   3
       }
     }
     Connection {
       Type          Signal
-      SrcComponent  "get_realized_voltage"
+      SrcComponent  "get_realized_voltages"
       SrcTerminal   4
       DstComponent  "u_c_ab"
       DstTerminal   1
     }
     Connection {
       Type          Signal
-      SrcComponent  "get_realized_voltage"
+      SrcComponent  "get_realized_voltages"
       SrcTerminal   5
       Points        [510, 60; 510, 90]
       DstComponent  "u_c_zoh_ab"
@@ -1101,16 +1101,97 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "ObserverBasedGridFormingController (motulator)"
-      MaskDescription "Disturbance-observer-based grid-forming controller (ObserverBasedGridFormingController) in the power-control mode, with the transparent current limitation. The configuration cfg is a struct with the fields of ObserverBasedGridFormingControllerCfg ([] = None, i.e., the default). The mask initialization resolves the defaults and passes the parameters to the blocks inside it, as ObserverBasedGridFormingController. The block compute_output is its compute_output before the current limiter (the correction of the reactive current), and the blocks current_reference and voltage_reference are that after it."
-      MaskInit      "% Defaults of R_a and k_v (ObserverBasedGridFormingController.__init__)\nR_a = cfg.R_a;\nif isempty(R_a)\n  R_a = 0.25*cfg.u_nom/cfg.i_max;\nend\nk_v = cfg.k_v;\nif isempty(k_v)\n  k_v = cfg.alpha_o/cfg.w_nom;\nend\n% Current-control gain (ObserverBasedGridFormingController.__init__)\nk_c = cfg.alpha_c*cfg.L;\n% Other parameters of compute_output\ni_max = cfg.i_max;\nR = cfg.R;\n"
+      MaskDescription "Disturbance-observer-based grid-forming controller (ObserverBasedGridFormingController) in the power-control mode, with the transparent current limitation. The block compute_output is its compute_output before the current limiter (the correction of the reactive current), and the blocks current_reference and voltage_reference are that after it."
+      MaskInit      "% Defaults of R_a and k_v\nR_a_ = R_a;\nif isempty(R_a_)\n  R_a_ = 0.25*u_nom/i_max;\nend\nk_v_ = k_v;\nif isempty(k_v_)\n  k_v_ = alpha_o/w_nom;\nend\n% Current-control gain\nk_c = alpha_c*L;\n"
       MaskIconFrame on
       MaskIconOpaque off
       MaskIconRotates on
       Parameter {
-        Variable      "cfg"
-        Prompt        "cfg: Configuration (ObserverBasedGridFormingControllerCfg) as a struct"
+        Variable      "i_max"
+        Prompt        "i_max: Maximum current (A), peak value"
         Type          FreeText
-        Value         "inner_ctrl.cfg"
+        Value         "inner_ctrl.i_max"
+        Show          off
+        Tunable       on
+        TabName       ""
+      }
+      Parameter {
+        Variable      "L"
+        Prompt        "L: Total inductance estimate (H)"
+        Type          FreeText
+        Value         "inner_ctrl.L"
+        Show          off
+        Tunable       on
+        TabName       ""
+      }
+      Parameter {
+        Variable      "R"
+        Prompt        base64 "UjogVG90YWwgc2VyaWVzIHJlc2lzdGFuY2UgZXN0aW1hdGUgKM6pKQ=="
+        Type          FreeText
+        Value         "inner_ctrl.R"
+        Show          off
+        Tunable       on
+        TabName       ""
+      }
+      Parameter {
+        Variable      "u_nom"
+        Prompt        "u_nom: Nominal grid voltage (V), line-to-neutral peak value"
+        Type          FreeText
+        Value         "inner_ctrl.u_nom"
+        Show          off
+        Tunable       on
+        TabName       ""
+      }
+      Parameter {
+        Variable      "w_nom"
+        Prompt        "w_nom: Nominal grid angular frequency (rad/s)"
+        Type          FreeText
+        Value         "inner_ctrl.w_nom"
+        Show          off
+        Tunable       on
+        TabName       ""
+      }
+      Parameter {
+        Variable      "R_a"
+        Prompt        base64 "Ul9hOiBBY3RpdmUgcmVzaXN0YW5jZSAozqkpLCBbXSA9IDAuMjUqdV9ub20vaV9tYXg="
+        Type          FreeText
+        Value         "inner_ctrl.R_a"
+        Show          off
+        Tunable       on
+        TabName       ""
+      }
+      Parameter {
+        Variable      "k_v"
+        Prompt        "k_v: Voltage control gain, [] = alpha_o/w_nom"
+        Type          FreeText
+        Value         "inner_ctrl.k_v"
+        Show          off
+        Tunable       on
+        TabName       ""
+      }
+      Parameter {
+        Variable      "alpha_o"
+        Prompt        "alpha_o: Observer bandwidth (rad/s)"
+        Type          FreeText
+        Value         "inner_ctrl.alpha_o"
+        Show          off
+        Tunable       on
+        TabName       ""
+      }
+      Parameter {
+        Variable      "alpha_c"
+        Prompt        "alpha_c: Current-control bandwidth (rad/s)"
+        Type          FreeText
+        Value         "inner_ctrl.alpha_c"
+        Show          off
+        Tunable       on
+        TabName       ""
+      }
+      Parameter {
+        Variable      "T_s"
+        Prompt        "T_s: Sampling period (s)"
+        Type          FreeText
+        Value         "T_s"
         Show          off
         Tunable       on
         TabName       ""
@@ -1315,7 +1396,7 @@ Plecs {
     }
     Component {
       Type          Subsystem
-      Name          "Observer"
+      Name          "DisturbanceObserver"
       Show          on
       Position      [240, 220]
       Direction     up
@@ -1325,8 +1406,8 @@ Plecs {
       SampleTime    "-1"
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
-      MaskType      "Observer (motulator)"
-      MaskDescription "Disturbance observer (Observer), designed directly in discrete time, giving the feedback signals fbk in its coordinates from the measurements. The observer uses the voltage u_c_zoh_ab of the ongoing sampling period, and the output fbk.u_c is the voltage u_c_ab averaged over the previous and ongoing periods (GridConverterControlSystem.get_feedback)."
+      MaskType      "DisturbanceObserver (motulator)"
+      MaskDescription "Disturbance observer (DisturbanceObserver), designed directly in discrete time, giving the feedback signals fbk in its coordinates from the measurements. The observer uses the voltage u_c_zoh_ab of the ongoing sampling period, and the output fbk.u_c is the voltage u_c_ab averaged over the previous and ongoing periods (GridConverterControlSystem.get_feedback)."
       MaskIconFrame on
       MaskIconOpaque off
       MaskIconRotates on
@@ -1334,7 +1415,7 @@ Plecs {
         Variable      "u_nom"
         Prompt        "u_nom: Nominal grid voltage (V), line-to-neutral peak value"
         Type          FreeText
-        Value         "cfg.u_nom"
+        Value         "u_nom"
         Show          off
         Tunable       on
         TabName       ""
@@ -1343,7 +1424,7 @@ Plecs {
         Variable      "w_nom"
         Prompt        "w_nom: Nominal grid angular frequency (rad/s)"
         Type          FreeText
-        Value         "cfg.w_nom"
+        Value         "w_nom"
         Show          off
         Tunable       on
         TabName       ""
@@ -1352,25 +1433,7 @@ Plecs {
         Variable      "L"
         Prompt        "L: Total inductance estimate (H)"
         Type          FreeText
-        Value         "cfg.L"
-        Show          off
-        Tunable       on
-        TabName       ""
-      }
-      Parameter {
-        Variable      "alpha_o"
-        Prompt        "alpha_o: Observer bandwidth (rad/s)"
-        Type          FreeText
-        Value         "cfg.alpha_o"
-        Show          off
-        Tunable       on
-        TabName       ""
-      }
-      Parameter {
-        Variable      "T_s"
-        Prompt        "T_s: Sampling period (s)"
-        Type          FreeText
-        Value         "cfg.T_s"
+        Value         "L"
         Show          off
         Tunable       on
         TabName       ""
@@ -1379,7 +1442,25 @@ Plecs {
         Variable      "R"
         Prompt        base64 "UjogVG90YWwgc2VyaWVzIHJlc2lzdGFuY2UgZXN0aW1hdGUgKM6pKQ=="
         Type          FreeText
-        Value         "cfg.R"
+        Value         "R"
+        Show          off
+        Tunable       on
+        TabName       ""
+      }
+      Parameter {
+        Variable      "alpha_o"
+        Prompt        "alpha_o: Observer bandwidth (rad/s)"
+        Type          FreeText
+        Value         "alpha_o"
+        Show          off
+        Tunable       on
+        TabName       ""
+      }
+      Parameter {
+        Variable      "T_s"
+        Prompt        "T_s: Sampling period (s)"
+        Type          FreeText
+        Value         "T_s"
         Show          off
         Tunable       on
         TabName       ""
@@ -1537,7 +1618,7 @@ Plecs {
       }
       Parameter {
         Variable      "Parameters"
-        Value         "u_nom, w_nom, L, alpha_o, T_s, R"
+        Value         "u_nom, w_nom, L, R, alpha_o, T_s"
         Show          off
       }
       Parameter {
@@ -1562,7 +1643,7 @@ Plecs {
       }
       Parameter {
         Variable      "StartFcn"
-        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"u_nom must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 1) {\n    SetErrorMessage(\"w_nom must be a scalar.\");\n    return;\n}\nif (PDIM(2) != 1) {\n    SetErrorMessage(\"L must be a scalar.\");\n    return;\n}\nif (PDIM(3) != 1) {\n    SetErrorMessage(\"alpha_o must be a scalar.\");\n    return;\n}\nif (PDIM(4) != 1) {\n    SetErrorMessage(\"T_s must be a scalar.\");\n    return;\n}\nif (PDIM(5) != 1) {\n    SetErrorMessage(\"R must be a scalar.\");\n    return;\n}\ngfm_observer_init(&self, P(0, 0), P(1, 0), P(2, 0), P(3, 0), P(4, 0),\n                  P(5, 0));\nT_s = P(4, 0);\n"
+        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"u_nom must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 1) {\n    SetErrorMessage(\"w_nom must be a scalar.\");\n    return;\n}\nif (PDIM(2) != 1) {\n    SetErrorMessage(\"L must be a scalar.\");\n    return;\n}\nif (PDIM(3) != 1) {\n    SetErrorMessage(\"R must be a scalar.\");\n    return;\n}\nif (PDIM(4) != 1) {\n    SetErrorMessage(\"alpha_o must be a scalar.\");\n    return;\n}\nif (PDIM(5) != 1) {\n    SetErrorMessage(\"T_s must be a scalar.\");\n    return;\n}\ngfm_observer_init(&self, P(0, 0), P(1, 0), P(2, 0), P(3, 0), P(4, 0),\n                  P(5, 0));\nT_s = P(5, 0);\n"
         Show          off
       }
       Parameter {
@@ -1680,7 +1761,7 @@ Plecs {
       }
       Parameter {
         Variable      "Parameters"
-        Value         "k_v, k_c"
+        Value         "k_v_, k_c"
         Show          off
       }
       Parameter {
@@ -1705,7 +1786,7 @@ Plecs {
       }
       Parameter {
         Variable      "StartFcn"
-        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"k_v must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 1) {\n    SetErrorMessage(\"k_c must be a scalar.\");\n    return;\n}\nself.k_v = P(0, 0);\nself.k_c = P(1, 0);\n"
+        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"k_v_ must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 1) {\n    SetErrorMessage(\"k_c must be a scalar.\");\n    return;\n}\nself.k_v = P(0, 0);\nself.k_c = P(1, 0);\n"
         Show          off
       }
       Parameter {
@@ -1760,7 +1841,7 @@ Plecs {
         Variable      "i_max"
         Prompt        "i_max: Maximum current (A), peak value"
         Type          FreeText
-        Value         "cfg.i_max"
+        Value         "i_max"
         Show          off
         Tunable       on
         TabName       ""
@@ -1997,7 +2078,7 @@ Plecs {
       }
       Parameter {
         Variable      "Parameters"
-        Value         "i_max, R_a, k_c"
+        Value         "i_max, R_a_, k_c"
         Show          off
       }
       Parameter {
@@ -2022,7 +2103,7 @@ Plecs {
       }
       Parameter {
         Variable      "StartFcn"
-        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"i_max must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 1) {\n    SetErrorMessage(\"R_a must be a scalar.\");\n    return;\n}\nif (PDIM(2) != 1) {\n    SetErrorMessage(\"k_c must be a scalar.\");\n    return;\n}\nself.i_max = P(0, 0);\nself.R_a = P(1, 0);\nself.k_c = P(2, 0);\n"
+        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"i_max must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 1) {\n    SetErrorMessage(\"R_a_ must be a scalar.\");\n    return;\n}\nif (PDIM(2) != 1) {\n    SetErrorMessage(\"k_c must be a scalar.\");\n    return;\n}\nself.i_max = P(0, 0);\nself.R_a = P(1, 0);\nself.k_c = P(2, 0);\n"
         Show          off
       }
       Parameter {
@@ -2137,7 +2218,7 @@ Plecs {
       }
       Parameter {
         Variable      "OutputFcn"
-        Value         "double fbk_u[FBK_WIDTH];\nfor (int k = 0; k < FBK_WIDTH; k++) {\n    fbk_u[k] = InputSignal(4, k);\n}\nGFMFeedbacks fbk;\ngfm_feedbacks_unpack(fbk_u, &fbk);\n/* References of compute_output, or while the gates are blocked, of\n * compute_standby_output */\nif (InputSignal(0, 0) > 0.0) {\n    OutputSignal(0, 0) = InputSignal(1, 0);\n    OutputSignal(1, 0) = InputSignal(2, 0);\n    OutputSignal(2, 0) = InputSignal(3, 0);\n    OutputSignal(2, 1) = InputSignal(3, 1);\n} else {\n    OutputSignal(0, 0) = fbk.p_g;\n    OutputSignal(1, 0) = cabs(fbk.v_c);\n    OutputSignal(2, 0) = creal(fbk.i_c);\n    OutputSignal(2, 1) = cimag(fbk.i_c);\n}\n"
+        Value         "double fbk_u[FBK_WIDTH];\nfor (int k = 0; k < FBK_WIDTH; k++) {\n    fbk_u[k] = InputSignal(4, k);\n}\nGFMFeedbacks fbk;\ngfm_feedbacks_unpack(fbk_u, &fbk);\n/* References, or while the gates are blocked, of compute_standby_output */\nif (InputSignal(0, 0) > 0.0) {\n    OutputSignal(0, 0) = InputSignal(1, 0);\n    OutputSignal(1, 0) = InputSignal(2, 0);\n    OutputSignal(2, 0) = InputSignal(3, 0);\n    OutputSignal(2, 1) = InputSignal(3, 1);\n} else {\n    OutputSignal(0, 0) = fbk.p_g;\n    OutputSignal(1, 0) = cabs(fbk.v_c);\n    OutputSignal(2, 0) = creal(fbk.i_c);\n    OutputSignal(2, 1) = cimag(fbk.i_c);\n}\n"
         Show          off
       }
       Parameter {
@@ -2339,7 +2420,7 @@ Plecs {
       Type          Signal
       SrcComponent  "meas"
       SrcTerminal   1
-      DstComponent  "Observer"
+      DstComponent  "DisturbanceObserver"
       DstTerminal   1
     }
     Connection {
@@ -2347,7 +2428,7 @@ Plecs {
       SrcComponent  "u_c_ab"
       SrcTerminal   1
       Points        [145, 250; 145, 220]
-      DstComponent  "Observer"
+      DstComponent  "DisturbanceObserver"
       DstTerminal   2
     }
     Connection {
@@ -2355,12 +2436,12 @@ Plecs {
       SrcComponent  "u_c_zoh_ab"
       SrcTerminal   1
       Points        [165, 290; 165, 230]
-      DstComponent  "Observer"
+      DstComponent  "DisturbanceObserver"
       DstTerminal   3
     }
     Connection {
       Type          Signal
-      SrcComponent  "Observer"
+      SrcComponent  "DisturbanceObserver"
       SrcTerminal   4
       Points        [310, 220]
       Branch {
@@ -2795,7 +2876,7 @@ Plecs {
       }
       Parameter {
         Variable      "OutputFcn"
-        Value         "double fbk_u[FBK_WIDTH];\nfor (int k = 0; k < FBK_WIDTH; k++) {\n    fbk_u[k] = InputSignal(0, k);\n}\nGFMFeedbacks fbk;\ngfm_feedbacks_unpack(fbk_u, &fbk);\ndouble ref_u[REF_WIDTH];\nfor (int k = 0; k < REF_WIDTH; k++) {\n    ref_u[k] = InputSignal(1, k);\n}\nGFMReferences ref;\ngfm_references_unpack(ref_u, &ref);\n/* Monitored signals */\n/* The currents and the angle in the coordinates of v_c */\ndouble complex rot = cexp(-I * carg(fbk.v_c));\nOutputSignal(0, 0) = ref.p_g;\nOutputSignal(0, 1) = fbk.p_g;\nOutputSignal(0, 2) = fbk.q_g;\nOutputSignal(1, 0) = ref.v_c;\nOutputSignal(1, 1) = cabs(fbk.v_c);\nOutputSignal(2, 0) = creal(rot * ref.i_c);\nOutputSignal(2, 1) = creal(rot * fbk.i_c);\nOutputSignal(2, 2) = cimag(rot * ref.i_c);\nOutputSignal(2, 3) = cimag(rot * fbk.i_c);\nOutputSignal(3, 0) = wrap(fbk.theta_c + carg(fbk.v_c));\n"
+        Value         "double fbk_u[FBK_WIDTH];\nfor (int k = 0; k < FBK_WIDTH; k++) {\n    fbk_u[k] = InputSignal(0, k);\n}\nGFMFeedbacks fbk;\ngfm_feedbacks_unpack(fbk_u, &fbk);\ndouble ref_u[REF_WIDTH];\nfor (int k = 0; k < REF_WIDTH; k++) {\n    ref_u[k] = InputSignal(1, k);\n}\nGFMReferences ref;\ngfm_references_unpack(ref_u, &ref);\n/* Monitored signals */\n/* The currents and the angle in the coordinates of v_c */\ndouble complex exp_j_theta = cexp(I * carg(fbk.v_c));\nOutputSignal(0, 0) = ref.p_g;\nOutputSignal(0, 1) = fbk.p_g;\nOutputSignal(0, 2) = fbk.q_g;\nOutputSignal(1, 0) = ref.v_c;\nOutputSignal(1, 1) = cabs(fbk.v_c);\nOutputSignal(2, 0) = creal(conj(exp_j_theta) * ref.i_c);\nOutputSignal(2, 1) = creal(conj(exp_j_theta) * fbk.i_c);\nOutputSignal(2, 2) = cimag(conj(exp_j_theta) * ref.i_c);\nOutputSignal(2, 3) = cimag(conj(exp_j_theta) * fbk.i_c);\nOutputSignal(3, 0) = wrap(fbk.theta_c + carg(fbk.v_c));\n"
         Show          off
       }
       Parameter {
@@ -3112,7 +3193,7 @@ Plecs {
       }
       Parameter {
         Variable      "Ts"
-        Value         "cfg.T_s"
+        Value         "inner_ctrl.T_s"
         Show          off
       }
     }
@@ -3133,7 +3214,7 @@ Plecs {
       }
       Parameter {
         Variable      "fc"
-        Value         "0.5/cfg.T_s"
+        Value         "0.5/inner_ctrl.T_s"
         Show          off
       }
       Parameter {
@@ -3232,7 +3313,7 @@ Plecs {
       LabelPosition south
       Parameter {
         Variable      "Ts"
-        Value         "cfg.T_s"
+        Value         "inner_ctrl.T_s"
         Show          off
       }
     }

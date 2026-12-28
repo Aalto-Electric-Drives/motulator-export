@@ -90,7 +90,7 @@ static const int FEEDTHROUGH[] = {1, 1, 1, 1};
 static const int OUTPUT_WIDTHS[] = {2, 23};
 #define NUM_INPUTS 4
 #define NUM_OUTPUTS 2
-#define NUM_PARAMS 22
+#define NUM_PARAMS 21
 
 static void mdlInitializeSizes(SimStruct *S)
 {
@@ -127,11 +127,11 @@ static void mdlInitializeSizes(SimStruct *S)
         ssSetSFcnParamTunable(S, k, SS_PRM_NOT_TUNABLE);
     }
     if (ssGetSimMode(S) == SS_SIMMODE_SIZES_CALL_ONLY
-        && mxIsEmpty(ssGetSFcnParam(S, 5))) {
+        && mxIsEmpty(ssGetSFcnParam(S, 4))) {
         return; /* Not evaluated yet, e.g., in a library */
     }
-    if (ParamDim(5, 0) * ParamDim(5, 1) != 1
-        || !(ParamRealData(5, 0) > 0.0)) {
+    if (ParamDim(4, 0) * ParamDim(4, 1) != 1
+        || !(ParamRealData(4, 0) > 0.0)) {
         SetErrorMessage("The sampling period must be a positive scalar.");
         return;
     }
@@ -140,7 +140,7 @@ static void mdlInitializeSizes(SimStruct *S)
 
 static void mdlInitializeSampleTimes(SimStruct *S)
 {
-    ssSetSampleTime(S, 0, ParamRealData(5, 0));
+    ssSetSampleTime(S, 0, ParamRealData(4, 0));
     ssSetOffsetTime(S, 0, 0.0);
 }
 
@@ -151,15 +151,15 @@ static void mdlStart(SimStruct *S)
         SetErrorMessage("k_theta must be a scalar.");
         return;
     }
-    if (PDIM(3) != 1) {
+    if (PDIM(2) != 1) {
         SetErrorMessage("c_q must be a scalar.");
         return;
     }
-    if (PDIM(4) != 1) {
+    if (PDIM(3) != 1) {
         SetErrorMessage("h must be a scalar.");
         return;
     }
-    if (PDIM(5) != 1) {
+    if (PDIM(4) != 1) {
         SetErrorMessage("T_s must be a scalar.");
         return;
     }
@@ -167,30 +167,26 @@ static void mdlStart(SimStruct *S)
         SetErrorMessage("k_o must be [k0 k1].");
         return;
     }
-    if (PDIM(2) > 0 && P(2, 0) != 0.0) {
-        SetErrorMessage("Only k_f = [] (zero) supported.");
-        return;
-    }
-    if (!(P(3, 0) > 0.0 && P(3, 0) <= 1.0)) {
+    if (!(P(2, 0) > 0.0 && P(2, 0) <= 1.0)) {
         SetErrorMessage("c_q must be in the range 0 < c_q <= 1.");
         return;
     }
     /* Machine model: SaturatedSynchronousMachinePars with a GradNet flux map,
      * or SynchronousMachinePars with constant inductances */
     SynchronousMachinePars par;
-    if (PDIM(11) > 0) {
+    if (PDIM(10) > 0) {
         GradNet flux_map;
-        CHECK_GRADNET(11);
-        READ_GRADNET(flux_map, 11);
-        par = saturated_synchronous_machine_pars(P(6, 0), P(7, 0),
+        CHECK_GRADNET(10);
+        READ_GRADNET(flux_map, 10);
+        par = saturated_synchronous_machine_pars(P(5, 0), P(6, 0),
                                                  &flux_map);
     } else {
-        if (PDIM(8) != 1 || PDIM(9) != 1 || PDIM(10) != 1) {
+        if (PDIM(7) != 1 || PDIM(8) != 1 || PDIM(9) != 1) {
             SetErrorMessage("L_d, L_q, and psi_f needed without a flux map.");
             return;
         }
-        par = synchronous_machine_pars(P(6, 0), P(7, 0), P(8, 0),
-                                       P(9, 0), P(10, 0));
+        par = synchronous_machine_pars(P(5, 0), P(6, 0), P(7, 0),
+                                       P(8, 0), P(9, 0));
     }
     double k_o[2] = {P(1, 0), P(1, 1)};
     if (isnan(k_o[0])) {
@@ -198,9 +194,9 @@ static void mdlStart(SimStruct *S)
         IncrIndMat L_s0 = incr_ind_mat(&par, 0.0);
         k_o[0] = 0.25 * par.R_s * (1.0 / L_s0.L_dd + 1.0 / L_s0.L_qq);
     }
-    flux_observer_init(&self, par, P(0, 0), k_o, P(3, 0));
-    T_s = P(5, 0);
-    h = P(4, 0);
+    flux_observer_init(&self, par, P(0, 0), k_o, P(2, 0));
+    T_s = P(4, 0);
+    h = P(3, 0);
     i_s_ab_prev = NAN;
 }
 
@@ -226,7 +222,7 @@ static void mdlOutputs(SimStruct *S, int_T tid)
         flux_observer_compute_output(&self, u_s_zoh_ab, meas.i_c_ab, w_M, 0.0,
                                      0.0, &out);
     } else {
-        /* Position error from the measured rotor angle (compute_feedback) */
+        /* Position error from the measured rotor angle */
         double n_p = self.par.n_p;
         double eps = wrap(n_p * meas.theta_M - self.theta_m) / n_p;
         flux_observer_compute_output(&self, u_s_zoh_ab, meas.i_c_ab, w_M, eps,

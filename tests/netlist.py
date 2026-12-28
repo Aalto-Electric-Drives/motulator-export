@@ -2,11 +2,11 @@
 Execution of the control systems, whose C blocks are S-functions.
 
 The C blocks of the netlist are generated as S-functions and compiled with gcc
-against the mock of the Simulink API (`test_simulink.compile_sfunction`), and the
+against the mock of the Simulink API (`sfunctions.compile_sfunction`), and the
 netlist is executed as Simulink executes the model: the outputs of the blocks in
 the order of their direct feedthrough, then the state updates. The interface is
 that of the S-function of a whole control system (`sfun_step`), so that `Netlist`
-can be used in place of it in the closed-loop simulations of `test_simulink`.
+can be used in place of it in the closed-loop simulations of `test_control`.
 
 """
 
@@ -36,7 +36,7 @@ Expr = tuple[Any, ...]
 
 class Netlist:
     """
-    Execution of a netlist of S-functions (as `test_simulink.SFunctionControlSystem`
+    Execution of a netlist of S-functions (as `sfunctions.SFunctionControlSystem`
     runs the S-function of a whole control system, `sfun_step`).
     """
 

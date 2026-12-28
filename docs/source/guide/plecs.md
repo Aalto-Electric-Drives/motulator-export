@@ -26,7 +26,7 @@ class: invert-colors-dark
 
 *Inside the flux-vector control system (`VectorControlSystem`): the measurements, the `SpeedController`, the `FluxVectorController`, and the `PWM`.*
 
-The mask of each block shows the arguments of its class. The mask of the control system itself has the arguments of its class, e.g., `vector_ctrl`, `speed_ctrl`, and `pwm` of `VectorControlSystem`, as structs from the parameters of the model (see below), and passes them to the blocks inside it, as the constructors of *motulator* do.
+The mask of each block shows the arguments of its class. The mask of the control system has its parts as structs, named as in the examples of *motulator*, e.g., `vector_ctrl`, `speed_ctrl`, and `pwm` of `VectorControlSystem`, and passes them to the blocks inside it. The structs are parameters of the model (see below).
 
 ```{image} ../images/plecs_mask.png
 ---
@@ -44,25 +44,26 @@ class: invert-colors-dark
 The parameters are defined in the initialization commands of the model (Simulation > Simulation Parameters > Initialization), which read as a *motulator* script. An empty value (`[]`) means `None`, i.e., the default of *motulator*. For example:
 
 ```matlab
-% Machine model of the control system (SynchronousMachinePars)
-par.n_p = 3;
-par.R_s = 3.6;
-par.L_d = 0.036;
-par.L_q = 0.051;
-par.psi_f = 0.545;
-% Flux-vector control (FluxVectorControllerCfg)
-cfg.i_s_max = 6.5;
-cfg.alpha_tau = 2*pi*100;
-cfg.alpha_psi = [];
+% Machine model of the control system
+vector_ctrl.par.n_p = 3;
+vector_ctrl.par.R_s = 3.6;
 ...
-% Flux-vector controller (FluxVectorController)
-vector_ctrl.par = par;
-vector_ctrl.cfg = cfg;
-% Initial speed estimate of the observer (SpeedFluxObserver.w_M)
-vector_ctrl.observer.w_M = 0;
-% Speed controller (SpeedController)
+% Reference generator
+vector_ctrl.reference_gen.i_s_max = 6.5;
+...
+% Flux and torque controller
+vector_ctrl.flux_torque_ctrl.alpha_tau = 2*pi*100;
+...
+% Observer
+vector_ctrl.observer.sensorless = 1;
+vector_ctrl.observer.alpha_o = 2*pi*50;
+...
+% Vector controller
+vector_ctrl.T_s = 0.000125;
+% Speed controller
 speed_ctrl.J = 0.015;
 speed_ctrl.alpha_s = 25;
+speed_ctrl.alpha_i = [];
 ...
 ```
 
@@ -125,11 +126,11 @@ The signals are arrays by their names, with the time `"t"`, e.g., `mdl_signals["
 
 ## Accuracy
 
-In the comparisons of the examples, the PLECS models agree with *motulator* to about 1e-6 relative to the signal magnitudes. The comparisons use tight tolerances in *motulator* and a fine quantization of the duty ratios (`CarrierComparison(N=2**24)`), since the PLECS model does not quantize them; with the default quantization of 4096 levels, the differences are about 1e-2. With the dead time of the converter, the differences are larger, since PLECS models the switching transients during the blanking in more detail.
+In the comparisons of the examples, the PLECS models agree with *motulator* to about 1e-6 relative to the signal magnitudes. The comparisons use tight tolerances in *motulator* and a fine quantization of the duty ratios (`CarrierComparison(N=2**24)`), since the PLECS model does not quantize them. With the default quantization of 4096 levels, the differences are about 1e-2. With the dead time of the converter, the differences are larger, since PLECS models the switching transients during the blanking in more detail.
 
 ## Good to know
 
-- The first input of the control system is the gate enable (`ctrl.set_enable`). While it is zero, the gates of the converter are blocked, and the control system runs in standby, as in *motulator*; after the release, a sensorless drive catches the rotating machine with a flying start.
+- The first input of the control system is the gate enable (`ctrl.set_enable`). While it is zero, the gates of the converter are blocked, and the control system runs in standby, as in *motulator*.
 - The measurements come from the sensors of the system model: the measured rotor angle (synchronous machine) or speed (induction machine) is connected to the control system only if the drive has the sensor, which sensored control needs. Without the sensor, this input of the sensorless control system is not connected.
 - The model refers to the C sources of the installed package (with `library=True`, to its library) by a path relative to the model file. If you move the model or update the package, write the model again.
 - `plecs.simulate` closes the model in PLECS before loading it, discarding unsaved changes, since PLECS does not reload an open model from the file.

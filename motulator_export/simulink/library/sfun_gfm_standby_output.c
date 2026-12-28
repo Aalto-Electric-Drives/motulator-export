@@ -102,8 +102,7 @@ static void mdlOutputs(SimStruct *S, int_T tid)
     }
     GFMFeedbacks fbk;
     gfm_feedbacks_unpack(fbk_u, &fbk);
-    /* References of compute_output, or while the gates are blocked, of
-     * compute_standby_output */
+    /* References, or while the gates are blocked, of compute_standby_output */
     if (InputSignal(0, 0) > 0.0) {
         OutputSignal(0, 0) = InputSignal(1, 0);
         OutputSignal(1, 0) = InputSignal(2, 0);

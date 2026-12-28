@@ -10,12 +10,10 @@ of the *motulator* example
 """
 
 # %%
+import matplotlib.pyplot as plt
 from motulator.grid import control, model, utils
 
 from motulator_export import native
-
-# %%
-# Compute base values based on the nominal values.
 
 nom = utils.NominalValues(U=400, I=14.5, f=50, P=10e3)
 base = utils.BaseValues.from_nominal(nom)
@@ -33,10 +31,9 @@ mdl = model.GridConverterSystem(converter, ac_filter, ac_source)
 # %%
 # Configure the control system.
 
-cfg = control.CurrentVectorControllerCfg(
-    i_max=1.5 * base.i, L=0.073 * base.L, T_s=100e-6
-)
-inner_ctrl = control.CurrentVectorController(cfg)
+reference_gen = control.CurrentReferenceGenerator(i_max=1.5 * base.i)
+current_ctrl = control.CurrentController(L=0.073 * base.L)
+inner_ctrl = control.CurrentVectorController(reference_gen, current_ctrl, T_s=100e-6)
 ctrl = control.GridConverterControlSystem(inner_ctrl)
 
 # %%
@@ -52,3 +49,4 @@ sim = native.Simulation(mdl, ctrl)
 res = sim.simulate(t_stop=0.08)
 utils.plot_control_signals(res, base)
 utils.plot_grid_waveforms(res, base)
+plt.show()

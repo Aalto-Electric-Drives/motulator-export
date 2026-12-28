@@ -143,15 +143,7 @@ static void mdlInitializeSampleTimes(SimStruct *S)
 static void mdlStart(SimStruct *S)
 {
     if (PDIM(0) != 1) {
-        SetErrorMessage("alpha_psi must be a scalar.");
-        return;
-    }
-    if (PDIM(1) != 1) {
         SetErrorMessage("alpha_tau must be a scalar.");
-        return;
-    }
-    if (PDIM(2) != 1) {
-        SetErrorMessage("alpha_i must be a scalar.");
         return;
     }
     if (PDIM(3) != 1) {
@@ -175,8 +167,8 @@ static void mdlStart(SimStruct *S)
         par = synchronous_machine_pars(P(4, 0), P(5, 0), P(6, 0),
                                        P(7, 0), P(8, 0));
     }
-    flux_torque_ctrl_init(&self, par, P(0, 0), P(1, 0),
-                          P(2, 0));
+    flux_torque_ctrl_init(&self, par, P(0, 0), PARAM(1),
+                          PARAM(2));
     T_s = P(3, 0);
 }
 

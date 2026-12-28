@@ -5,11 +5,11 @@ Plecs {
   StartTime     "0.0"
   TimeSpan      "1.6"
   Solver        "dopri"
-  MaxStep       "cfg.T_s"
+  MaxStep       "vhz_ctrl.T_s"
   InitStep      "-1"
   RelTol        "1e-6"
   AbsTol        "-1"
-  InitializationCommands "% Generated from motulator. The blocks of the control system have masks of the\n% arguments of their classes, which refer to the structs below, as in the\n% motulator API.\n\n%% System model\nmachine.n_p = 3;\nmachine.R_s = 3.6;\nmachine.L_d = 0.036;\nmachine.L_q = 0.051;\nmachine.psi_f = 0.545;\nmechanics.J = 0.015;\nmechanics.w_M0 = 0;\nmechanics.theta_M0 = 0;\nconverter.u_dc = 540;\n\n%% Control system ([] = None, the default)\n% Machine model of the control system (SynchronousMachinePars)\npar.n_p = 3;\npar.R_s = 3.6;\npar.L_d = 0.036;\npar.L_q = 0.051;\npar.psi_f = 0.545;\n% Observer-based V/Hz control (ObserverBasedVHzControllerCfg)\ncfg.i_s_max = 9.121677477306463;\ncfg.alpha_psi = 2*pi*100;\ncfg.alpha_tau = 2*pi*20;\ncfg.alpha_f = 2*pi*1;\ncfg.alpha_o = 2*pi*200;\ncfg.k_o = [];\ncfg.k_u = 0.9;\ncfg.k_mtpv = 0.9;\ncfg.psi_s_min = [];\ncfg.psi_s_max = inf;\ncfg.T_s = 0.00025;\n% V/Hz controller (ObserverBasedVHzController)\nvhz_ctrl.par = par;\nvhz_ctrl.cfg = cfg;\n% Slew rate of the speed reference (VHzControlSystem), mechanical rad/s^2\nslew_rate = 2*pi*120;\n% PWM: the duty-ratio error model d_err = InverterNonlinearity(t_d, u_th,\n% sign) with sign = tanh(i/i_0) (np.sign if i_0 = 0, no error model if\n% t_d = u_th = 0), its compensation, the minimum duty ratio of a switching\n% leg, the single update (1) or the double update (0) of the duty ratios,\n% and the overmodulation ('MPE' or 'MME')\npwm.t_d = 0;\npwm.u_th = 0;\npwm.i_0 = 0;\npwm.feedforward = 1;\npwm.d_min = 0;\npwm.single_update = 0;\npwm.overmodulation = 'MME';\n"
+  InitializationCommands "% Generated from motulator. The blocks of the control system have masks of the\n% arguments of their classes, which refer to the structs below, as in the\n% motulator API.\n\n%% System model\nmachine.n_p = 3;\nmachine.R_s = 3.6;\nmachine.L_d = 0.036;\nmachine.L_q = 0.051;\nmachine.psi_f = 0.545;\nmechanics.J = 0.015;\nmechanics.w_M0 = 0;\nmechanics.theta_M0 = 0;\nconverter.u_dc = 540;\n\n%% Control system ([] = None, the default)\n% Machine model of the control system\nvhz_ctrl.par.n_p = 3;\nvhz_ctrl.par.R_s = 3.6;\nvhz_ctrl.par.L_d = 0.036;\nvhz_ctrl.par.L_q = 0.051;\nvhz_ctrl.par.psi_f = 0.545;\n% Reference generator\nvhz_ctrl.reference_gen.i_s_max = 9.121677477306463;\nvhz_ctrl.reference_gen.psi_s_min = 0.545;\nvhz_ctrl.reference_gen.psi_s_max = inf;\nvhz_ctrl.reference_gen.k_u = 0.9;\nvhz_ctrl.reference_gen.k_mtpv = 0.9;\n% V/Hz controller\nvhz_ctrl.alpha_tau = 2*pi*20;\nvhz_ctrl.alpha_psi = 2*pi*100;\nvhz_ctrl.alpha_f = 2*pi*1;\nvhz_ctrl.alpha_o = 2*pi*200;\nvhz_ctrl.k_o = [42.64705882352941 0.2];\nvhz_ctrl.T_s = 0.00025;\n% Slew rate of the speed reference (mechanical rad/s^2)\nslew_rate = 2*pi*120;\n% PWM: the duty-ratio error model d_err = InverterNonlinearity(t_d, u_th,\n% sign) with sign = tanh(i/i_0) (np.sign if i_0 = 0, no error model if\n% t_d = u_th = 0), its compensation, the minimum duty ratio of a switching\n% leg, the single update (1) or the double update (0) of the duty ratios,\n% and the overmodulation ('MPE' or 'MME')\npwm.t_d = 0;\npwm.u_th = 0;\npwm.i_0 = 0;\npwm.feedforward = 1;\npwm.d_min = 0;\npwm.single_update = 0;\npwm.overmodulation = 'MME';\n"
   Schematic {
     Location      [0, 0; 1000, 520]
     ZoomFactor    1
@@ -119,14 +119,14 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "Observer-based VHz control (SM) (motulator)"
-      MaskDescription "Observer-based V/Hz control of a synchronous machine drive (VHzControlSystem with ObserverBasedVHzController). The speed reference is in mechanical rad/s. Each class of motulator is a block with a mask of its arguments, nested as in motulator: the arguments of VHzControlSystem are structs of the arguments of its parts, from which the blocks inside get their parameters as in the constructors of motulator. The sampling period is cfg.T_s of the inner controller. The input enable is the gate enable (ControlSystem.set_enable): while it is zero, the control system runs in standby for the blocked gates, computing its standby output without measuring the converter voltage, as in motulator."
-      MaskInit      "% Sampling period (cfg.T_s of ObserverBasedVHzController, or T_s of\n% OpenLoopVHzController)\nif isfield(vhz_ctrl, 'cfg')\n  T_s = vhz_ctrl.cfg.T_s;\nelse\n  T_s = vhz_ctrl.T_s;\nend\n"
+      MaskDescription "Observer-based V/Hz control of a synchronous machine drive (VHzControlSystem with ObserverBasedVHzController). The speed reference is in mechanical rad/s. Each class of motulator is a block with a mask of its arguments, nested as in motulator: the arguments of VHzControlSystem are structs of the arguments of its parts, from which the blocks inside get their parameters. The input enable is the gate enable (ControlSystem.set_enable): while it is zero, the gates are blocked, and the control system runs in standby, as in motulator."
+      MaskInit      "T_s = vhz_ctrl.T_s;\n"
       MaskIconFrame on
       MaskIconOpaque off
       MaskIconRotates on
       Parameter {
         Variable      "vhz_ctrl"
-        Prompt        "vhz_ctrl: V/Hz controller (ObserverBasedVHzController) as a struct of its arguments"
+        Prompt        "vhz_ctrl: V/Hz controller (ObserverBasedVHzController) as a struct"
         Type          FreeText
         Value         "vhz_ctrl"
         Show          off
@@ -177,7 +177,7 @@ Plecs {
         Direction     right
       }
       Schematic {
-        Location      [0, 0; 1015, 370]
+        Location      [0, 0; 960, 380]
         ZoomFactor    1
         SliderPosition [0, 0]
         ShowBrowser   off
@@ -186,7 +186,7 @@ Plecs {
       Type          Input
       Name          "enable"
       Show          on
-      Position      [40, 35]
+      Position      [40, 55]
       Direction     right
       Flipped       off
       LabelPosition south
@@ -205,7 +205,7 @@ Plecs {
       Type          Input
       Name          "w_M_ref"
       Show          on
-      Position      [40, 70]
+      Position      [40, 90]
       Direction     right
       Flipped       off
       LabelPosition south
@@ -224,7 +224,7 @@ Plecs {
       Type          Input
       Name          "i_s_abc"
       Show          on
-      Position      [40, 110]
+      Position      [40, 130]
       Direction     right
       Flipped       off
       LabelPosition south
@@ -243,7 +243,7 @@ Plecs {
       Type          Input
       Name          "u_dc"
       Show          on
-      Position      [40, 150]
+      Position      [40, 170]
       Direction     right
       Flipped       off
       LabelPosition south
@@ -262,7 +262,7 @@ Plecs {
       Type          Output
       Name          "d_abc"
       Show          on
-      Position      [630, 235]
+      Position      [575, 235]
       Direction     right
       Flipped       off
       LabelPosition south
@@ -616,7 +616,7 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "PWM (motulator)"
-      MaskDescription "Space-vector PWM with the minimum-phase-error (MPE) or the minimum-magnitude-error (MME) overmodulation (PWM), with the duty-ratio error model d_err = InverterNonlinearity(t_d, u_th, sign) and its compensation, the minimum pulses, and the single update. The blocks inside are its methods compute_output and get_realized_voltage. While the gates are blocked (the input enable is zero), the realized voltage is unknown (NaN), so the observers run on their open-circuit model, as in get_feedback of the control system."
+      MaskDescription "Space-vector PWM with the minimum-phase-error (MPE) or the minimum-magnitude-error (MME) overmodulation (PWM), with the duty-ratio error model d_err = InverterNonlinearity(t_d, u_th, sign) and its compensation, the minimum pulses, and the single update. The blocks inside are its methods compute_output and get_realized_voltages. While the gates are blocked (the input enable is zero), the realized voltage is unknown (NaN), so the observers run on their open-circuit model, as in get_feedback of the control system."
       MaskInit      "% MME overmodulation, or MPE\nmme = strcmp(overmodulation, 'MME');\n"
       MaskIconFrame on
       MaskIconOpaque off
@@ -979,7 +979,7 @@ Plecs {
     }
     Component {
       Type          CScript
-      Name          "get_realized_voltage"
+      Name          "get_realized_voltages"
       Show          on
       Position      [430, 55]
       Direction     up
@@ -1089,7 +1089,7 @@ Plecs {
     }
     Component {
       Type          From
-      Name          "From get_realized_voltage.enable"
+      Name          "From get_realized_voltages.enable"
       Show          off
       Position      [341, 45]
       Direction     right
@@ -1127,9 +1127,9 @@ Plecs {
     }
     Connection {
       Type          Signal
-      SrcComponent  "From get_realized_voltage.enable"
+      SrcComponent  "From get_realized_voltages.enable"
       SrcTerminal   1
-      DstComponent  "get_realized_voltage"
+      DstComponent  "get_realized_voltages"
       DstTerminal   1
     }
     Connection {
@@ -1143,7 +1143,7 @@ Plecs {
         DstTerminal   1
       }
       Branch {
-        DstComponent  "get_realized_voltage"
+        DstComponent  "get_realized_voltages"
         DstTerminal   2
       }
     }
@@ -1175,20 +1175,20 @@ Plecs {
       }
       Branch {
         Points        [300, 65]
-        DstComponent  "get_realized_voltage"
+        DstComponent  "get_realized_voltages"
         DstTerminal   3
       }
     }
     Connection {
       Type          Signal
-      SrcComponent  "get_realized_voltage"
+      SrcComponent  "get_realized_voltages"
       SrcTerminal   4
       DstComponent  "u_c_ab"
       DstTerminal   1
     }
     Connection {
       Type          Signal
-      SrcComponent  "get_realized_voltage"
+      SrcComponent  "get_realized_voltages"
       SrcTerminal   5
       Points        [510, 60; 510, 90]
       DstComponent  "u_c_zoh_ab"
@@ -1207,17 +1207,17 @@ Plecs {
       Type          Subsystem
       Name          "ObserverBasedVHzController"
       Show          on
-      Position      [670, 90]
+      Position      [615, 100]
       Direction     up
       Flipped       off
       LabelPosition south
-      Frame         [-50, -60; 50, 60]
+      Frame         [-50, -50; 50, 50]
       SampleTime    "-1"
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "ObserverBasedVHzController (motulator)"
-      MaskDescription "Observer-based V/Hz controller (ObserverBasedVHzController). The configuration cfg is a struct with the fields of ObserverBasedVHzControllerCfg ([] = None, i.e., the default). The mask initialization resolves the defaults and passes the parameters to the blocks inside it, as ObserverBasedVHzController. The block tau_M_lpf is the low-pass filter of the torque estimate, whose output is the torque reference. The machine model par is a struct with the fields n_p, R_s, L_d, L_q, and psi_f of SynchronousMachinePars, or n_p, R_s, and psi_s_dq_fcn (a GradNet flux map) of SaturatedSynchronousMachinePars."
-      MaskInit      "% First-order angle estimation, the pole matched to the sampling period\n% (matched_pole)\nk_theta = -expm1(-cfg.alpha_o*cfg.T_s)/cfg.T_s;\n% Default observer gain (default_sensorless_k_o), k_o(w_m) = k0 + k1*abs(w_m)\n% (k0 = NaN: sigma0 of the machine model, see the FluxObserver)\nk_o = cfg.k_o;\nif isempty(k_o)\n  k_o = [NaN 0.2];\nend\n% Flux and torque controller without the integral action\nalpha_psi = cfg.alpha_psi;\nalpha_i = 0;\n"
+      MaskDescription "Observer-based V/Hz controller (ObserverBasedVHzController). The mask initialization resolves the defaults ([]). The block tau_M_lpf is the low-pass filter of the torque estimate, whose output is the torque reference. The machine model par is a struct with the fields n_p, R_s, L_d, L_q, and psi_f of SynchronousMachinePars, or n_p, R_s, and psi_s_dq_fcn (a GradNet flux map) of SaturatedSynchronousMachinePars."
+      MaskInit      "% First-order angle estimation, the pole matched to the sampling period\n% (matched_pole)\nk_theta = -expm1(-alpha_o*T_s)/T_s;\n% Default observer gain (default_sensorless_k_o), k_o(w_m) = k0 + k1*abs(w_m)\n% (k0 = NaN: sigma0 of the machine model, see the FluxObserver)\nk_o_obs = k_o;\nif isempty(k_o_obs)\n  k_o_obs = [NaN 0.2];\nend\n% Flux and torque controller without the integral action\nflux_torque_ctrl.alpha_tau = alpha_tau;\nflux_torque_ctrl.alpha_psi = alpha_psi;\nflux_torque_ctrl.alpha_i = 0;\n"
       MaskIconFrame on
       MaskIconOpaque off
       MaskIconRotates on
@@ -1231,37 +1231,86 @@ Plecs {
         TabName       ""
       }
       Parameter {
-        Variable      "cfg"
-        Prompt        "cfg: Configuration (ObserverBasedVHzControllerCfg) as a struct"
+        Variable      "reference_gen"
+        Prompt        "reference_gen: Reference generator (ReferenceGenerator) as a struct"
         Type          FreeText
-        Value         "vhz_ctrl.cfg"
+        Value         "vhz_ctrl.reference_gen"
+        Show          off
+        Tunable       on
+        TabName       ""
+      }
+      Parameter {
+        Variable      "alpha_tau"
+        Prompt        "alpha_tau: Torque-control bandwidth (rad/s)"
+        Type          FreeText
+        Value         "vhz_ctrl.alpha_tau"
+        Show          off
+        Tunable       on
+        TabName       ""
+      }
+      Parameter {
+        Variable      "alpha_psi"
+        Prompt        "alpha_psi: Flux-control bandwidth (rad/s)"
+        Type          FreeText
+        Value         "vhz_ctrl.alpha_psi"
+        Show          off
+        Tunable       on
+        TabName       ""
+      }
+      Parameter {
+        Variable      "alpha_f"
+        Prompt        "alpha_f: Low-pass-filter bandwidth of the torque estimate (rad/s)"
+        Type          FreeText
+        Value         "vhz_ctrl.alpha_f"
+        Show          off
+        Tunable       on
+        TabName       ""
+      }
+      Parameter {
+        Variable      "alpha_o"
+        Prompt        "alpha_o: Angle estimation bandwidth (rad/s)"
+        Type          FreeText
+        Value         "vhz_ctrl.alpha_o"
+        Show          off
+        Tunable       on
+        TabName       ""
+      }
+      Parameter {
+        Variable      "k_o"
+        Prompt        "k_o: Observer gain [k0 k1], k_o(w_m) = k0 + k1*abs(w_m), [] = default"
+        Type          FreeText
+        Value         "vhz_ctrl.k_o"
+        Show          off
+        Tunable       on
+        TabName       ""
+      }
+      Parameter {
+        Variable      "T_s"
+        Prompt        "T_s: Sampling period (s)"
+        Type          FreeText
+        Value         "T_s"
         Show          off
         Tunable       on
         TabName       ""
       }
       Terminal {
         Type          Input
-        Position      [-50, -40]
+        Position      [-50, -30]
         Direction     left
       }
       Terminal {
         Type          Input
-        Position      [-50, -20]
+        Position      [-50, -10]
         Direction     left
       }
       Terminal {
         Type          Input
-        Position      [-50, 0]
+        Position      [-50, 10]
         Direction     left
       }
       Terminal {
         Type          Input
-        Position      [-50, 20]
-        Direction     left
-      }
-      Terminal {
-        Type          Input
-        Position      [-50, 40]
+        Position      [-50, 30]
         Direction     left
       }
       Terminal {
@@ -1275,30 +1324,11 @@ Plecs {
         Direction     right
       }
       Schematic {
-        Location      [0, 0; 1125, 385]
+        Location      [0, 0; 860, 345]
         ZoomFactor    1
         SliderPosition [0, 0]
         ShowBrowser   off
         BrowserWidth  100
-    Component {
-      Type          Input
-      Name          "enable"
-      Show          on
-      Position      [40, 340]
-      Direction     right
-      Flipped       off
-      LabelPosition south
-      Parameter {
-        Variable      "Index"
-        Value         "1"
-        Show          off
-      }
-      Parameter {
-        Variable      "Width"
-        Value         "-1"
-        Show          off
-      }
-    }
     Component {
       Type          Input
       Name          "w_M"
@@ -1309,7 +1339,7 @@ Plecs {
       LabelPosition south
       Parameter {
         Variable      "Index"
-        Value         "2"
+        Value         "1"
         Show          off
       }
       Parameter {
@@ -1328,7 +1358,7 @@ Plecs {
       LabelPosition south
       Parameter {
         Variable      "Index"
-        Value         "3"
+        Value         "2"
         Show          off
       }
       Parameter {
@@ -1347,7 +1377,7 @@ Plecs {
       LabelPosition south
       Parameter {
         Variable      "Index"
-        Value         "4"
+        Value         "3"
         Show          off
       }
       Parameter {
@@ -1366,7 +1396,7 @@ Plecs {
       LabelPosition south
       Parameter {
         Variable      "Index"
-        Value         "5"
+        Value         "4"
         Show          off
       }
       Parameter {
@@ -1379,7 +1409,26 @@ Plecs {
       Type          Output
       Name          "fbk"
       Show          on
-      Position      [1075, 195]
+      Position      [810, 195]
+      Direction     right
+      Flipped       off
+      LabelPosition south
+      Parameter {
+        Variable      "Index"
+        Value         "5"
+        Show          off
+      }
+      Parameter {
+        Variable      "Width"
+        Value         "-1"
+        Show          off
+      }
+    }
+    Component {
+      Type          Output
+      Name          "ref"
+      Show          on
+      Position      [810, 70]
       Direction     right
       Flipped       off
       LabelPosition south
@@ -1395,29 +1444,10 @@ Plecs {
       }
     }
     Component {
-      Type          Output
-      Name          "ref"
-      Show          on
-      Position      [1075, 70]
-      Direction     right
-      Flipped       off
-      LabelPosition south
-      Parameter {
-        Variable      "Index"
-        Value         "7"
-        Show          off
-      }
-      Parameter {
-        Variable      "Width"
-        Value         "-1"
-        Show          off
-      }
-    }
-    Component {
       Type          Subsystem
       Name          "FluxObserver"
       Show          on
-      Position      [240, 195]
+      Position      [175, 195]
       Direction     up
       Flipped       off
       LabelPosition south
@@ -1453,7 +1483,7 @@ Plecs {
         Variable      "k_o"
         Prompt        "k_o: Observer gain [k0 k1], k_o(w_m) = k0 + k1*abs(w_m), k0 = NaN: sigma0 of the machine model"
         Type          FreeText
-        Value         "k_o"
+        Value         "k_o_obs"
         Show          off
         Tunable       on
         TabName       ""
@@ -1462,7 +1492,7 @@ Plecs {
         Variable      "T_s"
         Prompt        "T_s: Sampling period (s)"
         Type          FreeText
-        Value         "cfg.T_s"
+        Value         "T_s"
         Show          off
         Tunable       on
         TabName       ""
@@ -1748,7 +1778,7 @@ Plecs {
       Type          Goto
       Name          "Goto meas"
       Show          off
-      Position      [210, 50]
+      Position      [145, 50]
       Direction     right
       Flipped       off
       LabelPosition south
@@ -1767,7 +1797,7 @@ Plecs {
       Type          From
       Name          "From meas"
       Show          off
-      Position      [355, 115]
+      Position      [290, 115]
       Direction     right
       Flipped       off
       LabelPosition south
@@ -1786,7 +1816,7 @@ Plecs {
       Type          SignalSelector
       Name          "meas.u_dc"
       Show          on
-      Position      [425, 115]
+      Position      [355, 115]
       Direction     right
       Flipped       off
       LabelPosition south
@@ -1805,7 +1835,7 @@ Plecs {
       Type          SignalSelector
       Name          "fbk.tau_M"
       Show          on
-      Position      [350, 60]
+      Position      [285, 60]
       Direction     right
       Flipped       off
       LabelPosition south
@@ -1824,7 +1854,7 @@ Plecs {
       Type          SignalSelector
       Name          "fbk.w_m"
       Show          on
-      Position      [350, 160]
+      Position      [285, 160]
       Direction     right
       Flipped       off
       LabelPosition south
@@ -1843,7 +1873,7 @@ Plecs {
       Type          CScript
       Name          "tau_M_lpf"
       Show          on
-      Position      [440, 60]
+      Position      [370, 60]
       Direction     up
       Flipped       off
       LabelPosition south
@@ -1885,12 +1915,12 @@ Plecs {
       }
       Parameter {
         Variable      "Ts"
-        Value         "cfg.T_s"
+        Value         "T_s"
         Show          off
       }
       Parameter {
         Variable      "Parameters"
-        Value         "cfg.alpha_f, cfg.T_s"
+        Value         "alpha_f, T_s"
         Show          off
       }
       Parameter {
@@ -1915,7 +1945,7 @@ Plecs {
       }
       Parameter {
         Variable      "StartFcn"
-        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"cfg.alpha_f must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 1) {\n    SetErrorMessage(\"cfg.T_s must be a scalar.\");\n    return;\n}\n/* Low-pass-filtered torque estimate */\nself = 0.0;\nalpha_f = P(0, 0);\nT_s = P(1, 0);\n"
+        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"alpha_f must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 1) {\n    SetErrorMessage(\"T_s must be a scalar.\");\n    return;\n}\n/* Low-pass-filtered torque estimate */\nself = 0.0;\nalpha_f = P(0, 0);\nT_s = P(1, 0);\n"
         Show          off
       }
       Parameter {
@@ -1953,7 +1983,7 @@ Plecs {
       Type          Subsystem
       Name          "ReferenceGenerator"
       Show          on
-      Position      [570, 70]
+      Position      [505, 70]
       Direction     up
       Flipped       off
       LabelPosition south
@@ -1980,7 +2010,7 @@ Plecs {
         Variable      "i_s_max"
         Prompt        "i_s_max: Maximum stator current (A)"
         Type          FreeText
-        Value         "cfg.i_s_max"
+        Value         "reference_gen.i_s_max"
         Show          off
         Tunable       on
         TabName       ""
@@ -1989,7 +2019,7 @@ Plecs {
         Variable      "psi_s_min"
         Prompt        "psi_s_min: Minimum stator flux (Vs), [] = psi_f"
         Type          FreeText
-        Value         "cfg.psi_s_min"
+        Value         "reference_gen.psi_s_min"
         Show          off
         Tunable       on
         TabName       ""
@@ -1998,7 +2028,7 @@ Plecs {
         Variable      "psi_s_max"
         Prompt        "psi_s_max: Maximum stator flux (Vs)"
         Type          FreeText
-        Value         "cfg.psi_s_max"
+        Value         "reference_gen.psi_s_max"
         Show          off
         Tunable       on
         TabName       ""
@@ -2007,7 +2037,7 @@ Plecs {
         Variable      "k_u"
         Prompt        "k_u: Voltage utilization factor"
         Type          FreeText
-        Value         "cfg.k_u"
+        Value         "reference_gen.k_u"
         Show          off
         Tunable       on
         TabName       ""
@@ -2016,7 +2046,7 @@ Plecs {
         Variable      "k_mtpv"
         Prompt        "k_mtpv: MTPV margin"
         Type          FreeText
-        Value         "cfg.k_mtpv"
+        Value         "reference_gen.k_mtpv"
         Show          off
         Tunable       on
         TabName       ""
@@ -2267,120 +2297,10 @@ Plecs {
       }
     }
     Component {
-      Type          CScript
-      Name          "compute_standby_output"
-      Show          on
-      Position      [770, 70]
-      Direction     up
-      Flipped       off
-      LabelPosition south
-      Frame         [-50, -25; 50, 25]
-      Parameter {
-        Variable      "DialogGeometry"
-        Value         ""
-        Show          off
-      }
-      Parameter {
-        Variable      "NumInputs"
-        Value         "[1 2 23]"
-        Show          off
-      }
-      Parameter {
-        Variable      "NumOutputs"
-        Value         "[2]"
-        Show          off
-      }
-      Parameter {
-        Variable      "NumContStates"
-        Value         "0"
-        Show          off
-      }
-      Parameter {
-        Variable      "NumDiscStates"
-        Value         "0"
-        Show          off
-      }
-      Parameter {
-        Variable      "NumZCSignals"
-        Value         "0"
-        Show          off
-      }
-      Parameter {
-        Variable      "DirectFeedthrough"
-        Value         "[1 1 1]"
-        Show          off
-      }
-      Parameter {
-        Variable      "Ts"
-        Value         "-1"
-        Show          off
-      }
-      Parameter {
-        Variable      "Parameters"
-        Value         ""
-        Show          off
-      }
-      Parameter {
-        Variable      "LangStandard"
-        Value         "2"
-        Show          off
-      }
-      Parameter {
-        Variable      "GnuExtensions"
-        Value         "2"
-        Show          off
-      }
-      Parameter {
-        Variable      "RuntimeCheck"
-        Value         "2"
-        Show          off
-      }
-      Parameter {
-        Variable      "Declarations"
-        Value         "/* Generated by motulator_export: a block of the control system. The\n * parameters come from its mask. */\n#include \"../motulator_export/c/common.c\"\n#include \"../motulator_export/c/gradnet.c\"\n#include \"../motulator_export/c/sm_parameters.c\"\n#include \"../motulator_export/c/sm_control_loci.c\"\n#include \"../motulator_export/c/sm_flux_vector.c\"\n\n#define P(i, j) ParamRealData(i, j)\n#define PDIM(i) (ParamDim(i, 0) * ParamDim(i, 1))\n\n/* Parameter value, or NAN for an empty parameter (None in motulator) */\n#define PARAM(i) (PDIM(i) > 0 ? P(i, 0) : NAN)\n\n/* Check that a GradNet in the parameters i0, i0 + 1, ... (GRADNET_FIELDS) fits\n * in the arrays of the C port (in the start function only, returns on error) */\n#define CHECK_GRADNET(i0) \\\n    do { \\\n        if ((int)P((i0), 0) > GRADNET_MAX_IN_DIM \\\n            || PDIM((i0) + 3) > GRADNET_MAX_EMBED_DIM) { \\\n            SetErrorMessage(\"GradNet too large: in_dim must be at most \" \\\n                            \"4 and embed_dim at most \" \\\n                            \"64.\"); \\\n            return; \\\n        } \\\n    } while (0)\n\n/* Read a GradNet from the parameters i0, i0 + 1, ... (GRADNET_FIELDS) */\n#define READ_GRADNET(net, i0) \\\n    do { \\\n        (net).in_dim = (int)P((i0), 0); \\\n        (net).mu_dim = (int)P((i0) + 1, 0); \\\n        (net).embed_dim = PDIM((i0) + 3); \\\n        for (int j_ = 0; j_ < (net).embed_dim; j_++) { \\\n            for (int k_ = 0; k_ < (net).in_dim; k_++) { \\\n                (net).W[j_][k_] = P((i0) + 2, j_ + (net).embed_dim * k_); \\\n            } \\\n            (net).b[j_] = P((i0) + 3, j_); \\\n        } \\\n        for (int k_ = 0; k_ < (net).in_dim; k_++) { \\\n            (net).mu_log[k_] = (k_ < (net).mu_dim) ? P((i0) + 4, k_) : 0.0; \\\n            (net).bias[k_] = P((i0) + 5, k_); \\\n        } \\\n        (net).activation = (GradNetActivation)(int)P((i0) + 6, 0); \\\n        (net).beta_log = P((i0) + 7, 0); \\\n        (net).p = (int)P((i0) + 8, 0); \\\n        (net).in_base = P((i0) + 9, 0); \\\n        (net).out_base = P((i0) + 10, 0); \\\n    } while (0)\n\n"
-        Show          off
-      }
-      Parameter {
-        Variable      "StartFcn"
-        Value         ""
-        Show          off
-      }
-      Parameter {
-        Variable      "OutputFcn"
-        Value         "double fbk_u[FBK_WIDTH];\nfor (int k = 0; k < FBK_WIDTH; k++) {\n    fbk_u[k] = InputSignal(2, k);\n}\nObserverOutputs fbk;\nobserver_outputs_unpack(fbk_u, &fbk);\n/* References of compute_output, or while the gates are blocked, of\n * compute_standby_output */\nif (InputSignal(0, 0) > 0.0) {\n    OutputSignal(0, 0) = InputSignal(1, 0);\n    OutputSignal(0, 1) = InputSignal(1, 1);\n} else {\n    OutputSignal(0, 0) = cabs(fbk.psi_s);\n    OutputSignal(0, 1) = fbk.tau_M;\n}\n"
-        Show          off
-      }
-      Parameter {
-        Variable      "UpdateFcn"
-        Value         ""
-        Show          off
-      }
-      Parameter {
-        Variable      "DerivativeFcn"
-        Value         ""
-        Show          off
-      }
-      Parameter {
-        Variable      "TerminateFcn"
-        Value         ""
-        Show          off
-      }
-      Parameter {
-        Variable      "StoreCustomStateFcn"
-        Value         ""
-        Show          off
-      }
-      Parameter {
-        Variable      "RestoreCustomStateFcn"
-        Value         ""
-        Show          off
-      }
-    }
-    Component {
       Type          Subsystem
       Name          "FluxTorqueController"
       Show          on
-      Position      [925, 75]
+      Position      [660, 75]
       Direction     up
       Flipped       off
       LabelPosition south
@@ -2404,28 +2324,28 @@ Plecs {
         TabName       ""
       }
       Parameter {
-        Variable      "alpha_psi"
-        Prompt        "alpha_psi: Flux-control bandwidth (rad/s)"
+        Variable      "alpha_tau"
+        Prompt        "alpha_tau: Torque-control bandwidth (rad/s)"
         Type          FreeText
-        Value         "alpha_psi"
+        Value         "flux_torque_ctrl.alpha_tau"
         Show          off
         Tunable       on
         TabName       ""
       }
       Parameter {
-        Variable      "alpha_tau"
-        Prompt        "alpha_tau: Torque-control bandwidth (rad/s)"
+        Variable      "alpha_psi"
+        Prompt        "alpha_psi: Flux-control bandwidth (rad/s), [] = alpha_tau"
         Type          FreeText
-        Value         "cfg.alpha_tau"
+        Value         "flux_torque_ctrl.alpha_psi"
         Show          off
         Tunable       on
         TabName       ""
       }
       Parameter {
         Variable      "alpha_i"
-        Prompt        "alpha_i: Integral-action bandwidth (rad/s)"
+        Prompt        "alpha_i: Integral-action bandwidth (rad/s), [] = alpha_tau"
         Type          FreeText
-        Value         "alpha_i"
+        Value         "flux_torque_ctrl.alpha_i"
         Show          off
         Tunable       on
         TabName       ""
@@ -2434,7 +2354,7 @@ Plecs {
         Variable      "T_s"
         Prompt        "T_s: Sampling period (s)"
         Type          FreeText
-        Value         "cfg.T_s"
+        Value         "T_s"
         Show          off
         Tunable       on
         TabName       ""
@@ -2568,7 +2488,7 @@ Plecs {
       }
       Parameter {
         Variable      "Parameters"
-        Value         "alpha_psi, alpha_tau, alpha_i, T_s, par_n_p, par_R_s, par_L_d, par_L_q, par_psi_f, gn_in_dim, gn_mu_dim, gn_W, gn_b, gn_mu_log, gn_bias, gn_activation, gn_beta_log, gn_p, gn_in_base, gn_out_base"
+        Value         "alpha_tau, alpha_psi, alpha_i, T_s, par_n_p, par_R_s, par_L_d, par_L_q, par_psi_f, gn_in_dim, gn_mu_dim, gn_W, gn_b, gn_mu_log, gn_bias, gn_activation, gn_beta_log, gn_p, gn_in_base, gn_out_base"
         Show          off
       }
       Parameter {
@@ -2593,7 +2513,7 @@ Plecs {
       }
       Parameter {
         Variable      "StartFcn"
-        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"alpha_psi must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 1) {\n    SetErrorMessage(\"alpha_tau must be a scalar.\");\n    return;\n}\nif (PDIM(2) != 1) {\n    SetErrorMessage(\"alpha_i must be a scalar.\");\n    return;\n}\nif (PDIM(3) != 1) {\n    SetErrorMessage(\"T_s must be a scalar.\");\n    return;\n}\n/* Machine model: SaturatedSynchronousMachinePars with a GradNet flux map,\n * or SynchronousMachinePars with constant inductances */\nSynchronousMachinePars par;\nif (PDIM(9) > 0) {\n    GradNet flux_map;\n    CHECK_GRADNET(9);\n    READ_GRADNET(flux_map, 9);\n    par = saturated_synchronous_machine_pars(P(4, 0), P(5, 0),\n                                             &flux_map);\n} else {\n    if (PDIM(6) != 1 || PDIM(7) != 1 || PDIM(8) != 1) {\n        SetErrorMessage(\"L_d, L_q, and psi_f needed without a flux map.\");\n        return;\n    }\n    par = synchronous_machine_pars(P(4, 0), P(5, 0), P(6, 0),\n                                   P(7, 0), P(8, 0));\n}\nflux_torque_ctrl_init(&self, par, P(0, 0), P(1, 0),\n                      P(2, 0));\nT_s = P(3, 0);\n"
+        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"alpha_tau must be a scalar.\");\n    return;\n}\nif (PDIM(3) != 1) {\n    SetErrorMessage(\"T_s must be a scalar.\");\n    return;\n}\n/* Machine model: SaturatedSynchronousMachinePars with a GradNet flux map,\n * or SynchronousMachinePars with constant inductances */\nSynchronousMachinePars par;\nif (PDIM(9) > 0) {\n    GradNet flux_map;\n    CHECK_GRADNET(9);\n    READ_GRADNET(flux_map, 9);\n    par = saturated_synchronous_machine_pars(P(4, 0), P(5, 0),\n                                             &flux_map);\n} else {\n    if (PDIM(6) != 1 || PDIM(7) != 1 || PDIM(8) != 1) {\n        SetErrorMessage(\"L_d, L_q, and psi_f needed without a flux map.\");\n        return;\n    }\n    par = synchronous_machine_pars(P(4, 0), P(5, 0), P(6, 0),\n                                   P(7, 0), P(8, 0));\n}\nflux_torque_ctrl_init(&self, par, P(0, 0), PARAM(1),\n                      PARAM(2));\nT_s = P(3, 0);\n"
         Show          off
       }
       Parameter {
@@ -2656,7 +2576,7 @@ Plecs {
       Type          SignalMux
       Name          "Mux ref"
       Show          off
-      Position      [1025, 70]
+      Position      [760, 70]
       Direction     right
       Flipped       off
       LabelPosition south
@@ -2666,62 +2586,17 @@ Plecs {
         Show          off
       }
     }
-    Component {
-      Type          From
-      Name          "From compute_standby_output.enable"
-      Show          off
-      Position      [681, 60]
-      Direction     right
-      Flipped       off
-      LabelPosition south
-      Parameter {
-        Variable      "Tag"
-        Value         "enable"
-        Show          off
-      }
-      Parameter {
-        Variable      "Visibility"
-        Value         "2"
-        Show          off
-      }
-    }
-    Component {
-      Type          Goto
-      Name          "Goto enable"
-      Show          off
-      Position      [100, 340]
-      Direction     right
-      Flipped       off
-      LabelPosition south
-      Parameter {
-        Variable      "Tag"
-        Value         "enable"
-        Show          off
-      }
-      Parameter {
-        Variable      "Visibility"
-        Value         "2"
-        Show          off
-      }
-    }
-    Connection {
-      Type          Signal
-      SrcComponent  "From compute_standby_output.enable"
-      SrcTerminal   1
-      DstComponent  "compute_standby_output"
-      DstTerminal   1
-    }
     Connection {
       Type          Signal
       SrcComponent  "meas"
       SrcTerminal   1
-      Points        [165, 180]
+      Points        [100, 180]
       Branch {
         DstComponent  "FluxObserver"
         DstTerminal   1
       }
       Branch {
-        Points        [165, 50]
+        Points        [100, 50]
         DstComponent  "Goto meas"
         DstTerminal   1
       }
@@ -2730,7 +2605,7 @@ Plecs {
       Type          Signal
       SrcComponent  "u_c_ab"
       SrcTerminal   1
-      Points        [135, 220; 135, 190]
+      Points        [70, 220; 70, 190]
       DstComponent  "FluxObserver"
       DstTerminal   2
     }
@@ -2738,7 +2613,7 @@ Plecs {
       Type          Signal
       SrcComponent  "u_c_zoh_ab"
       SrcTerminal   1
-      Points        [145, 260; 145, 200]
+      Points        [80, 260; 80, 200]
       DstComponent  "FluxObserver"
       DstTerminal   3
     }
@@ -2746,7 +2621,7 @@ Plecs {
       Type          Signal
       SrcComponent  "w_M"
       SrcTerminal   1
-      Points        [155, 300; 155, 210]
+      Points        [90, 300; 90, 210]
       DstComponent  "FluxObserver"
       DstTerminal   4
     }
@@ -2761,11 +2636,11 @@ Plecs {
       Type          Signal
       SrcComponent  "FluxObserver"
       SrcTerminal   5
-      Points        [310, 195]
+      Points        [245, 195]
       Branch {
-        Points        [310, 160]
+        Points        [245, 160]
         Branch {
-          Points        [310, 60]
+          Points        [245, 60]
           DstComponent  "fbk.tau_M"
           DstTerminal   1
         }
@@ -2775,23 +2650,15 @@ Plecs {
         }
       }
       Branch {
-        Points        [640, 195]
+        Points        [585, 195]
         Branch {
-          Points        [640, 80]
-          DstComponent  "compute_standby_output"
-          DstTerminal   3
+          Points        [585, 80]
+          DstComponent  "FluxTorqueController"
+          DstTerminal   2
         }
         Branch {
-          Points        [850, 195]
-          Branch {
-            Points        [850, 80]
-            DstComponent  "FluxTorqueController"
-            DstTerminal   2
-          }
-          Branch {
-            DstComponent  "fbk"
-            DstTerminal   1
-          }
+          DstComponent  "fbk"
+          DstTerminal   1
         }
       }
     }
@@ -2813,7 +2680,7 @@ Plecs {
       Type          Signal
       SrcComponent  "meas.u_dc"
       SrcTerminal   2
-      Points        [485, 115; 485, 70]
+      Points        [420, 115; 420, 70]
       DstComponent  "ReferenceGenerator"
       DstTerminal   2
     }
@@ -2821,7 +2688,7 @@ Plecs {
       Type          Signal
       SrcComponent  "fbk.w_m"
       SrcTerminal   2
-      Points        [495, 160; 495, 80]
+      Points        [430, 160; 430, 80]
       DstComponent  "ReferenceGenerator"
       DstTerminal   3
     }
@@ -2829,20 +2696,13 @@ Plecs {
       Type          Signal
       SrcComponent  "ReferenceGenerator"
       SrcTerminal   4
-      DstComponent  "compute_standby_output"
-      DstTerminal   2
-    }
-    Connection {
-      Type          Signal
-      SrcComponent  "compute_standby_output"
-      SrcTerminal   4
-      Points        [840, 70]
+      Points        [575, 70]
       Branch {
         DstComponent  "FluxTorqueController"
         DstTerminal   1
       }
       Branch {
-        Points        [840, 30; 995, 30; 995, 65]
+        Points        [575, 30; 730, 30; 730, 65]
         DstComponent  "Mux ref"
         DstTerminal   2
       }
@@ -2859,13 +2719,6 @@ Plecs {
       SrcComponent  "Mux ref"
       SrcTerminal   1
       DstComponent  "ref"
-      DstTerminal   1
-    }
-    Connection {
-      Type          Signal
-      SrcComponent  "enable"
-      SrcTerminal   1
-      DstComponent  "Goto enable"
       DstTerminal   1
     }
       }
@@ -2893,7 +2746,7 @@ Plecs {
       Type          Goto
       Name          "Goto fbk"
       Show          off
-      Position      [790, 45]
+      Position      [735, 55]
       Direction     right
       Flipped       off
       LabelPosition south
@@ -2912,7 +2765,7 @@ Plecs {
       Type          Goto
       Name          "Goto ref"
       Show          off
-      Position      [790, 170]
+      Position      [735, 180]
       Direction     right
       Flipped       off
       LabelPosition south
@@ -2931,7 +2784,7 @@ Plecs {
       Type          From
       Name          "From fbk"
       Show          off
-      Position      [790, 210]
+      Position      [735, 220]
       Direction     right
       Flipped       off
       LabelPosition south
@@ -2950,7 +2803,7 @@ Plecs {
       Type          From
       Name          "From ref"
       Show          off
-      Position      [790, 250]
+      Position      [735, 260]
       Direction     right
       Flipped       off
       LabelPosition south
@@ -2969,7 +2822,7 @@ Plecs {
       Type          From
       Name          "From w_M"
       Show          off
-      Position      [790, 290]
+      Position      [735, 300]
       Direction     right
       Flipped       off
       LabelPosition south
@@ -2988,7 +2841,7 @@ Plecs {
       Type          SignalSelector
       Name          "ref.u_s"
       Show          on
-      Position      [785, 125]
+      Position      [730, 135]
       Direction     right
       Flipped       off
       LabelPosition south
@@ -3007,7 +2860,7 @@ Plecs {
       Type          CScript
       Name          "modulate"
       Show          on
-      Position      [925, 85]
+      Position      [870, 95]
       Direction     up
       Flipped       off
       LabelPosition south
@@ -3117,7 +2970,7 @@ Plecs {
       Type          CScript
       Name          "Monitored signals"
       Show          on
-      Position      [925, 220]
+      Position      [870, 230]
       Direction     up
       Flipped       off
       LabelPosition south
@@ -3243,29 +3096,10 @@ Plecs {
       }
     }
     Component {
-      Type          From
-      Name          "From ObserverBasedVHzController.enable"
-      Show          off
-      Position      [581, 50]
-      Direction     right
-      Flipped       off
-      LabelPosition south
-      Parameter {
-        Variable      "Tag"
-        Value         "enable"
-        Show          off
-      }
-      Parameter {
-        Variable      "Visibility"
-        Value         "2"
-        Show          off
-      }
-    }
-    Component {
       Type          Goto
       Name          "Goto enable"
       Show          off
-      Position      [100, 35]
+      Position      [100, 55]
       Direction     right
       Flipped       off
       LabelPosition south
@@ -3289,15 +3123,9 @@ Plecs {
     }
     Connection {
       Type          Signal
-      SrcComponent  "From ObserverBasedVHzController.enable"
-      SrcTerminal   1
-      DstComponent  "ObserverBasedVHzController"
-      DstTerminal   1
-    }
-    Connection {
-      Type          Signal
       SrcComponent  "w_M_ref"
       SrcTerminal   1
+      Points        [135, 90; 135, 70]
       DstComponent  "RateLimiter"
       DstTerminal   1
     }
@@ -3308,7 +3136,7 @@ Plecs {
       Points        [290, 70]
       Branch {
         DstComponent  "ObserverBasedVHzController"
-        DstTerminal   2
+        DstTerminal   1
       }
       Branch {
         Points        [290, 35]
@@ -3320,7 +3148,6 @@ Plecs {
       Type          Signal
       SrcComponent  "i_s_abc"
       SrcTerminal   1
-      Points        [145, 110; 145, 130]
       DstComponent  "get_measurement"
       DstTerminal   1
     }
@@ -3328,7 +3155,7 @@ Plecs {
       Type          Signal
       SrcComponent  "u_dc"
       SrcTerminal   1
-      Points        [135, 150; 135, 140]
+      Points        [145, 170; 145, 140]
       DstComponent  "get_measurement"
       DstTerminal   2
     }
@@ -3345,7 +3172,7 @@ Plecs {
       Branch {
         Points        [520, 135; 520, 90]
         DstComponent  "ObserverBasedVHzController"
-        DstTerminal   3
+        DstTerminal   2
       }
     }
     Connection {
@@ -3354,7 +3181,7 @@ Plecs {
       SrcTerminal   5
       Points        [530, 195; 530, 110]
       DstComponent  "ObserverBasedVHzController"
-      DstTerminal   4
+      DstTerminal   3
     }
     Connection {
       Type          Signal
@@ -3362,7 +3189,7 @@ Plecs {
       SrcTerminal   6
       Points        [540, 215; 540, 130]
       DstComponent  "ObserverBasedVHzController"
-      DstTerminal   5
+      DstTerminal   4
     }
     Connection {
       Type          Signal
@@ -3374,10 +3201,10 @@ Plecs {
     Connection {
       Type          Signal
       SrcComponent  "ObserverBasedVHzController"
-      SrcTerminal   6
-      Points        [735, 80]
+      SrcTerminal   5
+      Points        [680, 90]
       Branch {
-        Points        [735, 45]
+        Points        [680, 55]
         DstComponent  "Goto fbk"
         DstTerminal   1
       }
@@ -3389,10 +3216,10 @@ Plecs {
     Connection {
       Type          Signal
       SrcComponent  "ObserverBasedVHzController"
-      SrcTerminal   7
-      Points        [745, 100; 745, 125]
+      SrcTerminal   6
+      Points        [690, 110; 690, 135]
       Branch {
-        Points        [745, 170]
+        Points        [690, 180]
         DstComponent  "Goto ref"
         DstTerminal   1
       }
@@ -3405,7 +3232,7 @@ Plecs {
       Type          Signal
       SrcComponent  "ref.u_s"
       SrcTerminal   2
-      Points        [840, 125; 840, 90]
+      Points        [785, 135; 785, 100]
       DstComponent  "modulate"
       DstTerminal   2
     }
@@ -3413,7 +3240,7 @@ Plecs {
       Type          Signal
       SrcComponent  "modulate"
       SrcTerminal   3
-      Points        [1005, 80; 1005, 330; 310, 330; 310, 225]
+      Points        [950, 90; 950, 340; 310, 340; 310, 225]
       DstComponent  "PWM"
       DstTerminal   3
     }
@@ -3421,7 +3248,7 @@ Plecs {
       Type          Signal
       SrcComponent  "modulate"
       SrcTerminal   4
-      Points        [995, 90; 995, 320; 320, 320; 320, 245]
+      Points        [940, 100; 940, 330; 320, 330; 320, 245]
       DstComponent  "PWM"
       DstTerminal   4
     }
@@ -3436,7 +3263,7 @@ Plecs {
       Type          Signal
       SrcComponent  "From ref"
       SrcTerminal   1
-      Points        [830, 250; 830, 220]
+      Points        [775, 260; 775, 230]
       DstComponent  "Monitored signals"
       DstTerminal   2
     }
@@ -3444,7 +3271,7 @@ Plecs {
       Type          Signal
       SrcComponent  "From w_M"
       SrcTerminal   1
-      Points        [850, 290; 850, 230]
+      Points        [795, 300; 795, 240]
       DstComponent  "Monitored signals"
       DstTerminal   3
     }
@@ -3517,7 +3344,7 @@ Plecs {
       }
       Parameter {
         Variable      "Ts"
-        Value         "cfg.T_s"
+        Value         "vhz_ctrl.T_s"
         Show          off
       }
     }
@@ -3538,7 +3365,7 @@ Plecs {
       }
       Parameter {
         Variable      "fc"
-        Value         "0.5/cfg.T_s"
+        Value         "0.5/vhz_ctrl.T_s"
         Show          off
       }
       Parameter {
@@ -3637,7 +3464,7 @@ Plecs {
       LabelPosition south
       Parameter {
         Variable      "Ts"
-        Value         "cfg.T_s"
+        Value         "vhz_ctrl.T_s"
         Show          off
       }
     }

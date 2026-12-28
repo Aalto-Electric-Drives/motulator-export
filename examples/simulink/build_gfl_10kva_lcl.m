@@ -15,8 +15,9 @@ ac_source = ThreePhaseSource();
 mdl = GridConverterSystem(converter, ac_filter, ac_source);
 
 %% Control system ([] = None, the default)
-cfg = CurrentVectorControllerCfg(i_max=30.75914498161482, L=0.003700874424440534, T_s=0.0001);
-inner_ctrl = CurrentVectorController(cfg);
+reference_gen = CurrentReferenceGenerator(i_max=30.75914498161482);
+current_ctrl = CurrentController(L=0.003700874424440534);
+inner_ctrl = CurrentVectorController(reference_gen, current_ctrl, T_s=0.0001);
 ctrl = GridConverterControlSystem(inner_ctrl);
 ctrl.set_power_ref(StepSignal(time=0.02, after=5000));
 ctrl.set_reactive_power_ref(StepSignal(time=0.04, after=4000));

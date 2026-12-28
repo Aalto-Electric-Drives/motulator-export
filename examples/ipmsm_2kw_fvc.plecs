@@ -5,11 +5,11 @@ Plecs {
   StartTime     "0.0"
   TimeSpan      "1.2"
   Solver        "dopri"
-  MaxStep       "cfg.T_s"
+  MaxStep       "vector_ctrl.T_s"
   InitStep      "-1"
   RelTol        "1e-6"
   AbsTol        "-1"
-  InitializationCommands "% Generated from motulator. The blocks of the control system have masks of the\n% arguments of their classes, which refer to the structs below, as in the\n% motulator API.\n\n%% System model\nmachine.n_p = 3;\nmachine.R_s = 3.6;\nmachine.L_d = 0.036;\nmachine.L_q = 0.051;\nmachine.psi_f = 0.545;\nmechanics.J = 0.015;\nmechanics.w_M0 = 0;\nmechanics.theta_M0 = 0;\nconverter.u_dc = 540;\n\n%% Control system ([] = None, the default)\n% Machine model of the control system (SynchronousMachinePars)\npar.n_p = 3;\npar.R_s = 3.6;\npar.L_d = 0.036;\npar.L_q = 0.051;\npar.psi_f = 0.545;\n% Flux-vector control (FluxVectorControllerCfg)\ncfg.i_s_max = 6.5;\ncfg.alpha_tau = 2*pi*100;\ncfg.alpha_psi = [];\ncfg.alpha_i = [];\ncfg.alpha_o = [];\ncfg.k_o = [];\ncfg.k_f = [];\ncfg.c_q = 1;\ncfg.psi_s_min = [];\ncfg.psi_s_max = inf;\ncfg.k_u = 0.9;\ncfg.k_mtpv = 0.85;\ncfg.J = [];\ncfg.sensorless = 1;\ncfg.T_s = 0.000125;\n% Flux-vector controller (FluxVectorController)\nvector_ctrl.par = par;\nvector_ctrl.cfg = cfg;\n% Initial speed estimate of the observer (SpeedFluxObserver.w_M)\nvector_ctrl.observer.w_M = 0;\n% Speed controller (SpeedController)\nspeed_ctrl.J = 0.015;\nspeed_ctrl.alpha_s = 25;\nspeed_ctrl.alpha_i = [];\nspeed_ctrl.tau_M_max = inf;\n% PWM: the duty-ratio error model d_err = InverterNonlinearity(t_d, u_th,\n% sign) with sign = tanh(i/i_0) (np.sign if i_0 = 0, no error model if\n% t_d = u_th = 0), its compensation, the minimum duty ratio of a switching\n% leg, the single update (1) or the double update (0) of the duty ratios,\n% and the overmodulation ('MPE' or 'MME')\npwm.t_d = 0;\npwm.u_th = 0;\npwm.i_0 = 0;\npwm.feedforward = 1;\npwm.d_min = 0;\npwm.single_update = 0;\npwm.overmodulation = 'MPE';\n"
+  InitializationCommands "% Generated from motulator. The blocks of the control system have masks of the\n% arguments of their classes, which refer to the structs below, as in the\n% motulator API.\n\n%% System model\nmachine.n_p = 3;\nmachine.R_s = 3.6;\nmachine.L_d = 0.036;\nmachine.L_q = 0.051;\nmachine.psi_f = 0.545;\nmechanics.J = 0.015;\nmechanics.w_M0 = 0;\nmechanics.theta_M0 = 0;\nconverter.u_dc = 540;\n\n%% Control system ([] = None, the default)\n% Machine model of the control system\nvector_ctrl.par.n_p = 3;\nvector_ctrl.par.R_s = 3.6;\nvector_ctrl.par.L_d = 0.036;\nvector_ctrl.par.L_q = 0.051;\nvector_ctrl.par.psi_f = 0.545;\n% Reference generator\nvector_ctrl.reference_gen.i_s_max = 6.5;\nvector_ctrl.reference_gen.psi_s_min = 0.545;\nvector_ctrl.reference_gen.psi_s_max = inf;\nvector_ctrl.reference_gen.k_u = 0.9;\nvector_ctrl.reference_gen.k_mtpv = 0.9;\n% Flux and torque controller\nvector_ctrl.flux_torque_ctrl.alpha_tau = 2*pi*100;\nvector_ctrl.flux_torque_ctrl.alpha_psi = 2*pi*100;\nvector_ctrl.flux_torque_ctrl.alpha_i = 2*pi*100;\n% Observer\nvector_ctrl.observer.sensorless = 1;\nvector_ctrl.observer.alpha_o = 2*pi*50;\nvector_ctrl.observer.k_o = [42.64705882352941 0.2];\nvector_ctrl.observer.c_q = 1;\nvector_ctrl.observer.J = [];\nvector_ctrl.observer.w_M = 0;\n% Vector controller\nvector_ctrl.T_s = 0.000125;\n% Speed controller\nspeed_ctrl.J = 0.015;\nspeed_ctrl.alpha_s = 25;\nspeed_ctrl.alpha_i = [];\nspeed_ctrl.tau_M_max = inf;\n% PWM: the duty-ratio error model d_err = InverterNonlinearity(t_d, u_th,\n% sign) with sign = tanh(i/i_0) (np.sign if i_0 = 0, no error model if\n% t_d = u_th = 0), its compensation, the minimum duty ratio of a switching\n% leg, the single update (1) or the double update (0) of the duty ratios,\n% and the overmodulation ('MPE' or 'MME')\npwm.t_d = 0;\npwm.u_th = 0;\npwm.i_0 = 0;\npwm.feedforward = 1;\npwm.d_min = 0;\npwm.single_update = 0;\npwm.overmodulation = 'MPE';\n"
   Schematic {
     Location      [0, 0; 1000, 520]
     ZoomFactor    1
@@ -119,14 +119,14 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "Flux-vector control (motulator)"
-      MaskDescription "Speed control of a synchronous machine drive with flux-vector control (VectorControlSystem with FluxVectorController and SpeedController). Each class of motulator is a block with a mask of its arguments, nested as in motulator: the arguments of VectorControlSystem are structs of the arguments of its parts, from which the blocks inside get their parameters as in the constructors of motulator. The sampling period is cfg.T_s of the inner controller. The input enable is the gate enable (ControlSystem.set_enable): while it is zero, the control system runs in standby for the blocked gates, computing its standby output without measuring the converter voltage, as in motulator."
-      MaskInit      "T_s = vector_ctrl.cfg.T_s;\nsensorless = vector_ctrl.cfg.sensorless;\n% Angle-advance factor (k_comp of the vector controller), zero with the\n% direct discrete-time current controller\nk_comp = 1.5;\nif isfield(vector_ctrl.cfg, 'discrete') && vector_ctrl.cfg.discrete\n  k_comp = 0;\nend\n% Initial speed estimate of the observer, zero if not given (e.g., in a\n% model written before the initial state of the observer was exported)\nif ~isfield(vector_ctrl, 'observer') || ~isfield(vector_ctrl.observer, 'w_M')\n  vector_ctrl.observer.w_M = 0;\nend\n"
+      MaskDescription "Speed control of a synchronous machine drive with flux-vector control (VectorControlSystem with FluxVectorController and SpeedController). Each class of motulator is a block with a mask of its arguments, nested as in motulator: the arguments of VectorControlSystem are structs of the arguments of its parts, from which the blocks inside get their parameters. The input enable is the gate enable (ControlSystem.set_enable): while it is zero, the gates are blocked, and the control system runs in standby, as in motulator."
+      MaskInit      "T_s = vector_ctrl.T_s;\nsensorless = vector_ctrl.observer.sensorless;\n% Angle-advance factor (k_comp of the vector controller), zero with the\n% DiscreteCurrentController\nk_comp = 1.5;\nif isfield(vector_ctrl, 'current_ctrl') && vector_ctrl.current_ctrl.discrete\n  k_comp = 0;\nend\n"
       MaskIconFrame on
       MaskIconOpaque off
       MaskIconRotates on
       Parameter {
         Variable      "vector_ctrl"
-        Prompt        "vector_ctrl: Vector controller (FluxVectorController) as a struct: par, cfg, observer"
+        Prompt        "vector_ctrl: Vector controller (FluxVectorController) as a struct"
         Type          FreeText
         Value         "vector_ctrl"
         Show          off
@@ -1082,7 +1082,7 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "PWM (motulator)"
-      MaskDescription "Space-vector PWM with the minimum-phase-error (MPE) or the minimum-magnitude-error (MME) overmodulation (PWM), with the duty-ratio error model d_err = InverterNonlinearity(t_d, u_th, sign) and its compensation, the minimum pulses, and the single update. The blocks inside are its methods compute_output and get_realized_voltage. In standby of the control system (the input standby nonzero), the realized voltage is unknown (NaN), so the observers run on their open-circuit model, as in get_feedback of the control system."
+      MaskDescription "Space-vector PWM with the minimum-phase-error (MPE) or the minimum-magnitude-error (MME) overmodulation (PWM), with the duty-ratio error model d_err = InverterNonlinearity(t_d, u_th, sign) and its compensation, the minimum pulses, and the single update. The blocks inside are its methods compute_output and get_realized_voltages. In standby of the control system (the input standby nonzero), the realized voltage is unknown (NaN), so the observers run on their open-circuit model, as in get_feedback of the control system."
       MaskInit      "% MME overmodulation, or MPE\nmme = strcmp(overmodulation, 'MME');\n"
       MaskIconFrame on
       MaskIconOpaque off
@@ -1445,7 +1445,7 @@ Plecs {
     }
     Component {
       Type          CScript
-      Name          "get_realized_voltage"
+      Name          "get_realized_voltages"
       Show          on
       Position      [430, 55]
       Direction     up
@@ -1555,7 +1555,7 @@ Plecs {
     }
     Component {
       Type          From
-      Name          "From get_realized_voltage.standby"
+      Name          "From get_realized_voltages.standby"
       Show          off
       Position      [341, 45]
       Direction     right
@@ -1593,9 +1593,9 @@ Plecs {
     }
     Connection {
       Type          Signal
-      SrcComponent  "From get_realized_voltage.standby"
+      SrcComponent  "From get_realized_voltages.standby"
       SrcTerminal   1
-      DstComponent  "get_realized_voltage"
+      DstComponent  "get_realized_voltages"
       DstTerminal   1
     }
     Connection {
@@ -1609,7 +1609,7 @@ Plecs {
         DstTerminal   1
       }
       Branch {
-        DstComponent  "get_realized_voltage"
+        DstComponent  "get_realized_voltages"
         DstTerminal   2
       }
     }
@@ -1641,20 +1641,20 @@ Plecs {
       }
       Branch {
         Points        [300, 65]
-        DstComponent  "get_realized_voltage"
+        DstComponent  "get_realized_voltages"
         DstTerminal   3
       }
     }
     Connection {
       Type          Signal
-      SrcComponent  "get_realized_voltage"
+      SrcComponent  "get_realized_voltages"
       SrcTerminal   4
       DstComponent  "u_c_ab"
       DstTerminal   1
     }
     Connection {
       Type          Signal
-      SrcComponent  "get_realized_voltage"
+      SrcComponent  "get_realized_voltages"
       SrcTerminal   5
       Points        [510, 60; 510, 90]
       DstComponent  "u_c_zoh_ab"
@@ -1682,8 +1682,7 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "FluxVectorController (motulator)"
-      MaskDescription "Flux-vector controller (FluxVectorController). The configuration cfg is a struct with the fields of FluxVectorControllerCfg ([] = None, i.e., the default; the offline reference generation and k_f = [] only). The mask initialization resolves the defaults and passes the parameters to the blocks inside it, as FluxVectorController. The machine model par is a struct with the fields n_p, R_s, L_d, L_q, and psi_f of SynchronousMachinePars, or n_p, R_s, and psi_s_dq_fcn (a GradNet flux map) of SaturatedSynchronousMachinePars."
-      MaskInit      "% Defaults of FluxVectorController.__init__\nalpha_psi = cfg.alpha_psi;\nif isempty(alpha_psi)\n  alpha_psi = cfg.alpha_tau;\nend\nalpha_i = cfg.alpha_i;\nif isempty(alpha_i)\n  alpha_i = cfg.alpha_tau;\nend\n"
+      MaskDescription "Flux-vector controller (FluxVectorController). Its parts are structs of their arguments ([] = None, i.e., the default), passed to the blocks inside it. The machine model par is a struct with the fields n_p, R_s, L_d, L_q, and psi_f of SynchronousMachinePars, or n_p, R_s, and psi_s_dq_fcn (a GradNet flux map) of SaturatedSynchronousMachinePars."
       MaskIconFrame on
       MaskIconOpaque off
       MaskIconRotates on
@@ -1697,19 +1696,37 @@ Plecs {
         TabName       ""
       }
       Parameter {
-        Variable      "cfg"
-        Prompt        "cfg: Configuration (FluxVectorControllerCfg) as a struct"
+        Variable      "reference_gen"
+        Prompt        "reference_gen: Reference generator (ReferenceGenerator) as a struct"
         Type          FreeText
-        Value         "vector_ctrl.cfg"
+        Value         "vector_ctrl.reference_gen"
+        Show          off
+        Tunable       on
+        TabName       ""
+      }
+      Parameter {
+        Variable      "flux_torque_ctrl"
+        Prompt        "flux_torque_ctrl: Flux and torque controller (FluxTorqueController) as a struct"
+        Type          FreeText
+        Value         "vector_ctrl.flux_torque_ctrl"
         Show          off
         Tunable       on
         TabName       ""
       }
       Parameter {
         Variable      "observer"
-        Prompt        "observer: Initial state of the observer as a struct: w_M, the speed estimate"
+        Prompt        "observer: Observer (SpeedFluxObserver) as a struct"
         Type          FreeText
         Value         "vector_ctrl.observer"
+        Show          off
+        Tunable       on
+        TabName       ""
+      }
+      Parameter {
+        Variable      "T_s"
+        Prompt        "T_s: Sampling period (s)"
+        Type          FreeText
+        Value         "T_s"
         Show          off
         Tunable       on
         TabName       ""
@@ -1877,8 +1894,8 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "SpeedFluxObserver (motulator)"
-      MaskDescription "Flux observer with speed estimation, created by create_speed_flux_observer. The mask initialization resolves the defaults of create_speed_flux_observer and computes the gains of the SpeedObserver and the FluxObserver inside it, as in SpeedFluxObserver. The machine model par is a struct with the fields n_p, R_s, L_d, L_q, and psi_f of SynchronousMachinePars, or n_p, R_s, and psi_s_dq_fcn (a GradNet flux map) of SaturatedSynchronousMachinePars."
-      MaskInit      "% Default speed estimation poles of create_speed_flux_observer\n% (default_alpha_o). With J, the triple pole at alpha_o/sqrt(3) keeps the\n% speed gain about the same.\nalpha_o_obs = alpha_o;\nif isempty(alpha_o_obs)\n  if sensorless\n    alpha_o_obs = 2*pi*50;\n  else\n    alpha_o_obs = 2*pi*400;\n  end\n  if ~isempty(J)\n    alpha_o_obs = alpha_o_obs/sqrt(3);\n  end\nend\n% Default observer gain of create_speed_flux_observer, k_o(w_m) = k0 +\n% k1*abs(w_m) (k0 = NaN: sigma0 of the machine model, see the FluxObserver)\nk_o_obs = k_o;\nif isempty(k_o_obs)\n  if sensorless\n    k_o_obs = [NaN 0.2];\n  else\n    k_o_obs = [2*pi*15 0];\n  end\nend\n% Gains for critically damped dynamics (SpeedFluxObserver.__init__), the\n% pole matched to the sampling period (matched_pole)\nalpha_o_obs = -expm1(-alpha_o_obs*T_s)/T_s;\nif isempty(J)\n  k_theta = 2*alpha_o_obs;\n  k_w = alpha_o_obs^2;\n  k_tau = 0;\nelse\n  k_theta = 3*alpha_o_obs;\n  k_w = 3*alpha_o_obs^2;\n  k_tau = J*alpha_o_obs^3;\nend\n% Weight of the measured rotor angle in the FluxObserver (position_error)\nh = 1 - sensorless;\n"
+      MaskDescription "Flux observer with speed estimation (SpeedFluxObserver). The mask initialization resolves the defaults and computes the gains of the SpeedObserver and the FluxObserver inside it, as SpeedFluxObserver. The machine model par is a struct with the fields n_p, R_s, L_d, L_q, and psi_f of SynchronousMachinePars, or n_p, R_s, and psi_s_dq_fcn (a GradNet flux map) of SaturatedSynchronousMachinePars."
+      MaskInit      "% Default speed estimation poles (default_alpha_o). With J, the triple pole\n% at alpha_o/sqrt(3) keeps the speed gain about the same.\nalpha_o_obs = alpha_o;\nif isempty(alpha_o_obs)\n  if sensorless\n    alpha_o_obs = 2*pi*50;\n  else\n    alpha_o_obs = 2*pi*400;\n  end\n  if ~isempty(J)\n    alpha_o_obs = alpha_o_obs/sqrt(3);\n  end\nend\n% Default observer gain k_o(w_m) = k0 + k1*abs(w_m) (k0 = NaN: sigma0 of the\n% machine model, see the FluxObserver)\nk_o_obs = k_o;\nif isempty(k_o_obs)\n  if sensorless\n    k_o_obs = [NaN 0.2];\n  else\n    k_o_obs = [2*pi*15 0];\n  end\nend\n% Gains for critically damped dynamics (SpeedFluxObserver.__init__), the\n% pole matched to the sampling period (matched_pole)\nalpha_o_obs = -expm1(-alpha_o_obs*T_s)/T_s;\nif isempty(J)\n  k_theta = 2*alpha_o_obs;\n  k_w = alpha_o_obs^2;\n  k_tau = 0;\nelse\n  k_theta = 3*alpha_o_obs;\n  k_w = 3*alpha_o_obs^2;\n  k_tau = J*alpha_o_obs^3;\nend\n% Weight of the measured rotor angle in the FluxObserver (position_error)\nh = 1 - sensorless;\n"
       MaskIconFrame on
       MaskIconOpaque off
       MaskIconRotates on
@@ -1892,10 +1909,19 @@ Plecs {
         TabName       ""
       }
       Parameter {
+        Variable      "sensorless"
+        Prompt        "sensorless: Sensorless mode (1) or sensored mode (0)"
+        Type          FreeText
+        Value         "observer.sensorless"
+        Show          off
+        Tunable       on
+        TabName       ""
+      }
+      Parameter {
         Variable      "alpha_o"
         Prompt        "alpha_o: Speed estimation poles (rad/s), [] = default"
         Type          FreeText
-        Value         "cfg.alpha_o"
+        Value         "observer.alpha_o"
         Show          off
         Tunable       on
         TabName       ""
@@ -1904,16 +1930,7 @@ Plecs {
         Variable      "k_o"
         Prompt        "k_o: Observer gain [k0 k1], k_o(w_m) = k0 + k1*abs(w_m), [] = default"
         Type          FreeText
-        Value         "cfg.k_o"
-        Show          off
-        Tunable       on
-        TabName       ""
-      }
-      Parameter {
-        Variable      "k_f"
-        Prompt        "k_f: PM-flux estimation gain, only [] (zero)"
-        Type          FreeText
-        Value         "cfg.k_f"
+        Value         "observer.k_o"
         Show          off
         Tunable       on
         TabName       ""
@@ -1922,16 +1939,7 @@ Plecs {
         Variable      "c_q"
         Prompt        "c_q: Scaling factor of the q-axis flux linkage of the model in the position error signal"
         Type          FreeText
-        Value         "cfg.c_q"
-        Show          off
-        Tunable       on
-        TabName       ""
-      }
-      Parameter {
-        Variable      "sensorless"
-        Prompt        "sensorless: Sensorless mode (1) or sensored mode (0)"
-        Type          FreeText
-        Value         "cfg.sensorless"
+        Value         "observer.c_q"
         Show          off
         Tunable       on
         TabName       ""
@@ -1940,7 +1948,7 @@ Plecs {
         Variable      "J"
         Prompt        base64 "SjogSW5lcnRpYSAoa2dtwrIpLCBbXSA9IHRoZSBtb2RlbCBub3QgdXNlZA=="
         Type          FreeText
-        Value         "cfg.J"
+        Value         "observer.J"
         Show          off
         Tunable       on
         TabName       ""
@@ -1958,7 +1966,7 @@ Plecs {
         Variable      "T_s"
         Prompt        "T_s: Sampling period (s)"
         Type          FreeText
-        Value         "cfg.T_s"
+        Value         "T_s"
         Show          off
         Tunable       on
         TabName       ""
@@ -2078,7 +2086,7 @@ Plecs {
       CodeGenDiscretizationMethod "2"
       CodeGenTarget "Generic"
       MaskType      "FluxObserver (motulator)"
-      MaskDescription "Flux observer in estimated rotor coordinates (FluxObserver). The observer uses the voltage u_s_zoh_ab of the ongoing sampling period, and the output fbk.u_s is the voltage u_s_ab averaged over the previous and ongoing periods (DriveControlSystem.get_feedback). In standby, the voltages are unknown (NaN), and the flux estimate follows the current model alone, with the open-circuit voltage of the model as the voltage. When the voltage is known again after the release of the gates, the estimates are initialized from the current response to the zero-voltage period (the flying start of SpeedFluxObserver), and the output init = [flag w_M] initializes the SpeedObserver. In the sensored mode (h = 1), the position error signal is computed from the measured rotor angle (compute_feedback). The machine model par is a struct with the fields n_p, R_s, L_d, L_q, and psi_f of SynchronousMachinePars, or n_p, R_s, and psi_s_dq_fcn (a GradNet flux map) of SaturatedSynchronousMachinePars."
+      MaskDescription "Flux observer in estimated rotor coordinates (FluxObserver). The observer uses the voltage u_s_zoh_ab of the ongoing sampling period, and the output fbk.u_s is the voltage u_s_ab averaged over the previous and ongoing periods (DriveControlSystem.get_feedback). In standby, the voltages are unknown (NaN), and the flux estimate follows the current model alone, with the open-circuit voltage of the model as the voltage. When the voltage is known again after the release of the gates, the estimates are initialized from the current response to the zero-voltage period (the flying start of SpeedFluxObserver), and the output init = [flag w_M] initializes the SpeedObserver. In the sensored mode (h = 1), the position error signal is computed from the measured rotor angle. The machine model par is a struct with the fields n_p, R_s, L_d, L_q, and psi_f of SynchronousMachinePars, or n_p, R_s, and psi_s_dq_fcn (a GradNet flux map) of SaturatedSynchronousMachinePars."
       MaskInit      "% Fields of the machine model par for the C-Script: SynchronousMachinePars, or\n% SaturatedSynchronousMachinePars with a GradNet flux map psi_s_dq_fcn\npar_n_p = par.n_p;\npar_R_s = par.R_s;\nif isfield(par, 'psi_s_dq_fcn') && ~isempty(par.psi_s_dq_fcn)\n  par_L_d = [];\n  par_L_q = [];\n  par_psi_f = [];\n  gn_in_dim = par.psi_s_dq_fcn.in_dim;\n  gn_mu_dim = par.psi_s_dq_fcn.mu_dim;\n  gn_W = par.psi_s_dq_fcn.W;\n  gn_b = par.psi_s_dq_fcn.b;\n  gn_mu_log = par.psi_s_dq_fcn.mu_log;\n  gn_bias = par.psi_s_dq_fcn.bias;\n  gn_activation = par.psi_s_dq_fcn.activation;\n  gn_beta_log = par.psi_s_dq_fcn.beta_log;\n  gn_p = par.psi_s_dq_fcn.p;\n  gn_in_base = par.psi_s_dq_fcn.in_base;\n  gn_out_base = par.psi_s_dq_fcn.out_base;\nelse\n  par_L_d = par.L_d;\n  par_L_q = par.L_q;\n  par_psi_f = par.psi_f;\n  gn_in_dim = [];\n  gn_mu_dim = [];\n  gn_W = [];\n  gn_b = [];\n  gn_mu_log = [];\n  gn_bias = [];\n  gn_activation = [];\n  gn_beta_log = [];\n  gn_p = [];\n  gn_in_base = [];\n  gn_out_base = [];\nend\n"
       MaskIconFrame on
       MaskIconOpaque off
@@ -2106,15 +2114,6 @@ Plecs {
         Prompt        "k_o: Observer gain [k0 k1], k_o(w_m) = k0 + k1*abs(w_m), k0 = NaN: sigma0 of the machine model"
         Type          FreeText
         Value         "k_o_obs"
-        Show          off
-        Tunable       on
-        TabName       ""
-      }
-      Parameter {
-        Variable      "k_f"
-        Prompt        "k_f: PM-flux estimation gain, only [] (zero)"
-        Type          FreeText
-        Value         "k_f"
         Show          off
         Tunable       on
         TabName       ""
@@ -2347,7 +2346,7 @@ Plecs {
       }
       Parameter {
         Variable      "Parameters"
-        Value         "k_theta, k_o, k_f, c_q, h, T_s, par_n_p, par_R_s, par_L_d, par_L_q, par_psi_f, gn_in_dim, gn_mu_dim, gn_W, gn_b, gn_mu_log, gn_bias, gn_activation, gn_beta_log, gn_p, gn_in_base, gn_out_base"
+        Value         "k_theta, k_o, c_q, h, T_s, par_n_p, par_R_s, par_L_d, par_L_q, par_psi_f, gn_in_dim, gn_mu_dim, gn_W, gn_b, gn_mu_log, gn_bias, gn_activation, gn_beta_log, gn_p, gn_in_base, gn_out_base"
         Show          off
       }
       Parameter {
@@ -2372,12 +2371,12 @@ Plecs {
       }
       Parameter {
         Variable      "StartFcn"
-        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"k_theta must be a scalar.\");\n    return;\n}\nif (PDIM(3) != 1) {\n    SetErrorMessage(\"c_q must be a scalar.\");\n    return;\n}\nif (PDIM(4) != 1) {\n    SetErrorMessage(\"h must be a scalar.\");\n    return;\n}\nif (PDIM(5) != 1) {\n    SetErrorMessage(\"T_s must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 2) {\n    SetErrorMessage(\"k_o must be [k0 k1].\");\n    return;\n}\nif (PDIM(2) > 0 && P(2, 0) != 0.0) {\n    SetErrorMessage(\"Only k_f = [] (zero) supported.\");\n    return;\n}\nif (!(P(3, 0) > 0.0 && P(3, 0) <= 1.0)) {\n    SetErrorMessage(\"c_q must be in the range 0 < c_q <= 1.\");\n    return;\n}\n/* Machine model: SaturatedSynchronousMachinePars with a GradNet flux map,\n * or SynchronousMachinePars with constant inductances */\nSynchronousMachinePars par;\nif (PDIM(11) > 0) {\n    GradNet flux_map;\n    CHECK_GRADNET(11);\n    READ_GRADNET(flux_map, 11);\n    par = saturated_synchronous_machine_pars(P(6, 0), P(7, 0),\n                                             &flux_map);\n} else {\n    if (PDIM(8) != 1 || PDIM(9) != 1 || PDIM(10) != 1) {\n        SetErrorMessage(\"L_d, L_q, and psi_f needed without a flux map.\");\n        return;\n    }\n    par = synchronous_machine_pars(P(6, 0), P(7, 0), P(8, 0),\n                                   P(9, 0), P(10, 0));\n}\ndouble k_o[2] = {P(1, 0), P(1, 1)};\nif (isnan(k_o[0])) {\n    /* Poles at zero speed at s = 0 and s = -2*sigma0 */\n    IncrIndMat L_s0 = incr_ind_mat(&par, 0.0);\n    k_o[0] = 0.25 * par.R_s * (1.0 / L_s0.L_dd + 1.0 / L_s0.L_qq);\n}\nflux_observer_init(&self, par, P(0, 0), k_o, P(3, 0));\nT_s = P(5, 0);\nh = P(4, 0);\ni_s_ab_prev = NAN;\n"
+        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"k_theta must be a scalar.\");\n    return;\n}\nif (PDIM(2) != 1) {\n    SetErrorMessage(\"c_q must be a scalar.\");\n    return;\n}\nif (PDIM(3) != 1) {\n    SetErrorMessage(\"h must be a scalar.\");\n    return;\n}\nif (PDIM(4) != 1) {\n    SetErrorMessage(\"T_s must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 2) {\n    SetErrorMessage(\"k_o must be [k0 k1].\");\n    return;\n}\nif (!(P(2, 0) > 0.0 && P(2, 0) <= 1.0)) {\n    SetErrorMessage(\"c_q must be in the range 0 < c_q <= 1.\");\n    return;\n}\n/* Machine model: SaturatedSynchronousMachinePars with a GradNet flux map,\n * or SynchronousMachinePars with constant inductances */\nSynchronousMachinePars par;\nif (PDIM(10) > 0) {\n    GradNet flux_map;\n    CHECK_GRADNET(10);\n    READ_GRADNET(flux_map, 10);\n    par = saturated_synchronous_machine_pars(P(5, 0), P(6, 0),\n                                             &flux_map);\n} else {\n    if (PDIM(7) != 1 || PDIM(8) != 1 || PDIM(9) != 1) {\n        SetErrorMessage(\"L_d, L_q, and psi_f needed without a flux map.\");\n        return;\n    }\n    par = synchronous_machine_pars(P(5, 0), P(6, 0), P(7, 0),\n                                   P(8, 0), P(9, 0));\n}\ndouble k_o[2] = {P(1, 0), P(1, 1)};\nif (isnan(k_o[0])) {\n    /* Poles at zero speed at s = 0 and s = -2*sigma0 */\n    IncrIndMat L_s0 = incr_ind_mat(&par, 0.0);\n    k_o[0] = 0.25 * par.R_s * (1.0 / L_s0.L_dd + 1.0 / L_s0.L_qq);\n}\nflux_observer_init(&self, par, P(0, 0), k_o, P(2, 0));\nT_s = P(4, 0);\nh = P(3, 0);\ni_s_ab_prev = NAN;\n"
         Show          off
       }
       Parameter {
         Variable      "OutputFcn"
-        Value         "double meas_u[MEAS_WIDTH];\nfor (int k = 0; k < MEAS_WIDTH; k++) {\n    meas_u[k] = InputSignal(0, k);\n}\nMeasurements meas;\nmeasurements_unpack(meas_u, &meas);\ndouble complex u_s_ab = complex_from(InputSignal(1, 0), InputSignal(1, 1));\ndouble complex u_s_zoh_ab = complex_from(InputSignal(2, 0), InputSignal(2, 1));\ndouble w_M = InputSignal(3, 0);\n/* Flying start when the voltage is known again (SpeedFluxObserver), the\n * speed estimate initialized by the output init */\nint caught = flux_observer_flying_start(&self, &i_s_ab_prev, u_s_zoh_ab,\n                                        meas.i_c_ab, h, &w_M);\nOutputSignal(0, 0) = caught;\nOutputSignal(0, 1) = w_M;\nif (h == 0.0) {\n    flux_observer_compute_output(&self, u_s_zoh_ab, meas.i_c_ab, w_M, 0.0,\n                                 0.0, &out);\n} else {\n    /* Position error from the measured rotor angle (compute_feedback) */\n    double n_p = self.par.n_p;\n    double eps = wrap(n_p * meas.theta_M - self.theta_m) / n_p;\n    flux_observer_compute_output(&self, u_s_zoh_ab, meas.i_c_ab, w_M, eps,\n                                 h, &out);\n}\nout.caught = caught;\n/* Voltage for the control laws (DriveControlSystem.get_feedback), or the\n * open-circuit voltage of the observer if unknown */\nout.u_s = isnan(creal(u_s_ab)) ? out.u_s_zoh\n                               : cexp(-I * out.theta_c) * u_s_ab;\ndouble y[FBK_WIDTH];\nobserver_outputs_pack(&out, y);\nfor (int k = 0; k < FBK_WIDTH; k++) {\n    OutputSignal(1, k) = y[k];\n}\n"
+        Value         "double meas_u[MEAS_WIDTH];\nfor (int k = 0; k < MEAS_WIDTH; k++) {\n    meas_u[k] = InputSignal(0, k);\n}\nMeasurements meas;\nmeasurements_unpack(meas_u, &meas);\ndouble complex u_s_ab = complex_from(InputSignal(1, 0), InputSignal(1, 1));\ndouble complex u_s_zoh_ab = complex_from(InputSignal(2, 0), InputSignal(2, 1));\ndouble w_M = InputSignal(3, 0);\n/* Flying start when the voltage is known again (SpeedFluxObserver), the\n * speed estimate initialized by the output init */\nint caught = flux_observer_flying_start(&self, &i_s_ab_prev, u_s_zoh_ab,\n                                        meas.i_c_ab, h, &w_M);\nOutputSignal(0, 0) = caught;\nOutputSignal(0, 1) = w_M;\nif (h == 0.0) {\n    flux_observer_compute_output(&self, u_s_zoh_ab, meas.i_c_ab, w_M, 0.0,\n                                 0.0, &out);\n} else {\n    /* Position error from the measured rotor angle */\n    double n_p = self.par.n_p;\n    double eps = wrap(n_p * meas.theta_M - self.theta_m) / n_p;\n    flux_observer_compute_output(&self, u_s_zoh_ab, meas.i_c_ab, w_M, eps,\n                                 h, &out);\n}\nout.caught = caught;\n/* Voltage for the control laws (DriveControlSystem.get_feedback), or the\n * open-circuit voltage of the observer if unknown */\nout.u_s = isnan(creal(u_s_ab)) ? out.u_s_zoh\n                               : cexp(-I * out.theta_c) * u_s_ab;\ndouble y[FBK_WIDTH];\nobserver_outputs_pack(&out, y);\nfor (int k = 0; k < FBK_WIDTH; k++) {\n    OutputSignal(1, k) = y[k];\n}\n"
         Show          off
       }
       Parameter {
@@ -3024,7 +3023,7 @@ Plecs {
         Variable      "i_s_max"
         Prompt        "i_s_max: Maximum stator current (A)"
         Type          FreeText
-        Value         "cfg.i_s_max"
+        Value         "reference_gen.i_s_max"
         Show          off
         Tunable       on
         TabName       ""
@@ -3033,7 +3032,7 @@ Plecs {
         Variable      "psi_s_min"
         Prompt        "psi_s_min: Minimum stator flux (Vs), [] = psi_f"
         Type          FreeText
-        Value         "cfg.psi_s_min"
+        Value         "reference_gen.psi_s_min"
         Show          off
         Tunable       on
         TabName       ""
@@ -3042,7 +3041,7 @@ Plecs {
         Variable      "psi_s_max"
         Prompt        "psi_s_max: Maximum stator flux (Vs)"
         Type          FreeText
-        Value         "cfg.psi_s_max"
+        Value         "reference_gen.psi_s_max"
         Show          off
         Tunable       on
         TabName       ""
@@ -3051,7 +3050,7 @@ Plecs {
         Variable      "k_u"
         Prompt        "k_u: Voltage utilization factor"
         Type          FreeText
-        Value         "cfg.k_u"
+        Value         "reference_gen.k_u"
         Show          off
         Tunable       on
         TabName       ""
@@ -3060,7 +3059,7 @@ Plecs {
         Variable      "k_mtpv"
         Prompt        "k_mtpv: MTPV margin"
         Type          FreeText
-        Value         "cfg.k_mtpv"
+        Value         "reference_gen.k_mtpv"
         Show          off
         Tunable       on
         TabName       ""
@@ -3338,28 +3337,28 @@ Plecs {
         TabName       ""
       }
       Parameter {
-        Variable      "alpha_psi"
-        Prompt        "alpha_psi: Flux-control bandwidth (rad/s)"
+        Variable      "alpha_tau"
+        Prompt        "alpha_tau: Torque-control bandwidth (rad/s)"
         Type          FreeText
-        Value         "alpha_psi"
+        Value         "flux_torque_ctrl.alpha_tau"
         Show          off
         Tunable       on
         TabName       ""
       }
       Parameter {
-        Variable      "alpha_tau"
-        Prompt        "alpha_tau: Torque-control bandwidth (rad/s)"
+        Variable      "alpha_psi"
+        Prompt        "alpha_psi: Flux-control bandwidth (rad/s), [] = alpha_tau"
         Type          FreeText
-        Value         "cfg.alpha_tau"
+        Value         "flux_torque_ctrl.alpha_psi"
         Show          off
         Tunable       on
         TabName       ""
       }
       Parameter {
         Variable      "alpha_i"
-        Prompt        "alpha_i: Integral-action bandwidth (rad/s)"
+        Prompt        "alpha_i: Integral-action bandwidth (rad/s), [] = alpha_tau"
         Type          FreeText
-        Value         "alpha_i"
+        Value         "flux_torque_ctrl.alpha_i"
         Show          off
         Tunable       on
         TabName       ""
@@ -3368,7 +3367,7 @@ Plecs {
         Variable      "T_s"
         Prompt        "T_s: Sampling period (s)"
         Type          FreeText
-        Value         "cfg.T_s"
+        Value         "T_s"
         Show          off
         Tunable       on
         TabName       ""
@@ -3502,7 +3501,7 @@ Plecs {
       }
       Parameter {
         Variable      "Parameters"
-        Value         "alpha_psi, alpha_tau, alpha_i, T_s, par_n_p, par_R_s, par_L_d, par_L_q, par_psi_f, gn_in_dim, gn_mu_dim, gn_W, gn_b, gn_mu_log, gn_bias, gn_activation, gn_beta_log, gn_p, gn_in_base, gn_out_base"
+        Value         "alpha_tau, alpha_psi, alpha_i, T_s, par_n_p, par_R_s, par_L_d, par_L_q, par_psi_f, gn_in_dim, gn_mu_dim, gn_W, gn_b, gn_mu_log, gn_bias, gn_activation, gn_beta_log, gn_p, gn_in_base, gn_out_base"
         Show          off
       }
       Parameter {
@@ -3527,7 +3526,7 @@ Plecs {
       }
       Parameter {
         Variable      "StartFcn"
-        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"alpha_psi must be a scalar.\");\n    return;\n}\nif (PDIM(1) != 1) {\n    SetErrorMessage(\"alpha_tau must be a scalar.\");\n    return;\n}\nif (PDIM(2) != 1) {\n    SetErrorMessage(\"alpha_i must be a scalar.\");\n    return;\n}\nif (PDIM(3) != 1) {\n    SetErrorMessage(\"T_s must be a scalar.\");\n    return;\n}\n/* Machine model: SaturatedSynchronousMachinePars with a GradNet flux map,\n * or SynchronousMachinePars with constant inductances */\nSynchronousMachinePars par;\nif (PDIM(9) > 0) {\n    GradNet flux_map;\n    CHECK_GRADNET(9);\n    READ_GRADNET(flux_map, 9);\n    par = saturated_synchronous_machine_pars(P(4, 0), P(5, 0),\n                                             &flux_map);\n} else {\n    if (PDIM(6) != 1 || PDIM(7) != 1 || PDIM(8) != 1) {\n        SetErrorMessage(\"L_d, L_q, and psi_f needed without a flux map.\");\n        return;\n    }\n    par = synchronous_machine_pars(P(4, 0), P(5, 0), P(6, 0),\n                                   P(7, 0), P(8, 0));\n}\nflux_torque_ctrl_init(&self, par, P(0, 0), P(1, 0),\n                      P(2, 0));\nT_s = P(3, 0);\n"
+        Value         "if (PDIM(0) != 1) {\n    SetErrorMessage(\"alpha_tau must be a scalar.\");\n    return;\n}\nif (PDIM(3) != 1) {\n    SetErrorMessage(\"T_s must be a scalar.\");\n    return;\n}\n/* Machine model: SaturatedSynchronousMachinePars with a GradNet flux map,\n * or SynchronousMachinePars with constant inductances */\nSynchronousMachinePars par;\nif (PDIM(9) > 0) {\n    GradNet flux_map;\n    CHECK_GRADNET(9);\n    READ_GRADNET(flux_map, 9);\n    par = saturated_synchronous_machine_pars(P(4, 0), P(5, 0),\n                                             &flux_map);\n} else {\n    if (PDIM(6) != 1 || PDIM(7) != 1 || PDIM(8) != 1) {\n        SetErrorMessage(\"L_d, L_q, and psi_f needed without a flux map.\");\n        return;\n    }\n    par = synchronous_machine_pars(P(4, 0), P(5, 0), P(6, 0),\n                                   P(7, 0), P(8, 0));\n}\nflux_torque_ctrl_init(&self, par, P(0, 0), PARAM(1),\n                      PARAM(2));\nT_s = P(3, 0);\n"
         Show          off
       }
       Parameter {
@@ -4294,7 +4293,7 @@ Plecs {
       }
       Parameter {
         Variable      "Ts"
-        Value         "cfg.T_s"
+        Value         "vector_ctrl.T_s"
         Show          off
       }
     }
@@ -4315,7 +4314,7 @@ Plecs {
       }
       Parameter {
         Variable      "fc"
-        Value         "0.5/cfg.T_s"
+        Value         "0.5/vector_ctrl.T_s"
         Show          off
       }
       Parameter {
@@ -4414,7 +4413,7 @@ Plecs {
       LabelPosition south
       Parameter {
         Variable      "Ts"
-        Value         "cfg.T_s"
+        Value         "vector_ctrl.T_s"
         Show          off
       }
     }

@@ -128,7 +128,7 @@ static void discrete_complex_preset(DiscreteComplexController *self, double comp
  * converter control) */
 static double complex current_limiter(double i_max, double complex i);
 
-/* 2DOF PI speed controller (SpeedController); alpha_i = NAN means alpha_s */
+/* 2DOF PI speed controller (SpeedController), alpha_i = NAN being alpha_s */
 static PIController speed_controller(double J, double alpha_s, double alpha_i,
                                      double tau_M_max);
 
@@ -168,15 +168,21 @@ typedef struct {
 } RateLimiter;
 
 static void rate_limiter_init(RateLimiter *self, double rate_limit);
-/* Limited signal; the state is updated with it by rate_limiter_update */
+/* Limited signal, with which rate_limiter_update updates the state */
 static double rate_limiter_compute_output(const RateLimiter *self, double T_s,
                                           double u);
 static void rate_limiter_update(RateLimiter *self, double y);
 
+/* Gate signals averaged over the half carrier period T_half (averaged_gate_signals):
+ * the on-times q_abc of the upper switches and the blanking times b_abc, relative to
+ * T_half */
+static void averaged_gate_signals(const double d_abc[3], double t_d, double T_half,
+                                  double q_abc[3], double b_abc[3]);
+
 /* Duty-ratio error due to the dead time t_d and the threshold voltage u_th of the
- * power devices (InverterNonlinearity), u_dc being the DC-bus voltage and T_half the
- * half carrier period. The current direction is sign = tanh(i/i_0), or the signum
- * function (numpy.sign) if i_0 = 0. */
+ * power semiconductor devices (InverterNonlinearity), u_dc being the DC-bus voltage and
+ * T_half the half carrier period. The current direction is sign = tanh(i/i_0), or the
+ * signum function (numpy.sign) if i_0 = 0. */
 static void inverter_nonlinearity(double t_d, double u_th, double i_0,
                                   const double i_abc[3], const double d_abc[3],
                                   double u_dc, double T_half, double d_err[3]);
@@ -235,15 +241,21 @@ static void pwm_limit_pulses(const PWM *self, double d_abc[3], const double d_re
 static double complex pwm_realized_voltage(const PWM *self, double complex i_c_ab,
                                            double u_dc, int average);
 /* Duty ratios and the limited voltage reference, including the compensation of the
- * duty-ratio error; the measured current i_c_ab, predicted by the angle k_pred*T_s*w,
- * is used in the feedforward compensation. Unless u_lim_ab is NULL, it gives the
- * limited voltage reference excluding the compensation, i.e., the voltage of the
- * realized duty ratios (limited_voltage). With a discharged DC bus (u_dc <= 0), the
- * duty ratios are 0.5 and the voltages zero. */
+ * duty-ratio error. The compensation uses the measured current i_c_ab, predicted by
+ * the angle k_pred*T_s*w. Unless u_lim_ab is NULL, it gives the limited voltage
+ * reference excluding the compensation, i.e., the voltage of the realized duty ratios
+ * (limited_voltage). With a discharged DC bus (u_dc <= 0), the duty ratios are 0.5 and
+ * the voltages zero. */
 static double complex pwm_compute_output(const PWM *self, double T_s,
                                          double complex u_c_ref_ab, double u_dc,
                                          double w, double complex i_c_ab,
                                          double d_abc[3], double complex *u_lim_ab);
+/* Duty ratios from the voltage reference u_ref in the controller coordinates, its
+ * angle being advanced by k_comp*T_s*w_c (ConverterControlSystem.modulate). Returns the
+ * limited voltage reference in the controller coordinates without the angle advance. */
+static double complex converter_control_modulate(
+    const PWM *pwm, double k_comp, double T_s, double complex u_ref, double theta_c,
+    double w_c, double u_dc, double complex i_c_ab, double d_abc[3]);
 /* Store the duty ratios of the next sampling period and the half carrier period of
  * the sampling period T_s */
 static void pwm_update(PWM *self, double T_s, const double d_abc[3]);

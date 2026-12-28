@@ -107,10 +107,6 @@ static void mdlStart(SimStruct *S)
         SetErrorMessage("alpha_c must be a scalar.");
         return;
     }
-    if (PDIM(1) != 1) {
-        SetErrorMessage("alpha_i must be a scalar.");
-        return;
-    }
     if (PDIM(2) != 1) {
         SetErrorMessage("discrete must be a scalar.");
         return;
@@ -142,7 +138,7 @@ static void mdlStart(SimStruct *S)
     /* Machine model (InductionMachinePars) */
     InductionMachinePars par = {P(4, 0), P(5, 0), P(6, 0),
                                 P(7, 0), P(8, 0)};
-    im_current_ctrl_init(&self, &par, P(0, 0), P(1, 0),
+    im_current_ctrl_init(&self, &par, P(0, 0), PARAM(1),
                          (int)P(2, 0), P(3, 0));
     T_s = P(3, 0);
 }
